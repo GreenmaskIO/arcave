@@ -1,0 +1,4 @@
+/* A flag or key in a table cell must not break at its hyphens: `--wait-` / `timeout`. */
+.markdown table code {
+  white-space: nowrap;
+}

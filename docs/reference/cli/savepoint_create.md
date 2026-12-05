@@ -1,6 +1,6 @@
 ---
 title: arcave savepoint create
-description: Capture an application-consistent savepoint of a Docker Compose project — every stateful volume, every container's writable layer, and the compose spec of the project itself.
+description: Capture an application-consistent savepoint of the environment.
 keywords: [arcave savepoint create, volume capture, writable layer, compose spec, docker compose]
 ---
 
@@ -9,15 +9,13 @@ import TabItem from '@theme/TabItem';
 
 # arcave savepoint create
 
-Captures a savepoint: every stateful volume, every container's writable layer, the images the services run on, and the compose spec of the project.
+Captures a savepoint of the environment.
 
 ```text title="Synopsis"
 arcave savepoint create [name] [flags]
 ```
 
-The services are stopped for the capture and started again when it completes — that is what makes the result application-consistent. A service with [`arcave.capture.mode: pause`](../../capture_modes.md) is frozen instead, and one with `live` is left running. The sequence is [the savepoint flow](../../how_it_works.md#the-savepoint-flow); what ends up inside is [what a savepoint covers](../../how_it_works.md#what-a-savepoint-covers).
-
-Everything is captured by default. The `capture` section of the [config](../configuration.md) turns a kind off for the whole project, and `arcave.*` labels in the compose file leave out or include a service, a volume, a mount, a layer or an image — see [Capture labels](../capture_labels.md). What a savepoint does not hold is listed in its `detail.not_covered` and spelled out in `summary.notices`.
+The sequence is [the savepoint flow](../../internals/how_it_works.md#the-savepoint-flow). What the compose provider captures, and how it holds the services still, is in [What a savepoint holds](../../providers/compose/what_a_savepoint_holds.md) and [Capture modes](../../providers/compose/capture_modes.md).
 
 ## Flags
 
@@ -26,7 +24,7 @@ Everything is captured by default. The `capture` section of the [config](../conf
 | `--name` | — | The savepoint's name. Equivalent to the positional argument. |
 | `--description` | — | What this savepoint is being taken before. |
 
-Neither is a config key: both are per-run values. Global flags apply, and [`--wait-timeout`](index.md#global-flags) matters most here — it bounds the health-check wait after the restart.
+Neither is a config key: both are per-run values. Global flags apply, and [`--wait-timeout`](index.md#global-flags) matters most here — it bounds the health-check wait after the restart; raise it for a compose project slower than two minutes to come back (`--wait-timeout 5m`). `--log-level debug` shows a slow capture as it unfolds.
 
 The name may be a positional argument, `--name`, or both. Both is an error only when they disagree:
 
@@ -37,16 +35,24 @@ arcave savepoint create before-migration --name before-migration   # fine
 arcave savepoint create before-migration --name something-else     # savepoint name given both as argument and --name
 ```
 
-A savepoint does not need a name. The id is assigned either way.
+A savepoint does not need a name. The id is assigned either way, and a script reads it off the JSON:
+
+```shell
+ID=$(arcave savepoint create | jq -r .id)
+```
 
 A name is unique within the compose project and session: `savepoint create` refuses one another savepoint already carries (safety snapshots aside), one containing `/`, and one `rollback` would read as something else — `latest`, or a savepoint id. All are refused before anything is stopped.
 
 ## Output
 
-On a terminal, the final tree of the steps on stderr and a summary of what was captured on stdout; in a script, or with `--format json`, the savepoint record as JSON on stdout. The summary's `size` is what the savepoint holds and `stored` what it added to the store; its `Warnings` spell out `summary.notices`: what `detail.not_covered` lists and any image not stored.
+On a terminal, the final tree of the steps on stderr and a summary of what was captured on stdout; in a script, or with `--format json`, the savepoint record as JSON on stdout. The summary's `size` is what the savepoint holds and `stored` what it added to the store; its `Warnings` are `summary.notices`.
 
 <Tabs groupId="output">
 <TabItem value="terminal" label="Terminal" default>
+
+```shell
+arcave savepoint create before-migration --description "before the v2 schema"
+```
 
 ```text title="stderr + stdout"
 ✔ savepoint.create before-migration       7.1s
@@ -70,6 +76,10 @@ Warnings (1)
 </TabItem>
 <TabItem value="json" label="JSON">
 
+```shell
+arcave savepoint create before-migration --description "before the v2 schema" --format json
+```
+
 ```json title="stdout"
 {
   "id": "019e843e-1650-7000-8000-000000000000",
@@ -87,80 +97,7 @@ Warnings (1)
       { "message": "app has no volumes: only its writable layer is held" }
     ]
   },
-  "detail": {
-    "stats": [
-      {
-        "volume": {
-          "object_id": "volume-named-myapp_pgdata",
-          "compose_project": "myapp",
-          "type": "named",
-          "backend": "fullcopy",
-          "named": {
-            "volume_name": "myapp_pgdata",
-            "used_by": [
-              { "service": "db", "target": "/var/lib/postgresql/data" }
-            ]
-          }
-        },
-        "type": "fullcopy",
-        "size_bytes": 40863232,
-        "stored_bytes": 3919032,
-        "payload": { "compression": "zstd" }
-      }
-    ],
-    "writable_layers": [
-      {
-        "service": "app",
-        "replica": 1,
-        "container_id": "1886b4bf7a8a88a70845594686adddfd78aad8ce96a2ecab4e4468a4c98db8ca",
-        "container_name": "myapp-app-1",
-        "committed_image_id": "sha256:f68cd146c87c7e1e7606d02065a872eed3eafafa97ca55b8836c2785445b72da",
-        "imagebackend": "dedupcopy",
-        "upstream_image_id": "sha256:39c1995c80982badee967125886cce5097338509b7f56d05105e8ccbd3375ec5",
-        "upstream_image_ref": "myapp:latest",
-        "size_bytes": 4096126,
-        "stored_bytes": 3807
-      },
-      {
-        "service": "db",
-        "replica": 1,
-        "container_id": "22c7d216e10d814dfaba822285cd82e0d59d118ba6c1a941e170a5c4a7f3fc1f",
-        "container_name": "myapp-db-1",
-        "committed_image_id": "sha256:6b3f960b737dff8f5ac90b9538610413cafe14be340f3635dc4cbb279ddc3035",
-        "imagebackend": "dedupcopy",
-        "upstream_image_id": "sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
-        "upstream_image_ref": "postgres:16",
-        "size_bytes": 158913382,
-        "stored_bytes": 16783
-      }
-    ],
-    "images": [
-      {
-        "id": "sha256:39c1995c80982badee967125886cce5097338509b7f56d05105e8ccbd3375ec5",
-        "refs": ["myapp:latest"],
-        "repo_digests": [
-          "myapp@sha256:39c1995c80982badee967125886cce5097338509b7f56d05105e8ccbd3375ec5"
-        ],
-        "size_bytes": 13580222,
-        "stored_bytes": 4097189,
-        "stored": true
-      },
-      {
-        "id": "sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
-        "refs": ["postgres:16"],
-        "repo_digests": [
-          "postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54"
-        ],
-        "size_bytes": 657586103,
-        "stored_bytes": 164698711,
-        "stored": true
-      }
-    ],
-    "spec": { "format": "compose-yaml" },
-    "not_covered": {
-      "services_without_volumes": ["app"]
-    }
-  }
+  "detail": { … the provider's … }
 }
 ```
 
@@ -169,69 +106,42 @@ Warnings (1)
 
 | Field | Meaning |
 |---|---|
-| `id` | A UUIDv7 in canonical form, assigned at capture. What `rollback` and `savepoint remove` take. |
-| `name`, `description` | What you passed, or empty strings. |
-| `created_at` | RFC3339Nano. |
-| `provider` | The provider that took the savepoint: `compose`. |
-| `summary.units` | What the savepoint holds by kind — `volumes`, then `layers` and `images` when it holds any — with `count`, `size_bytes` and `stored_bytes`: the summary's table. |
-| `summary.notices` | The summary's `Warnings`: what the capture left out and any image not stored, the severe first. **Read them before relying on the savepoint.** |
-| `detail` | The compose provider's own body, which arcave does not interpret; its fields follow. |
-| `detail.stats` | One entry per captured volume, keyed by `volume.object_id` — see [Storage layout](../storage_layout.md#object-ids). `volume.type` is `named`, `bind` or `anon`; `volume.backend` and `type` are `fullcopy` or `cdc`. `size_bytes` is the volume's size, `stored_bytes` what this capture added to the store; `payload` is the backend's own bookkeeping. |
-| `detail.writable_layers` | One entry per container whose writable layer was committed. `imagebackend` is `dedupcopy` or `fullcopy`; `size_bytes` is the committed image's size, `stored_bytes` what it added to the store after deduplication. |
-| `detail.images` | One entry per distinct image the services run on, stored once however many savepoints and replicas name it. `stored_bytes` is what this savepoint added, omitted when the image was already stored; `stored: false` means only its identity could be recorded. |
-| `detail.spec` | The compose spec committed beside the record. `format` is always `compose-yaml`. |
-| `detail.not_covered` | What the savepoint does not hold: skipped mounts with a reason code, services with no captured volume, containers killed at the stop deadline, replica gaps, unresolvable images, layers and images a label left out. Omitted when it holds everything; `summary.notices` spells each entry out. |
-| `labels` | Present only on a [safety snapshot](savepoint_list.md#safety-snapshots-are-hidden). |
+| `id` | The savepoint's id, a UUIDv7: what `rollback` and `savepoint remove` take. |
+| `name` | The name given, or `""`. |
+| `description` | The `--description` given, or `""`. |
+| `labels` | Marks the record carries; omitted on a savepoint this command takes. |
+| `taken_before_rollback_to` | A safety snapshot's alone; omitted on a savepoint this command takes. |
+| `created_at` | When it was captured, RFC 3339 with nanoseconds. |
+| `provider` | The provider that took it: `compose`. |
+| `summary` | `units` counts what was captured by kind — `size_bytes` what the savepoint holds, `stored_bytes` what it added to the store. `notices` say what the savepoint does not hold, the severe first: the summary's `Warnings`. **Read them before relying on the savepoint.** |
+| `detail` | The provider's own body; the compose provider's is in [`savepoint create`](../../providers/compose/output.md#savepoint-create). |
 
-Each field is omitted when empty, except `id`, `name`, `description`, `created_at`, `provider` and `summary.units`.
-
-Full shapes for every command are in [Output](../output.md).
+The record's fields as every command prints it: [the savepoint record](../output.md#the-savepoint-record).
 
 ## Errors
 
-| Condition | What happens |
-|---|---|
-| The project is not in the Docker daemon | `compose project "myapp": no containers found: bring the compose project up once, or name another project with -p` |
-| A daemon older than Docker 25 | `unsupported docker daemon: the daemon reports version 24.0.7; arcave needs Docker 25 or newer` — before anything is stopped. See [Requirements](../requirements.md). |
-| An `arcave.*` label arcave cannot read | `invalid capture policy label: arcave.capture="maybe" on service app: want true or false` — before anything is stopped. See [Capture labels](../capture_labels.md#what-a-bad-label-does). |
-| A declared named volume the daemon does not hold | `docker volume "myapp_pgdata" does not exist (bring the project up once to create it)`. An error, never a skip: an empty capture would silently replace live data at the next rollback. |
-| An anonymous volume whose container is gone | `no container for service "app" replica 1 in project "myapp" mounts "/data" (is the project created?)` |
-| The name is taken in this compose project | `savepoint name is already taken: "before-migration" names savepoint 019e843e-1650-7000-8000-000000000000` |
-| The name carries `/`, is `latest` or is a savepoint id | `invalid savepoint name "feat/v1": must not contain "/"`, `…: is reserved`, or `…: must not be a savepoint id` |
-| The project has no volume to capture, or labels left every one out | `no stateful volumes found; nothing to capture` |
-| Two volumes render one object id | `two volumes address the same object id: service "app" at "/var/lib" and service "app-var" at "/lib" both address "volume-service-app-var-lib"; rename one of them` |
-| The savepoint directory already holds objects | `capture directory is not empty: 019e843e-1650-7000-8000-000000000000 holds 3 object(s), an interrupted run's remains; check what is there before removing it` |
-| A daemon whose version could not be read exports the archive shape of a Docker older than 25 | `capturing the savepoint: … unsupported image archive format: member "…" is neither a blob nor metadata; a daemon older than Docker 25 exports this shape`. See [Requirements](../requirements.md). |
-| An interrupted rollback is marked | ``rollback to savepoint 019e843e-1650-7000-8000-000000000000 was interrupted (restoring): volumes may mix states; recover with `arcave rollback --session … -p myapp 019e8491-04c8-7000-8000-000000000000` `` — see [Troubleshooting](../troubleshooting.md#an-interrupted-rollback). |
-| Another arcave run holds the lock | `another arcave command is already running in this project` |
-| Another arcave command works on the compose project through the same daemon for over 60 seconds | `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …` |
-| The capture can't write its `heartbeat.json` for 25 minutes | `heartbeat lost` — the capture cancels itself and commits nothing; its directory is left for [`arcave gc`](gc.md). Check that the store is reachable and writable. |
-| A `pre-capture` [hook](../../capture_modes.md#hooks-preparing-the-application) fails | `pre-capture hook of db-1 failed: exit 3: …` — nothing was held or captured. See [Troubleshooting](../troubleshooting.md#a-hook-failed). |
-| The services do not become healthy in `--wait-timeout`, or a `post-capture` hook fails | `savepoint 019e843e-1650-7000-8000-000000000000 committed; bringing the project back: …` — **the savepoint exists and is complete.** Only what came after the commit failed: note the id, and look at the project. |
+### Refused: nothing was touched
 
-An error raised during the capture itself — after the services are stopped — is prefixed `capturing the savepoint: `, and the services are started again.
+- **`savepoint name is already taken`:** pick another name.
+- **`invalid savepoint name`:** drop the `/`; `latest` and savepoint ids are reserved.
+- **`savepoint name given both as argument and --name`:** the two disagree: pass one.
+- **`no containers found: bring the compose project up once, or name another project with -p`:** the daemon holds no container of the compose project: start it, or check `-p`.
+- **`rollback to savepoint … was interrupted`:** run the `arcave rollback` the error names; see [An interrupted rollback](../interrupted_rollback.md#an-interrupted-rollback).
+- **`another arcave command is already running in this project`:** wait for it to finish.
+- **`session … is locked by …`:** another run, possibly on another machine sharing the store, works in this session: wait for it to finish.
+- **`compose project … is locked on the daemon by …`:** another arcave command has worked on the compose project through the same daemon for over 60 seconds: wait for it to finish.
 
-A capture that fails before the record is committed leaves no savepoint. What the failed run wrote is named in the log and left in place; the next capture refuses that directory rather than sweeping it.
+### No savepoint was taken
 
-## Examples
+- **`capture directory is not empty`:** an interrupted run left data where this one would write: check it before removing it.
+- **`heartbeat lost`:** the store was unreachable; nothing was committed. Check the store.
+- **`…; the services were not resumed: …`:** the capture failed and the services could not be started again: nothing was committed, and the compose project is left stopped.
 
-```shell title="Before a risky change"
-arcave savepoint create before-migration --description "pre v2 schema"
-```
+### The savepoint was taken
 
-```shell title="Unnamed, in a loop where the id is what matters"
-ID=$(arcave savepoint create | jq -r .id)
-```
+- **`savepoint … committed; bringing the project back`:** **the savepoint is complete**: only the restart or a `post-capture` hook failed. Check the project.
 
-```shell title="Give a slow project more time to come back"
-arcave savepoint create before-migration --wait-timeout 5m
-```
-
-```shell title="Watch a slow capture unfold"
-arcave --log-level debug savepoint create before-migration
-```
-
-Compose's in-flight steps — `Waiting`, `Starting`, `Creating`, image-pull progress — are logged at debug level.
+A capture that fails before its record is committed leaves no savepoint, and the services are started again. The compose provider's errors: [`arcave savepoint create`](../../providers/compose/troubleshooting.md#arcave-savepoint-create).
 
 ## Next step
 

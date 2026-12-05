@@ -1,6 +1,6 @@
 ---
 title: arcave down
-description: End a Docker Compose environment arcave deployed — containers, networks, owned and anonymous volumes and restored layer tags — once its deployment labels prove it is this session's.
+description: End the environment arcave deployed, once its deployment proves it is this session's.
 keywords: [arcave down, docker compose down, environment, teardown, restored layers, force]
 ---
 
@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # arcave down
 
-Ends the environment on the Docker daemon.
+Ends the environment on the daemon.
 
 ```text title="Synopsis"
 arcave down [--force]
@@ -17,7 +17,7 @@ arcave down [--force]
 
 No arguments.
 
-arcave takes everything of the compose project off the daemon: its containers, its networks, the volumes it owns, its containers' anonymous volumes and its [restored layer tags](rollback.md#output). Bind mounts — your own host directories — and external volumes stay. Where `docker compose down` leaves the named volumes behind, `arcave down` leaves nothing for an [`arcave up`](up.md) to trip on.
+arcave takes the environment off the daemon. What that takes for a compose project: [What an `arcave down` takes](../../providers/compose/rollback_and_deployment.md#what-an-arcave-down-takes).
 
 **A down is destructive.** It takes no savepoint: whatever changed since the last one is lost, and so is every volume a savepoint leaves out. Take one first:
 
@@ -28,33 +28,29 @@ arcave down
 
 ## Whose environment it takes
 
-A rollback and an `up` label every container they build with `io.arcave.deployment.*` — the arcave project, the session and the savepoint. `down` reads those labels on every replica before it removes anything, and goes ahead only when each one names this session of this arcave project. It is refused when:
+`down` takes only an environment this session deployed. Otherwise it is refused:
 
-* **a replica was built in another session**, or by another checkout under another `project.name`:
+| Deployed by | Error |
+|---|---|
+| Another session, or another checkout of the project | `the environment was deployed from elsewhere` |
+| Not arcave — `docker compose up` | `the environment was not deployed by arcave` |
 
-  ```text
-  the environment was deployed from elsewhere: session "feat/add-new-table" (019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31); run it in that session with --session feat/add-new-table, or pass --force to take it down anyway
-  ```
-
-* **a replica carries no deployment labels** — `docker compose up` of your own file built or recreated it — or no replica is left and containers, volumes or networks of the compose project are:
-
-  ```text
-  the environment was not deployed by arcave: no deployment labels on app-1; pass --force to take it down anyway
-  ```
-
-A one-off container or a hook's runner names no deployment and is not judged; it goes with the rest. A compose project the daemon holds nothing of is not refused: `down` reports that there was nothing to take down.
-
-[`arcave status`](status.md) shows the same labels before you decide.
+The error names the session to run it in — `arcave --session feat/add-new-table down` — or pass `--force`. [`arcave status`](status.md) shows who deployed it. `--force` is also how to take down what `docker compose up` built.
 
 ## `--force`
 
-`--force` takes the environment down whoever deployed it, and clears an interrupted-rollback marker of **this** compose project, from any session. That rollback's safety snapshot is the last copy of the state before it: the result names it in `cleared_inflight`, a warning says so, and only retention keeps [`arcave gc`](gc.md) from retiring it — the first newer safety snapshot of the compose project retires it under the default `retain_recent: 1`. Roll back to it before then if you still want that state.
+`--force`:
 
-A marker of another compose project refuses the down, forced or not: it guards that one's environment.
+* takes the environment down, whoever deployed it;
+* clears an interrupted-rollback marker of **this** compose project.
+
+The cleared rollback's safety snapshot is the last copy of the state before it; `cleared_inflight` in the result names it. Roll back to it before [`arcave gc`](gc.md) retires it.
+
+A marker of another compose project refuses the down, forced or not.
 
 ## Locks
 
-`down` claims the project lock on `.arcave/lock`, then the compose project's lock on the daemon, and no session lock: it writes nothing to the store, and the marker it clears lives on the daemon. The daemon lock keeps it out of a rollback, up or gc of the same compose project from another checkout or session; it waits up to 60 seconds for one, and `--force` does not break it. It needs a reachable daemon, the initialised project and a [named compose project](index.md#naming-the-project).
+`down` takes the project lock, `.arcave/lock`, then the compose project's lock on the daemon, and no session lock. The daemon lock keeps it out of a rollback, up or gc of the same compose project from another checkout or session; it waits up to 60 seconds for one, and `--force` does not break it. It needs a reachable daemon.
 
 ## Flags
 
@@ -67,6 +63,10 @@ A marker of another compose project refuses the down, forced or not: it guards t
 <Tabs groupId="output">
 <TabItem value="terminal" label="Terminal" default>
 
+```shell
+arcave down
+```
+
 ```text title="stdout"
 Took down myapp
   deployed  before-migration (019e843e-1650-7000-8000-000000000000) · session feat/add-new-table
@@ -75,6 +75,10 @@ Took down myapp
 ```
 
 Forced, over a compose project that held nothing:
+
+```shell
+arcave down --force
+```
 
 ```text title="stdout"
 Nothing of myapp to take down
@@ -86,6 +90,10 @@ Warnings (1)
 
 </TabItem>
 <TabItem value="json" label="JSON">
+
+```shell
+arcave down --format json
+```
 
 ```json title="stdout"
 {
@@ -117,42 +125,29 @@ Warnings (1)
 | Field | Meaning |
 |---|---|
 | `compose_project` | The compose project taken down. |
-| `session` | The session the down ran in. |
-| `deployment` | What the replicas' labels named — this session's newest build, or, forced, the first foreign one. Omitted when no replica named one. |
-| `forced` | `true` when `--force` skipped the owner check. |
-| `cleared_inflight` | The interrupted-rollback marker a forced down cleared — `phase`, `session`, `compose_project`, `target`, `safety`, `at`. Omitted when it cleared none. |
-| `discarded` | The containers, volumes and networks of the compose project, by docker name, as read before the drop. An anonymous volume goes with its container and is not listed. Every list is `[]` when there was nothing. |
-| `removed_tags` | The `arcave/…:sp-<savepoint>` tags of the compose project's restored layers that came off, whichever session restored them. |
-| `notices` | What `down` left behind and why — a network something else still uses, a tag that would not come off, the safety snapshot of a cleared marker. Omitted when there is none. |
-
-A network another container still uses and a tag the daemon will not remove are notices, never the down's failure. A volume something outside the compose project still holds is: see below.
+| `session` | The session the down ran in: `id` and `name`. |
+| `deployment` | What the replicas' deployment labels named: `deployed_at`, `arcave_project`, `session`, and `savepoint` (`id`, `name`, `created_at`, and `safety_snapshot`, `true` when a safety snapshot was deployed). Omitted when none did. |
+| `forced` | `true` when `--force` skipped the check of who deployed it. |
+| `cleared_inflight` | The interrupted-rollback marker a forced down cleared: `phase`, `session`, `compose_project`, `target` (the savepoint being restored), `safety` (its safety snapshot, empty when it took none), `at`. Omitted when it cleared none. |
+| `discarded` | What the daemon held of the compose project, as read before the drop, by Docker name: `containers`, `volumes`, `networks`, each `[]` when there was nothing. An anonymous volume goes with its container and is not listed. |
+| `removed_tags` | The `arcave/…:sp-<savepoint-id>` tags of the compose project's restored layers that came off, whichever session restored them; `[]` when there were none. |
+| `notices` | What `down` left behind and why, each a `message`, an optional `hint`, and `severe: true` on the ones that put data at risk: a network something else still uses, a tag that would not come off, the safety snapshot of a cleared marker. Omitted when there are none. |
 
 ## Errors
 
-| Condition | What happens |
-|---|---|
-| A replica was deployed by another session or arcave project | `the environment was deployed from elsewhere: session …`, with the `--session` to run it in. Nothing is removed. |
-| A replica has no deployment labels, or no replica is left but containers, volumes or networks of the compose project are | `the environment was not deployed by arcave: …`. Nothing is removed. |
-| An interrupted rollback of this compose project is marked | ``rollback to savepoint … was interrupted (…): …; recover with `arcave rollback …` `` — `--force` takes it down and clears the marker. |
-| An interrupted rollback of another compose project is marked | The same error, `--force` or not. |
-| A container or a volume survives the drop — something outside the compose project holds it | `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …`, naming the holder. The marker and the tags stay. See [Troubleshooting](../troubleshooting.md#the-daemon-still-holds-the-compose-project-after-its-drop). |
-| Another arcave run holds the lock | `another arcave command is already running in this project` |
-| Another arcave command works on the compose project through the same daemon for over 60 seconds | `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …` |
+Every refusal comes before anything is removed.
 
-## Examples
+- **Another session deployed the environment:** `the environment was deployed from elsewhere: session "feat/add-new-table" (019a0c2f-…); run it in that session with --session feat/add-new-table, or pass --force to take it down anyway`
+- **Another arcave project deployed it:** `the environment was deployed from elsewhere: session "…" (…) of arcave project "other"; …`
+- **No rollback built it (`docker compose up`):** `the environment was not deployed by arcave: no deployment labels on app-1, db-1; pass --force to take it down anyway`
+- **An interrupted rollback of this compose project is marked:** `rollback to savepoint 019e843e-… was interrupted (restoring): …; recover with ` followed by the `arcave rollback` command to run. Or `--force` the compose project down, which clears the marker.
+- **An interrupted rollback of another compose project is marked:** the same error, naming that compose project. `--force` does not get past it.
+- **Something outside the compose project holds one of its volumes:** `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …; stop or remove what holds them, then run it again`. The marker and the tags stay.
+- **The environment went, but the marker could not be cleared:** `the environment is down; clearing the inflight marker: …`. Run `arcave down --force` again.
+- **Another arcave run holds the lock:** `another arcave command is already running in this project`
+- **Another arcave command works on the compose project through the same daemon for over 60 seconds:** `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …`
 
-```shell title="Keep the state, end the environment"
-arcave savepoint create before-down
-arcave down
-```
-
-```shell title="Take down what another session deployed, from that session"
-arcave --session feat/add-new-table down
-```
-
-```shell title="Take down what docker compose up built"
-arcave down --force
-```
+The compose provider's errors: [`arcave down`](../../providers/compose/troubleshooting.md#arcave-down).
 
 ## Next step
 

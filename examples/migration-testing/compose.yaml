@@ -1,0 +1,38 @@
+# The environment arcave saves: MySQL with the Sakila sample database, and golang-migrate beside it as a tool.
+name: sakila
+services:
+  mysql:
+    build: ./mysql          # mysql:8.4 plus Sakila, see mysql/Dockerfile
+    image: sakila-mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: sakila
+      MYSQL_DATABASE: sakila
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:            # over TCP: the first start loads Sakila on a temporary server that listens on the socket only
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -psakila"]
+      interval: 2s
+      retries: 60
+    labels:
+      arcave.image.capture: "false"            # built here from mysql/, it stays on the machine
+      arcave.writable-layer.capture: "false"   # all of its state is in the volume
+
+  migrate:                  # a tool, not a service: `docker compose run --rm migrate <command>`; `up` leaves it out
+    profiles: ["tools"]
+    image: migrate/migrate:v4.20.1
+    entrypoint:             # multiStatements: without it the MySQL driver runs one statement per file
+      - migrate
+      - -path=/migrations
+      - -database=mysql://root:sakila@tcp(mysql:3306)/sakila?multiStatements=true
+    volumes:
+      - ./migrations:/migrations:ro
+
+volumes:
+  mysqldata: {}
+
+# The network is created by hand, `docker network create sakila`, and external here: a rollback leaves it alone,
+# and `docker compose run migrate` finds it as it was.
+networks:
+  default:
+    name: sakila
+    external: true

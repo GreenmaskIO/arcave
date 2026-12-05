@@ -1,0 +1,8 @@
+# arcave metadata and savepoint data
+.arcave/
+
+# Leftover from when MinIO mounted a host bind; it is a named volume now
+minio-data/
+
+# restic fixture the demo generates
+repo/

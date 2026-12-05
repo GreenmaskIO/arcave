@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 880" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --frame:#f5f1ff; --frame-line:#dbccff;
+  --yours:#0B7A75; --yours-frame:#e8f6f4; --yours-line:#b5e0da;
+  --machine:#fafafb; --machine-line:#b8bcc4;
+  --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+text{font-family:var(--sans)}
+.machine{fill:var(--machine);stroke:var(--machine-line);stroke-width:2;stroke-dasharray:10 8}
+.machine-t{font-size:22px;font-weight:700;fill:var(--muted);letter-spacing:.04em}
+.title-r{font-size:30px;font-weight:700;fill:var(--yours)}
+.title-l{font-size:30px;font-weight:700;fill:var(--brand)}
+.sub{font-size:20px;fill:var(--muted)}
+.frame-r{fill:var(--yours-frame);stroke:var(--yours-line);stroke-width:2}
+.frame-l{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.card{fill:var(--paper);stroke:var(--rule);stroke-width:2}
+.head{font-size:24px;font-weight:700;fill:var(--ink)}
+.desc{font-size:19px;fill:var(--muted)}
+.chip-t{font-family:var(--mono);font-size:20px;font-weight:700;fill:var(--ink)}
+.tag-r{fill:var(--yours)}
+.tag-l{fill:var(--brand)}
+.tag-t{font-size:15px;font-weight:700;fill:var(--on-brand);letter-spacing:.06em}
+.chip{fill:var(--yours-frame);stroke:var(--yours-line);stroke-width:2}
+.chip-l{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.arcave{fill:var(--brand)}
+.arcave-t{font-size:26px;font-weight:700;fill:var(--on-brand)}
+.arcave-d{font-size:19px;fill:var(--on-brand)}
+.pill{fill:none;stroke:var(--on-brand);stroke-width:2}
+.pill-t{font-family:var(--mono);font-size:18px;font-weight:700;fill:var(--on-brand)}
+.net{font-size:24px;font-weight:700;fill:var(--ink)}
+.net-l{font-size:24px;font-weight:700;fill:var(--brand)}
+.small{font-size:18px;fill:var(--muted)}
+.inner{font-size:18px;font-weight:700;fill:var(--ink)}
+.link{stroke:var(--ink);stroke-width:3;fill:none}
+.link-l{stroke:var(--brand);stroke-width:4;fill:none}
+.link-r{stroke:var(--yours);stroke-width:3;fill:none}
+.icon-r{fill:none;stroke:var(--yours);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.icon-l{fill:none;stroke:var(--brand);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.icon-ink{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.dot-r{fill:var(--yours)}
+.f-ink{fill:var(--ink)}
+.f-brand{fill:var(--brand)}
+.f-yours{fill:var(--yours)}
+.you{font-size:24px;font-weight:700;fill:var(--ink)}
+</style>
+<title id="ttl">An agent in a Docker Sandbox, its data outside: arcave's MCP tools save and roll back the stateful part</title>
+<desc id="desc">On your machine, two boxes side by side. On the left, the Docker Sandbox, a microVM: inside it the agent writes code, and the sandbox's own Docker builds and runs the stateless services, api and worker. On the right, the host's Docker runs the stateful part, PostgreSQL and Kafka, and arcave MCP runs beside it. The services reach PostgreSQL and Kafka over TCP; the agent reaches arcave over MCP and asks it for a savepoint or a rollback, and arcave saves and restores the data. You hand the agent a task. The sandbox never touches the host's Docker.</desc>
+<defs>
+  <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  <marker id="al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-brand"/></marker>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-yours"/></marker>
+</defs>
+
+<!-- ============ you ============ -->
+<circle class="icon-ink" cx="440" cy="34" r="14"/>
+<path class="icon-ink" d="M414,82 C414,60 466,60 466,82"/>
+<text class="you" x="484" y="52">You</text>
+<text class="small" x="484" y="78">hand the agent a task</text>
+
+<!-- ============ your machine ============ -->
+<rect class="machine" x="20" y="120" width="1260" height="740" rx="24"/>
+<text class="machine-t" x="48" y="158">YOUR MACHINE</text>
+
+<!-- ============ left: the sandbox ============ -->
+<rect class="frame-r" x="48" y="184" width="500" height="648" rx="18"/>
+<text class="title-r" x="76" y="230">Docker Sandbox</text>
+<text class="sub" x="76" y="260">a microVM: the agent and its code</text>
+
+<!-- the agent -->
+<rect class="card" x="76" y="294" width="444" height="150" rx="12"/>
+<rect class="icon-r" x="104" y="336" width="56" height="46" rx="10"/>
+<path class="icon-r" d="M132,336 V322"/>
+<circle class="dot-r" cx="132" cy="318" r="5"/>
+<circle class="dot-r" cx="121" cy="356" r="5"/>
+<circle class="dot-r" cx="143" cy="356" r="5"/>
+<path class="icon-r" d="M120,370 H144"/>
+<text class="head" x="184" y="346">Agent</text>
+<text class="desc" x="184" y="376">writes the code, runs it,</text>
+<text class="desc" x="184" y="402">checks the data</text>
+<rect class="tag-r" x="402" y="310" width="100" height="26" rx="13"/>
+<text class="tag-t" x="452" y="328" text-anchor="middle">OPENCODE</text>
+
+<path class="link" d="M440,96 V290" marker-end="url(#ai)"/>
+
+<!-- agent drives its own docker -->
+<path class="link-r" d="M190,444 V522" marker-end="url(#ar)"/>
+<text class="small" x="206" y="490">build · run</text>
+
+<!-- the sandbox's docker: stateless -->
+<rect class="card" x="76" y="526" width="444" height="270" rx="12"/>
+<text class="head" x="100" y="566">sandbox Docker</text>
+<rect class="tag-r" x="386" y="545" width="116" height="26" rx="13"/>
+<text class="tag-t" x="444" y="563" text-anchor="middle">STATELESS</text>
+<text class="desc" x="100" y="598">rebuilt from code at any time</text>
+
+<rect class="chip" x="100" y="626" width="186" height="146" rx="12"/>
+<rect class="icon-r" x="167" y="648" width="52" height="40" rx="4"/>
+<path class="icon-r" d="M180,656 V680 M193,656 V680 M206,656 V680"/>
+<text class="chip-t" x="193" y="740" text-anchor="middle">api</text>
+
+<rect class="chip" x="310" y="626" width="186" height="146" rx="12"/>
+<rect class="icon-r" x="377" y="648" width="52" height="40" rx="4"/>
+<path class="icon-r" d="M390,656 V680 M403,656 V680 M416,656 V680"/>
+<text class="chip-t" x="403" y="740" text-anchor="middle">worker</text>
+
+<!-- ============ right: the host's docker ============ -->
+<rect class="frame-l" x="752" y="184" width="500" height="648" rx="18"/>
+<text class="title-l" x="780" y="230">Host</text>
+<text class="sub" x="780" y="260">outside the sandbox: the data and arcave</text>
+
+<!-- arcave mcp -->
+<rect class="arcave" x="780" y="294" width="444" height="150" rx="12"/>
+<text class="arcave-t" x="806" y="340">arcave MCP</text>
+<text class="arcave-d" x="806" y="370">saves the data and puts it back</text>
+<rect class="pill" x="806" y="390" width="130" height="34" rx="17"/>
+<text class="pill-t" x="871" y="413" text-anchor="middle">savepoint</text>
+<rect class="pill" x="950" y="390" width="116" height="34" rx="17"/>
+<text class="pill-t" x="1008" y="413" text-anchor="middle">rollback</text>
+
+<!-- arcave manages the stateful part -->
+<path class="link-l" d="M1002,448 V522" marker-start="url(#al)" marker-end="url(#al)"/>
+<text class="small" x="1022" y="490">save · restore</text>
+
+<!-- the host's docker: stateful -->
+<rect class="card" x="780" y="526" width="444" height="270" rx="12"/>
+<text class="head" x="804" y="566">host Docker</text>
+<rect class="tag-l" x="1100" y="545" width="106" height="26" rx="13"/>
+<text class="tag-t" x="1153" y="563" text-anchor="middle">STATEFUL</text>
+<text class="desc" x="804" y="598">what the agent breaks</text>
+
+<rect class="chip-l" x="804" y="626" width="186" height="146" rx="12"/>
+<ellipse class="icon-l" cx="897" cy="652" rx="26" ry="8"/>
+<path class="icon-l" d="M871,652 V688 C871,699 923,699 923,688 V652 M871,670 C871,681 923,681 923,670"/>
+<text class="chip-t" x="897" y="740" text-anchor="middle">postgres</text>
+
+<rect class="chip-l" x="1014" y="626" width="186" height="146" rx="12"/>
+<ellipse class="icon-l" cx="1107" cy="652" rx="26" ry="8"/>
+<path class="icon-l" d="M1081,652 V688 C1081,699 1133,699 1133,688 V652 M1081,670 C1081,681 1133,681 1133,670"/>
+<text class="chip-t" x="1107" y="740" text-anchor="middle">kafka</text>
+
+<!-- ============ the two ways across ============ -->
+<text class="net-l" x="650" y="350" text-anchor="middle">MCP</text>
+<path class="link-l" d="M524,369 H774" marker-end="url(#al)"/>
+<text class="small" x="650" y="400" text-anchor="middle">arcave's tools,</text>
+<text class="small" x="650" y="424" text-anchor="middle">through sbx</text>
+
+<text class="net" x="650" y="680" text-anchor="middle">TCP</text>
+<path class="link" d="M524,700 H774" marker-end="url(#ai)"/>
+<text class="small" x="650" y="730" text-anchor="middle">two ports,</text>
+<text class="small" x="650" y="754" text-anchor="middle">nothing else</text>
+</svg>

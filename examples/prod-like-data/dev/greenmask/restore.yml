@@ -1,0 +1,12 @@
+common:
+  pg_bin_path: /usr/lib/postgresql/19/bin
+  tmp_dir: /tmp
+storage:
+  directory:
+    path: /dumps
+restore:
+  pg_restore_options:
+    dbname: "host=db user=musicbrainz password=musicbrainz dbname=musicbrainz"
+    jobs: 4
+    exit-on-error: true
+    no-owner: true

@@ -2,32 +2,12 @@
   "productSidebar": [
     {
       "type": "category",
-      "label": "Documentation",
+      "label": "Getting started",
       "items": [
         {
           "type": "doc",
           "id": "index",
           "label": "About"
-        },
-        {
-          "type": "doc",
-          "id": "how_it_works",
-          "label": "How arcave works"
-        },
-        {
-          "type": "doc",
-          "id": "concepts",
-          "label": "Concepts"
-        },
-        {
-          "type": "doc",
-          "id": "sessions",
-          "label": "Sessions and branching"
-        },
-        {
-          "type": "doc",
-          "id": "capture_modes",
-          "label": "Capture modes"
         },
         {
           "type": "doc",
@@ -37,186 +17,391 @@
         {
           "type": "doc",
           "id": "getting_started",
-          "label": "Getting started"
+          "label": "Quickstart"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Use cases",
+      "items": [
+        {
+          "type": "doc",
+          "id": "use_cases/prod_like_data",
+          "label": "Prod-like data"
+        },
+        {
+          "type": "doc",
+          "id": "use_cases/stateless_services",
+          "label": "Rolling back data, not code"
+        },
+        {
+          "type": "doc",
+          "id": "use_cases/migration_testing",
+          "label": "Testing destructive migrations"
+        },
+        {
+          "type": "doc",
+          "id": "use_cases/agent_sandbox",
+          "label": "An agent in a sandbox"
+        },
+        {
+          "type": "doc",
+          "id": "use_cases/session_per_branch",
+          "label": "A session per git branch"
+        }
+      ],
+      "link": {
+        "type": "doc",
+        "id": "use_cases/index"
+      }
+    },
+    {
+      "type": "category",
+      "label": "Concepts",
+      "items": [
+        {
+          "type": "doc",
+          "id": "concepts/savepoints",
+          "label": "Savepoints"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/rollback",
+          "label": "Rollback"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/sessions",
+          "label": "Sessions"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/environments_and_projects",
+          "label": "Environments and projects"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/storage",
+          "label": "Storage and encryption"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/garbage_collection",
+          "label": "Garbage collection"
+        },
+        {
+          "type": "doc",
+          "id": "concepts/pruning_savepoints",
+          "label": "Pruning savepoints"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "CLI",
+      "link": {
+        "type": "doc",
+        "id": "reference/cli/index"
+      },
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/cli/init",
+          "label": "init"
         },
         {
           "type": "category",
-          "label": "Use cases",
+          "label": "savepoint",
           "link": {
             "type": "doc",
-            "id": "use_cases/index"
+            "id": "reference/cli/savepoint"
           },
           "items": [
             {
               "type": "doc",
-              "id": "use_cases/prod_like_data",
-              "label": "Prod-like data"
+              "id": "reference/cli/savepoint_create",
+              "label": "savepoint create"
             },
             {
               "type": "doc",
-              "id": "use_cases/agent_loops",
-              "label": "Agent iteration loops"
+              "id": "reference/cli/savepoint_list",
+              "label": "savepoint list"
             },
             {
               "type": "doc",
-              "id": "use_cases/environment_branching",
-              "label": "Environment branching"
-            },
-            {
-              "type": "doc",
-              "id": "use_cases/migration_testing",
-              "label": "Testing destructive migrations"
-            },
-            {
-              "type": "doc",
-              "id": "use_cases/fixture_reset",
-              "label": "Resetting fixtures and demos"
+              "id": "reference/cli/savepoint_remove",
+              "label": "savepoint remove"
             }
           ]
         },
         {
+          "type": "doc",
+          "id": "reference/cli/rollback",
+          "label": "rollback"
+        },
+        {
+          "type": "doc",
+          "id": "reference/cli/up",
+          "label": "up"
+        },
+        {
+          "type": "doc",
+          "id": "reference/cli/down",
+          "label": "down"
+        },
+        {
           "type": "category",
-          "label": "Examples",
+          "label": "session",
           "link": {
             "type": "doc",
-            "id": "examples/index"
+            "id": "reference/cli/session"
           },
           "items": [
             {
               "type": "doc",
-              "id": "examples/migration_rollback",
-              "label": "Roll back a failed migration"
+              "id": "reference/cli/session_create",
+              "label": "session create"
             },
             {
               "type": "doc",
-              "id": "examples/fixture_reset",
-              "label": "Reset a seeded environment"
+              "id": "reference/cli/session_list",
+              "label": "session list"
             },
             {
               "type": "doc",
-              "id": "examples/retention",
-              "label": "Prune savepoints"
+              "id": "reference/cli/session_show",
+              "label": "session show"
             },
             {
               "type": "doc",
-              "id": "examples/agent_mcp",
-              "label": "Drive arcave from an AI agent"
+              "id": "reference/cli/session_remove",
+              "label": "session remove"
+            },
+            {
+              "type": "doc",
+              "id": "reference/cli/session_set",
+              "label": "session set"
+            },
+            {
+              "type": "doc",
+              "id": "reference/cli/session_unset",
+              "label": "session unset"
+            },
+            {
+              "type": "doc",
+              "id": "reference/cli/session_current",
+              "label": "session current"
             }
           ]
         },
         {
+          "type": "doc",
+          "id": "reference/cli/gc",
+          "label": "gc"
+        },
+        {
+          "type": "doc",
+          "id": "reference/cli/mcp",
+          "label": "mcp"
+        },
+        {
+          "type": "doc",
+          "id": "reference/cli/status",
+          "label": "status"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "MCP",
+      "link": {
+        "type": "doc",
+        "id": "reference/mcp/index"
+      },
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/mcp/savepoint_create",
+          "label": "savepoint_create"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/savepoint_list",
+          "label": "savepoint_list"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/savepoint_remove",
+          "label": "savepoint_remove"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/rollback",
+          "label": "rollback"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/up",
+          "label": "up"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/down",
+          "label": "down"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/gc",
+          "label": "gc"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/status",
+          "label": "status"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session",
+          "label": "session tools"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Configuration",
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/configuration",
+          "label": "Config file"
+        },
+        {
+          "type": "doc",
+          "id": "reference/environment_variables",
+          "label": "Environment variables"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Reference",
+      "items": [
+        {
+          "type": "doc",
+          "id": "reference/output",
+          "label": "Output and exit codes"
+        },
+        {
+          "type": "doc",
+          "id": "reference/limitations",
+          "label": "Limits"
+        },
+        {
+          "type": "doc",
+          "id": "reference/troubleshooting",
+          "label": "Troubleshooting"
+        },
+        {
+          "type": "doc",
+          "id": "reference/interrupted_rollback",
+          "label": "Interrupted rollback"
+        },
+        {
+          "type": "doc",
+          "id": "reference/glossary",
+          "label": "Glossary"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Internals",
+      "items": [
+        {
+          "type": "doc",
+          "id": "internals/how_it_works",
+          "label": "How arcave works"
+        },
+        {
+          "type": "doc",
+          "id": "internals/guarantees",
+          "label": "Guarantees"
+        },
+        {
+          "type": "doc",
+          "id": "internals/storage_layout",
+          "label": "Storage layout"
+        }
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Providers",
+      "items": [
+        {
           "type": "category",
-          "label": "Reference",
+          "label": "Docker Compose",
           "items": [
             {
-              "type": "category",
-              "label": "CLI",
-              "link": {
-                "type": "doc",
-                "id": "reference/cli/index"
-              },
-              "items": [
-                {
-                  "type": "doc",
-                  "id": "reference/cli/init",
-                  "label": "init"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/savepoint_create",
-                  "label": "savepoint create"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/savepoint_list",
-                  "label": "savepoint list"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/savepoint_remove",
-                  "label": "savepoint remove"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/rollback",
-                  "label": "rollback"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/up",
-                  "label": "up"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/down",
-                  "label": "down"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/session",
-                  "label": "session"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/gc",
-                  "label": "gc"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/mcp",
-                  "label": "mcp"
-                },
-                {
-                  "type": "doc",
-                  "id": "reference/cli/status",
-                  "label": "status"
-                }
-              ]
+              "type": "doc",
+              "id": "providers/compose/overview",
+              "label": "Overview"
             },
             {
               "type": "doc",
-              "id": "reference/configuration",
-              "label": "Configuration"
+              "id": "providers/compose/what_a_savepoint_holds",
+              "label": "What a savepoint holds"
             },
             {
               "type": "doc",
-              "id": "reference/capture_labels",
-              "label": "Capture labels"
-            },
-            {
-              "type": "doc",
-              "id": "reference/environment_variables",
-              "label": "Environment variables"
-            },
-            {
-              "type": "doc",
-              "id": "reference/output",
-              "label": "Output and exit codes"
-            },
-            {
-              "type": "doc",
-              "id": "reference/mcp_tools",
-              "label": "MCP tools"
-            },
-            {
-              "type": "doc",
-              "id": "reference/storage_layout",
-              "label": "Storage layout"
-            },
-            {
-              "type": "doc",
-              "id": "reference/requirements",
+              "id": "providers/compose/requirements",
               "label": "Requirements"
             },
             {
               "type": "doc",
-              "id": "reference/limitations",
-              "label": "Limitations"
+              "id": "providers/compose/capture_modes",
+              "label": "Capture modes"
             },
             {
               "type": "doc",
-              "id": "reference/troubleshooting",
+              "id": "providers/compose/hooks",
+              "label": "Hooks"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/capture_labels",
+              "label": "Capture labels"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/backends",
+              "label": "Backends"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/rollback_and_deployment",
+              "label": "Rollback and deployment"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/configuration",
+              "label": "Configuration"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/output",
+              "label": "Output"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/troubleshooting",
               "label": "Troubleshooting"
+            },
+            {
+              "type": "doc",
+              "id": "providers/compose/internals",
+              "label": "Internals"
             }
           ]
         }

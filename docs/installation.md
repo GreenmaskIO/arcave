@@ -8,11 +8,22 @@ keywords: [install arcave, arcave binary, arcave cli, docker compose, go install
 
 ## Prerequisites
 
-* **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave. See [Requirements](reference/requirements.md).
+* **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave. See [Requirements](providers/compose/requirements.md).
 * Nothing else from Docker: arcave talks to the daemon and drives compose as libraries, so it needs neither the `docker` CLI nor the Compose plugin.
-* For the [`cdc` backend](reference/configuration.md#snapshot) only: the ability to pull and run `restic/restic` containers.
+* For the [`cdc` backend](providers/compose/configuration.md#snapshot) only: the ability to pull and run `restic/restic` containers.
 
 arcave needs no compose file of its own and no changes to your project. It reads the running project from the daemon.
+
+## Linux or macOS
+
+Released binaries:
+
+| OS | Architectures |
+|---|---|
+| macOS | `amd64`, `arm64` |
+| Linux | `amd64`, `arm64`, `armv6`, `armv7`, `ppc64le`, `riscv64`, `s390x` |
+
+**There is no Windows build.** arcave takes its project lock through a system call Windows does not have, so the tool does not build for it at all.
 
 ## Via install script
 
@@ -82,6 +93,10 @@ make lint           # golangci-lint
 ```shell
 arcave --version
 ```
+
+## An initialised project
+
+Every command but `init` needs `.arcave/config.yaml` under the working directory. The `savepoint` commands and `rollback` also need a compose project named with `-p/--project-name` or `ARCAVE_COMPOSE_PROJECT_NAME`; the `session` commands and `mcp` do not.
 
 ## Next steps
 

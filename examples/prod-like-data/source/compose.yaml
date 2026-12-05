@@ -1,0 +1,26 @@
+# The "production" side: a MusicBrainz database, and Greenmask to take the anonymized dump from it.
+# Not an arcave project: the original data must never reach a savepoint.
+name: musicbrainz-source
+services:
+  db:                      # the sample is in the image itself: no volume, no load step
+    image: ${MB_SAMPLE_IMAGE}
+    shm_size: 1g            # the subset query runs in parallel; Docker's 64 MB /dev/shm is not enough
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musicbrainz -d musicbrainz_db"]
+      interval: 2s
+      retries: 60
+
+  greenmask:                # a tool, not a service: `docker compose run --rm greenmask <command>`; `up` leaves it out
+    profiles: ["tools"]
+    # TODO: drop the build and use ${GREENMASK_IMAGE} once a greenmask release ships the PostgreSQL 19 clients
+    build:                  # greenmask with PostgreSQL 19 clients, see ../greenmask-pg19/Dockerfile
+      context: ../greenmask-pg19
+      args: {GREENMASK_IMAGE: "${GREENMASK_IMAGE}"}
+    image: musicbrainz-greenmask:pg19
+    environment:
+      GREENMASK_CONFIG: /etc/greenmask/dump.yml
+    volumes:
+      - ./greenmask/dump.yml:/etc/greenmask/dump.yml:ro
+      - ../dumps:/dumps
+    depends_on:
+      db: {condition: service_healthy}

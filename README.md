@@ -9,13 +9,16 @@
 
 ## Ephemeral environments and branching for your Docker Compose project
 
-**arcave** saves the whole live state of a running Compose project — every volume, every container filesystem, and the compose spec itself — and puts it back in one command. Get your environment to the state you want, save it, and come back to it in seconds.
+**arcave** saves the whole live state of a running Compose project — every volume, every container filesystem, and the compose spec itself — and puts it back in one command. Get your environment to the state you want, save it, and come back to it whenever you need.
 
 It works on any Compose project, on the Docker you already have.
 
 ![arcave: savepoint, break, rollback](docs/assets/demo/base-cycle.gif)
 
-> **Alpha.** arcave is at `v0.1.0-alpha.6`. Commands, output and the storage format may change between alphas, with no migration path for savepoints taken by an earlier one. It is not ready for production use yet.
+> [!WARNING]
+> arcave is in heavy development. We are actively refining its commands, output
+> and storage format, and will likely introduce major breaking changes prior to
+> a stable release.
 
 [![Discord](https://img.shields.io/discord/1179422525294399488?label=Discord&logo=discord)](https://discord.com/invite/rKBKvDECfd)
 
@@ -27,27 +30,25 @@ It works on any Compose project, on the Docker you already have.
 
 ## Key Features
 
-*   **Whole-project savepoints**: One savepoint holds every stateful volume, every container's writable layer, and the compose spec the project was running under.
-*   **[Consistent by construction](https://www.greenmask.io/docs/arcave/how_it_works?utm_source=github&utm_medium=repo&utm_campaign=oss)**: By default the services are stopped before a byte is read, so nothing is captured mid-write and a database comes back without a crash-recovery pass on start.
-*   **[No restart when you don't want one](https://www.greenmask.io/docs/arcave/capture_modes?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave.capture.mode: pause` freezes a service for the capture instead of stopping it — clients keep their connections, the copy is crash-consistent — and `arcave.hook.pre-capture` / `post-capture` run a checkpoint, a maintenance switch or a lock in the container around it.
-*   **[Reversible rollback](https://www.greenmask.io/docs/arcave/reference/cli/rollback?utm_source=github&utm_medium=repo&utm_campaign=oss)**: A rollback takes a safety snapshot of what it is about to overwrite and replays it automatically if anything fails. A failed rollback leaves you where you started.
-*   **[End it, bring it back](https://www.greenmask.io/docs/arcave/reference/cli/up?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave down` takes the environment off the daemon, volumes and restored layers included, and `arcave up` builds it again from any savepoint — never over a running one unless you say `--force`.
-*   **[Sessions and branching](https://www.greenmask.io/docs/arcave/reference/cli/session?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Independent lines of savepoints inside one project. A fork copies a whole session into a new one, and the two lines never mix.
-*   **[Incremental capture](https://www.greenmask.io/docs/arcave/reference/configuration?utm_source=github&utm_medium=repo&utm_campaign=oss#snapshot)**: The `cdc` backend writes only the chunks that changed since the last savepoint. Container filesystems and images are deduplicated by default, whichever volume backend you pick — the base layer every savepoint shares is stored once.
-*   **[Encrypted storage](https://www.greenmask.io/docs/arcave/reference/configuration?utm_source=github&utm_medium=repo&utm_campaign=oss#encryption)**: Turn on `encryption.enabled` and everything arcave stores is encrypted to your [age](https://age-encryption.org) key before it leaves the host, so whoever reads the bucket sees names and sizes, not your data.
-*   **[Built for agents](https://www.greenmask.io/docs/arcave/reference/mcp_tools?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave mcp` serves savepoint create, list, remove and rollback, `up` and `down`, the session commands, `status` and `gc` as MCP tools, so an agent checkpoints before it acts, rolls back when validation fails, and can fork a session of its own.
-*   **[Space back on demand](https://www.greenmask.io/docs/arcave/reference/cli/gc?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave gc` deletes what no remaining savepoint uses — stored data, `cdc` snapshots, the image tags rollbacks left in Docker — and all but the newest safety snapshot of each compose project. `--dry-run` shows it first.
-*   **[What is running](https://www.greenmask.io/docs/arcave/reference/cli/status?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave status` shows which savepoint a rollback deployed, from which session and when, every replica's health and ports, and the containers recreated outside arcave since.
-*   **[See what it is doing](https://www.greenmask.io/docs/arcave/reference/output?utm_source=github&utm_medium=repo&utm_campaign=oss#progress)**: A live tree of every step on a terminal, a log line per step in CI, a JSON stream for a program. Results are text for you and JSON for a pipe.
-*   **Plain Docker**: No ZFS, no copy-on-write filesystem, no storage appliance, no Docker daemon to reconfigure — the daemon you already run, and the arcave binary.
-*   **Any compose project**: Postgres, MySQL, Kafka, Redis, MinIO, your own services. No allowlist — arcave reads what your Docker daemon is running.
+*   **Whole-project savepoints**: One savepoint holds every volume, every container's filesystem, and the compose spec the project was running under.
+*   **[Environments from any savepoint](https://www.greenmask.io/docs/arcave/reference/cli/up?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave down` removes the environment, and `arcave up` builds it again from any savepoint.
+*   **[Sessions and branching](https://www.greenmask.io/docs/arcave/reference/cli/session?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Independent lines of savepoints inside one project. Fork a session to branch off it.
+*   **[Rollback with a way back](https://www.greenmask.io/docs/arcave/reference/cli/rollback?utm_source=github&utm_medium=repo&utm_campaign=oss)**: A rollback first saves the state it replaces, and restores it automatically if the rollback fails.
+*   **[Consistent capture](https://www.greenmask.io/docs/arcave/providers/compose/capture_modes?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Services are stopped for a savepoint by default, so nothing is captured mid-write. A service can be paused instead — no restart, a crash-consistent copy — and [hooks](https://www.greenmask.io/docs/arcave/providers/compose/hooks?utm_source=github&utm_medium=repo&utm_campaign=oss) run a checkpoint in the container first.
+*   **[Deduplicated, incremental on demand](https://www.greenmask.io/docs/arcave/providers/compose/backends?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Container filesystems and images are deduplicated by default. The `cdc` backend captures only what changed in a volume since the last savepoint.
+*   **[Your storage, encrypted](https://www.greenmask.io/docs/arcave/reference/configuration?utm_source=github&utm_medium=repo&utm_campaign=oss#storage)**: Savepoints live in a local directory, S3, Azure Blob or on an SFTP server, [optionally encrypted](https://www.greenmask.io/docs/arcave/reference/configuration?utm_source=github&utm_medium=repo&utm_campaign=oss#encryption) with your [age](https://age-encryption.org) key before they leave the host.
+*   **[Built for agents](https://www.greenmask.io/docs/arcave/reference/mcp/?utm_source=github&utm_medium=repo&utm_campaign=oss)**: `arcave mcp` serves savepoints, rollback and sessions as MCP tools, so an agent checkpoints before it acts and rolls back when validation fails.
+*   **[Any compose project, plain Docker or Podman](https://www.greenmask.io/docs/arcave/providers/compose/requirements?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Postgres, MySQL, Kafka, Redis, MinIO, your own services. No ZFS, no copy-on-write filesystem, no daemon to reconfigure.
 
 ## Use Cases
 
 *   **[Testing destructive migrations](https://www.greenmask.io/docs/arcave/use_cases/migration_testing?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Run the migration against real data, again and again, until it is right. The reset is one command.
-*   **[Agent iteration loops](https://www.greenmask.io/docs/arcave/use_cases/agent_loops?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Give an autonomous agent a checkpoint per attempt, and a failed iteration costs a rollback instead of a rebuild.
-*   **[Environment branching](https://www.greenmask.io/docs/arcave/use_cases/environment_branching?utm_source=github&utm_medium=repo&utm_campaign=oss)**: A session per feature branch, forked off a shared baseline and switched by name.
-*   **[Resetting fixtures and demos](https://www.greenmask.io/docs/arcave/use_cases/fixture_reset?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Seed the environment once, save it, and return to that exact state for the rest of the project's life — object storage and cache included.
+*   **[Prod-like data](https://www.greenmask.io/docs/arcave/use_cases/prod_like_data?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Put an anonymized subset of production into the environment once, save it, and start every piece of work from that copy.
+*   **[Rolling back data, not code](https://www.greenmask.io/docs/arcave/use_cases/stateless_services?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Keep the databases in a compose project arcave saves and the services you rebuild beside it.
+*   **[An agent in a sandbox](https://www.greenmask.io/docs/arcave/use_cases/agent_sandbox?utm_source=github&utm_medium=repo&utm_campaign=oss)**: Give an autonomous agent a checkpoint per attempt, and a failed iteration costs a rollback instead of a rebuild.
+*   **[A session per git branch](https://www.greenmask.io/docs/arcave/use_cases/session_per_branch?utm_source=github&utm_medium=repo&utm_campaign=oss)**: A session per feature branch, forked off a shared baseline and switched by name.
+
+Each one is a step-by-step walkthrough: [all use cases](https://www.greenmask.io/docs/arcave/use_cases/?utm_source=github&utm_medium=repo&utm_campaign=oss).
 
 ## Quick Start
 
@@ -76,7 +77,7 @@ For more details, visit the [Documentation](https://www.greenmask.io/docs/arcave
 *   **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave.
 *   **Linux or macOS.** There is no Windows build.
 
-The full list is in [Requirements](https://www.greenmask.io/docs/arcave/reference/requirements?utm_source=github&utm_medium=repo&utm_campaign=oss).
+The full list is in [Requirements](https://www.greenmask.io/docs/arcave/providers/compose/requirements?utm_source=github&utm_medium=repo&utm_campaign=oss).
 
 ## Powered by
 

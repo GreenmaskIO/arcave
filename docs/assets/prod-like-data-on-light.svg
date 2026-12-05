@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --frame:#f5f1ff; --frame-line:#dbccff;
+  --yours:#0B7A75; --yours-frame:#e8f6f4; --yours-line:#b5e0da;
+  --bad:#c62828;
+  --flat:#f4f5f7; --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+text{font-family:var(--sans)}
+.title{font-size:34px;font-weight:700;fill:var(--ink)}
+.sub{font-size:22px;fill:var(--muted)}
+.file{font-family:var(--mono);font-size:20px;font-weight:700;fill:var(--ink)}
+.cmd{font-family:var(--mono);font-size:18px;fill:var(--ink)}
+.big{font-size:26px;font-weight:700;fill:var(--ink)}
+.num{font-size:22px;font-weight:700;fill:var(--ink)}
+.dim{font-size:20px;fill:var(--muted)}
+.small{font-size:18px;fill:var(--muted)}
+.gm{font-size:24px;font-weight:700;fill:var(--yours)}
+.gm-s{font-size:20px;font-weight:700;fill:var(--yours)}
+.sp{font-size:24px;font-weight:700;fill:var(--brand)}
+.bad{font-size:20px;font-weight:700;fill:var(--bad)}
+.rb{font-size:20px;font-weight:700;fill:var(--brand)}
+.part{font-size:18px;font-weight:700;fill:var(--muted);letter-spacing:.04em}
+.frame-n{fill:var(--flat);stroke:var(--rule);stroke-width:2}
+.frame-l{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.funnel{fill:var(--yours-frame);stroke:var(--yours);stroke-width:3}
+.can{fill:var(--paper);stroke:var(--ink);stroke-width:3}
+.doc{fill:var(--paper);stroke:var(--ink);stroke-width:3}
+.link{stroke:var(--ink);stroke-width:3;fill:none}
+.branch{stroke:var(--brand);stroke-width:4;fill:none}
+.faded{stroke:var(--brand);stroke-width:4;fill:none;opacity:.35}
+.back{stroke:var(--brand);stroke-width:3;fill:none;stroke-dasharray:8 6}
+.border{stroke:var(--muted);stroke-width:2;stroke-dasharray:6 6;fill:none}
+.rule{stroke:var(--rule);stroke-width:2;fill:none}
+.bracket{stroke:var(--rule);stroke-width:3;fill:none}
+.f-ink{fill:var(--ink)}
+.f-brand{fill:var(--brand)}
+.f-bad{fill:var(--bad)}
+.box{font-size:22px;font-weight:700;fill:var(--ink)}
+.pill-l{fill:var(--brand)}
+.pill-r{fill:var(--yours)}
+.pill-t{font-size:18px;font-weight:700;fill:var(--on-brand)}
+.lane{font-size:22px;font-weight:700;fill:var(--brand)}
+.lane-f{font-size:22px;font-weight:700;fill:var(--brand);opacity:.55}
+</style>
+<title id="ttl">Prod-like data: set it up once, start from it every time</title>
+<desc id="desc">Once: Greenmask takes a small slice of the 4 GB production database and hides the personal data in it. Only that anonymized 76.6 MiB dump leaves production. It is loaded into your dev database, 600 MB, 15% of production, all anonymized, and saved as savepoint v1.0. Every time: a feature branch, a demo and an AI agent each start from v1.0. When a migration breaks the data, you roll back to v1.0, with no new dump and no reload.</desc>
+<defs>
+  <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-brand"/></marker>
+</defs>
+
+<!-- ============ headers ============ -->
+<text class="title" x="40" y="60">Once</text>
+<text class="sub" x="40" y="94">set up the data and save it</text>
+<text class="title" x="1140" y="60">Every time</text>
+<text class="sub" x="1140" y="94">start from the saved copy</text>
+<path class="rule" d="M1110,30 V500"/>
+
+<!-- ============ production ============ -->
+<rect class="frame-n" x="40" y="130" width="260" height="320" rx="18"/>
+<text class="box" x="170" y="166" text-anchor="middle">Production</text>
+<path class="can" d="M90,208 V328 A80,18 0 0 0 250,328 V208"/>
+<ellipse class="can" cx="170" cy="208" rx="80" ry="18"/>
+<text class="big" x="170" y="288" text-anchor="middle">4 GB</text>
+<rect x="90" y="362" width="160" height="34" rx="17" fill="#6b7280"/>
+<text class="pill-t" x="170" y="385" text-anchor="middle">100%</text>
+<text class="small" x="170" y="424" text-anchor="middle">real people's data</text>
+
+<!-- ============ Greenmask ============ -->
+<path class="link" d="M252,290 H316" marker-end="url(#ai)"/>
+<path class="funnel" d="M320,196 L500,264 L500,316 L320,384 Z"/>
+<text class="gm" x="404" y="298" text-anchor="middle">Greenmask</text>
+<text class="gm-s" x="410" y="424" text-anchor="middle">takes a small slice,</text>
+<text class="gm-s" x="410" y="450" text-anchor="middle">hides personal data</text>
+
+<!-- ============ the border ============ -->
+<path class="border" d="M532,130 V470"/>
+<text class="small" x="532" y="494" text-anchor="middle">real data never crosses this line</text>
+
+<!-- ============ the dump ============ -->
+<path class="link" d="M502,290 H552" marker-end="url(#ai)"/>
+<path class="doc" d="M560,234 H654 L680,260 V346 H560 Z"/>
+<path class="link" d="M654,234 V260 H680"/>
+<text class="num" x="620" y="290" text-anchor="middle">dump</text>
+<text class="num" x="620" y="322" text-anchor="middle">76.6 MiB</text>
+
+<!-- ============ dev ============ -->
+<text class="small" x="710" y="278" text-anchor="middle">load</text>
+<path class="link" d="M684,290 H736" marker-end="url(#ai)"/>
+<rect class="frame-l" x="740" y="130" width="200" height="320" rx="18"/>
+<text class="box" x="840" y="166" text-anchor="middle">Your dev DB</text>
+<path class="can" d="M780,216 V276 A60,12 0 0 0 900,276 V216"/>
+<ellipse class="can" cx="840" cy="216" rx="60" ry="12"/>
+<text class="big" x="840" y="264" text-anchor="middle">600 MB</text>
+<rect class="pill-l" x="760" y="318" width="160" height="34" rx="17"/>
+<text class="pill-t" x="840" y="341" text-anchor="middle">15% of prod</text>
+<rect class="pill-r" x="760" y="362" width="160" height="34" rx="17"/>
+<text class="pill-t" x="840" y="385" text-anchor="middle">✓ anonymized</text>
+
+<!-- ============ savepoint v1.0 ============ -->
+<text class="small" x="972" y="278" text-anchor="middle">save</text>
+<path class="link" d="M942,290 H1002" marker-end="url(#ai)"/>
+<path class="f-brand" d="M1040,256 L1074,290 L1040,324 L1006,290 Z"/>
+<text class="sp" x="1040" y="364" text-anchor="middle">v1.0</text>
+<text class="dim" x="1040" y="390" text-anchor="middle">savepoint</text>
+
+<!-- ============ every time ============ -->
+<path class="branch" d="M1076,290 C1130,290 1130,190 1160,190 H1458"/>
+<text class="lane" x="1160" y="170">your feature</text>
+<circle class="f-bad" cx="1474" cy="190" r="16"/>
+<path d="M1466,182 L1482,198 M1482,182 L1466,198" stroke="#ffffff" stroke-width="3"/>
+<text class="bad" x="1474" y="160" text-anchor="middle">bad migration</text>
+<path class="back" d="M1462,206 C1410,262 1230,262 1178,204" marker-end="url(#ab)"/>
+<text class="rb" x="1320" y="282" text-anchor="middle">roll back to v1.0</text>
+
+<path class="faded" d="M1076,290 C1130,290 1130,340 1160,340 H1500"/>
+<text class="lane-f" x="1160" y="326">demo</text>
+<path class="faded" d="M1076,290 C1130,290 1130,420 1160,420 H1500"/>
+<text class="lane-f" x="1160" y="406">AI agent</text>
+<text class="small" x="1160" y="464">each one starts from v1.0:</text>
+<text class="small" x="1160" y="486">no new dump, no reload</text>
+
+<!-- ============ parts of the page ============ -->
+<path class="bracket" d="M40,540 V552 H680 V540"/>
+<text class="part" x="360" y="580" text-anchor="middle">PART 1 · PREPARE THE DATA</text>
+<path class="bracket" d="M740,540 V552 H1074 V540"/>
+<text class="part" x="907" y="580" text-anchor="middle">PART 2 · SAVE THE BASELINE</text>
+<path class="bracket" d="M1140,540 V552 H1560 V540"/>
+<text class="part" x="1350" y="580" text-anchor="middle">PART 3 · WORK IN A SESSION</text>
+</svg>

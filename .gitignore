@@ -26,6 +26,8 @@ go.work.sum
 
 # env file
 .env
+# image pins of the MusicBrainz example, no secrets
+!/examples/prod-like-data/*/.env
 
 # Editor/IDE
 # .idea/
@@ -38,8 +40,6 @@ bin/
 dist/
 .vscode
 .user
-# restic fixture the demo generates
-examples/demo/repo/
 .idea
 .run
 .DS_Store

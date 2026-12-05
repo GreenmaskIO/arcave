@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 600" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --frame:#f5f1ff; --frame-line:#dbccff;
+  --yours:#0B7A75; --yours-frame:#e8f6f4; --yours-line:#b5e0da;
+  --bad:#c62828; --bad-frame:#fdf0ef; --bad-line:#f1c1bd;
+  --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+text{font-family:var(--sans)}
+.lane-y{font-size:24px;font-weight:700;fill:var(--yours)}
+.lane-a{font-size:24px;font-weight:700;fill:var(--brand)}
+.sub{font-size:20px;font-weight:400;fill:var(--muted)}
+.tool{font-family:var(--mono);font-size:18px;font-weight:700;fill:var(--brand)}
+.act{font-size:21px;font-weight:700;fill:var(--ink)}
+.line{font-size:19px;fill:var(--ink)}
+.note{font-size:18px;fill:var(--muted)}
+.bad{font-size:18px;font-weight:700;fill:var(--bad)}
+.good{font-size:18px;font-weight:700;fill:var(--yours)}
+.n{font-size:16px;font-weight:700;fill:var(--on-brand)}
+.frame-a{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.frame-y{fill:var(--yours-frame);stroke:var(--yours-line);stroke-width:2}
+.card{fill:var(--paper);stroke:var(--rule);stroke-width:2}
+.card-b{fill:var(--bad-frame);stroke:var(--bad-line);stroke-width:2}
+.pill-y{fill:var(--yours)}
+.pill-a{fill:var(--brand)}
+.l-you{stroke:var(--yours);stroke-width:4;fill:none}
+.l-arc{stroke:var(--brand);stroke-width:4;fill:none}
+.f-you{fill:var(--yours)}
+.f-arc{fill:var(--brand)}
+</style>
+<title id="ttl">The agent's run across the sandbox and the host: savepoint, migration, commit and savepoint, test orders, rollback</title>
+<desc id="desc">Two lanes. The upper lane is the Docker Sandbox, where the agent works; the lower lane is the host, where arcave works. Step 3.1, host: savepoint_create before the migration, 1 MB stored. Step 3.2, sandbox: the agent runs the migration and checks it; the total is 5,045,428.79, to the cent. Step 3.3: git commit in the sandbox saves the code, then savepoint_create on the host saves the data after the migration. Step 3.4, sandbox: the agent places 100 test orders; 10,100 orders and 10,100 events. Step 3.5, host: rollback; 10,000 orders and 10,000 events again, and the code stays.</desc>
+<defs>
+  <marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-you"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-arc"/></marker>
+</defs>
+
+<rect class="frame-y" x="20" y="40" width="1260" height="240" rx="18"/>
+<text class="lane-y" x="44" y="82">Docker Sandbox <tspan class="sub">· the agent: code, build, check</tspan></text>
+<rect class="frame-a" x="20" y="330" width="1260" height="240" rx="18"/>
+<text class="lane-a" x="44" y="544">Host <tspan class="sub">· arcave: the data of postgres and kafka</tspan></text>
+
+<!-- 3.1 -->
+<rect class="card" x="44" y="350" width="210" height="150" rx="12"/>
+<rect class="pill-a" x="60" y="366" width="48" height="28" rx="14"/>
+<text class="n" x="84" y="386" text-anchor="middle">3.1</text>
+<text class="tool" x="60" y="430">savepoint_create</text>
+<text class="line" x="60" y="458">before migrating</text>
+<text class="note" x="60" y="484">1 MB stored</text>
+<path class="l-you" d="M149,350 V185 H291" marker-end="url(#ay)"/>
+<!-- 3.2 -->
+<rect class="card" x="296" y="110" width="210" height="150" rx="12"/>
+<rect class="pill-y" x="312" y="126" width="48" height="28" rx="14"/>
+<text class="n" x="336" y="146" text-anchor="middle">3.2</text>
+<text class="act" x="312" y="190">Migrate, check</text>
+<text class="line" x="312" y="218">total 5,045,428.79</text>
+<text class="good" x="312" y="244">✓ to the cent</text>
+<path class="l-you" d="M506,185 H543" marker-end="url(#ay)"/>
+<!-- 3.3 -->
+<rect class="card" x="548" y="110" width="210" height="150" rx="12"/>
+<rect class="pill-y" x="564" y="126" width="48" height="28" rx="14"/>
+<text class="n" x="588" y="146" text-anchor="middle">3.3</text>
+<text class="act" x="564" y="190">git commit</text>
+<text class="line" x="564" y="218">the code is saved</text>
+<text class="note" x="564" y="244">in the agent’s git</text>
+<path class="l-arc" d="M653,260 V345" marker-end="url(#ab)"/>
+<rect class="card" x="548" y="350" width="210" height="150" rx="12"/>
+<rect class="pill-a" x="564" y="366" width="48" height="28" rx="14"/>
+<text class="n" x="588" y="386" text-anchor="middle">3.3</text>
+<text class="tool" x="564" y="430">savepoint_create</text>
+<text class="line" x="564" y="458">after migrating</text>
+<text class="note" x="564" y="484">2 MB stored</text>
+<path class="l-you" d="M758,425 H905 V265" marker-end="url(#ay)"/>
+<!-- 3.4 -->
+<rect class="card-b" x="800" y="110" width="210" height="150" rx="12"/>
+<rect class="pill-y" x="816" y="126" width="48" height="28" rx="14"/>
+<text class="n" x="840" y="146" text-anchor="middle">3.4</text>
+<text class="act" x="816" y="190">100 test orders</text>
+<text class="line" x="816" y="218">10,100 orders</text>
+<text class="line" x="816" y="244">10,100 events</text>
+<path class="l-arc" d="M1010,185 H1157 V345" marker-end="url(#ab)"/>
+<!-- 3.5 -->
+<rect class="card" x="1052" y="350" width="210" height="150" rx="12"/>
+<rect class="pill-a" x="1068" y="366" width="48" height="28" rx="14"/>
+<text class="n" x="1092" y="386" text-anchor="middle">3.5</text>
+<text class="tool" x="1068" y="430">rollback</text>
+<text class="line" x="1068" y="458">test orders gone</text>
+<text class="note" x="1068" y="484">the code stays</text>
+</svg>

@@ -16,9 +16,9 @@ build:
 	go build -ldflags "$(LDFLAGS)" -o bin/arcave ./cmd/arcave
 
 # The docs' terminal recordings (docs/assets/demo/), re-recorded with vhs against a
-# scratch copy of examples/demo; TAPE=base-cycle records one.
+# scratch copy of examples/quickstart; TAPE=base-cycle records one.
 demo-media:
-	examples/demo/tapes/record.sh $(TAPE)
+	examples/quickstart/tapes/record.sh $(TAPE)
 
 # The docs/ tree rendered with the stock Docusaurus theme; the published site has its own
 # config and styles.
