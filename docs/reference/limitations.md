@@ -85,6 +85,8 @@ The [inflight marker](../concepts.md#inflight-marker) an interrupted rollback le
 
 `docker volume prune -a`, `podman volume prune -a` and `podman system prune --volumes` delete the marker's volume, since nothing mounts it; a plain `docker volume prune` keeps it. arcave then forgets that a rollback was interrupted, and the next command builds on a half-written environment without a refusal. Don't prune volumes while a rollback is interrupted.
 
+The same prunes delete a held compose project lock's volume (`arcave-lock-…`). The holder notices at its next renewal, within 5 seconds, and stops before its next destructive step with `compose project lock on the daemon lost`; a second arcave command may have started in between. Don't prune volumes while arcave runs on the daemon.
+
 ### Bind mounts are shared by every daemon of the machine
 
 A bind mount's host directory is the same for every daemon and Podman user on the machine, while the marker is each daemon's own. A rollback interrupted while writing into a bind under one daemon or user leaves the directory half-written, and nothing marks it under another.
@@ -123,10 +125,6 @@ A rollback that failed and reverted, or was interrupted before the teardown, lea
 ### A rollback without a safety snapshot goes by the savepoint's spec
 
 `--no-safety-snapshot` reads nothing of the live project, so `compose down` knows only what the savepoint recorded. Containers go whatever the spec says, but a network the live project declares and the savepoint doesn't stays in Docker, and the next savepoint records it. A service is stopped within the savepoint's `stop_grace_period`, not the live one. Remove such a network with `docker network rm`.
-
-### gc is not kept out of a rollback's window from elsewhere
-
-A rollback loads its layers into the daemon and tags them before it creates the containers that run on them. The project lock keeps a gc in the same checkout out of that window, and the session's lock one in the same session on any host sharing the store. A gc of the same arcave project on the same daemon, in another session or over another store, is kept out by neither: it removes the tags, and the rollback fails when it creates or rebuilds its containers and goes back to its safety snapshot, or takes down what it created. No data is lost: the layers stay in the store, and running the rollback again passes. Run `arcave gc` while no rollback runs on the daemon from another checkout or session.
 
 ### Some layer tags gc never judges
 

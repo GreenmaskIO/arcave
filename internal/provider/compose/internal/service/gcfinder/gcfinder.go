@@ -45,7 +45,10 @@ type Deps struct {
 	// NewSavepointReader opens the savepoints of a compose project's store.
 	NewSavepointReader func(store storages.Storager) garbage.SavepointReader
 	Daemon             daemon
-	ArcaveProject      model.ArcaveProjectName
+	// NewComposeProjectLocker is the locker of a compose project on the daemon, held while its
+	// tags are taken off.
+	NewComposeProjectLocker func(composeProject model.DockerComposeProjectName) model.ComposeProjectLocker
+	ArcaveProject           model.ArcaveProjectName
 	// Concurrency caps how many units one fan-out works at once; below 1 runs gc's fan-outs one at a time.
 	Concurrency      int
 	ResticInspectors resticrepo.InspectorOpener
@@ -85,7 +88,7 @@ func newComposeProjectCollectors(deps Deps) []garbage.ComposeProjectCollector {
 // newDaemonErasers builds the erasers carrying out the gc's actions on the daemon.
 func newDaemonErasers(deps Deps) []garbage.DaemonEraser {
 	return []garbage.DaemonEraser{
-		eraser.NewTagEraser(deps.Daemon),
+		eraser.NewTagEraser(deps.Daemon, deps.NewComposeProjectLocker),
 	}
 }
 

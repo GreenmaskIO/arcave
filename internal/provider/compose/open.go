@@ -17,11 +17,12 @@ package compose
 import (
 	"context"
 	"fmt"
-	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	"io"
+	"os"
 
 	dockercompose "github.com/docker/compose/v5/pkg/compose"
 	"github.com/greenmaskio/storages"
+	"github.com/moby/moby/client"
 	"github.com/rs/zerolog/log"
 
 	"github.com/greenmaskio/arcave/internal/model"
@@ -29,7 +30,9 @@ import (
 	composeconfig "github.com/greenmaskio/arcave/internal/provider/compose/config"
 	composeclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/compose"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/client/docker"
+	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	sprepo "github.com/greenmaskio/arcave/internal/provider/compose/internal/repository/savepoint"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composespec"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/inflightmarker"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
@@ -51,6 +54,10 @@ type Config struct {
 	// ComposeProgress is where compose's own progress goes: compose.progress as the DI root resolved
 	// it against its own output.
 	ComposeProgress string
+	// ArcaveVersion and Host are the running arcave's version and machine, which a compose
+	// project's lock on the daemon names its holder by; an unknown host is blank.
+	ArcaveVersion string
+	Host          string
 }
 
 // Workload is an opened workload of one compose project, with what it holds open.
@@ -89,6 +96,16 @@ type InflightMarkers struct {
 
 // Close releases the connection OpenInflightMarkers opened.
 func (m InflightMarkers) Close(ctx context.Context) { m.opened.Release(ctx) }
+
+// ComposeProjectLocker takes a compose project's lock on the daemon, with the connection it holds
+// open.
+type ComposeProjectLocker struct {
+	*composelock.Locker
+	opened utils.Closers
+}
+
+// Close releases the connection OpenComposeProjectLocker opened.
+func (m ComposeProjectLocker) Close(ctx context.Context) { m.opened.Release(ctx) }
 
 // Open connects the daemon and opens the workload of composeProject over its store; on error it
 // releases whatever it had opened.
@@ -134,6 +151,36 @@ func OpenInflightMarkers(cfg Config, composeProject model.DockerComposeProjectNa
 		Store:  inflightmarker.NewStore(daemon.api, cfg.ArcaveProject, composeProject),
 		opened: opened,
 	}, nil
+}
+
+// OpenComposeProjectLocker connects the daemon to lock composeProject on it for the workflows of
+// session in cfg.ArcaveProject; a volume's labels need no runtime profile.
+func OpenComposeProjectLocker(
+	cfg Config, composeProject model.DockerComposeProjectName, session model.SessionID,
+) (ComposeProjectLocker, error) {
+	var opened utils.Closers
+	daemon, err := connectDaemon(cfg.Settings.Docker, io.Discard, &opened)
+	if err != nil {
+		return ComposeProjectLocker{}, err
+	}
+	return ComposeProjectLocker{
+		Locker: newComposeProjectLocker(daemon.api, cfg, composeProject, session),
+		opened: opened,
+	}, nil
+}
+
+// newComposeProjectLocker locks composeProject on the daemon api reaches, naming this process,
+// cfg.ArcaveProject and session as the holder.
+func newComposeProjectLocker(
+	api client.APIClient, cfg Config, composeProject model.DockerComposeProjectName, session model.SessionID,
+) *composelock.Locker {
+	return composelock.New(api, composeProject, composelock.Runner{
+		ArcaveProject: cfg.ArcaveProject,
+		Session:       session,
+		Host:          cfg.Host,
+		PID:           os.Getpid(),
+		ArcaveVersion: cfg.ArcaveVersion,
+	})
 }
 
 // OpenSurveyor connects the daemon to survey and drop composeProject on it, with none of what a

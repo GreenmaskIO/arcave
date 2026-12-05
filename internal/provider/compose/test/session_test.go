@@ -37,6 +37,7 @@ import (
 	"github.com/greenmaskio/arcave/internal/provider"
 	"github.com/greenmaskio/arcave/internal/provider/compose"
 	composeclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/compose"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
 	"github.com/greenmaskio/arcave/internal/repository/currentsession"
 	sessionrepo "github.com/greenmaskio/arcave/internal/repository/session"
@@ -364,17 +365,18 @@ func (e *sessionEnv) in(t *testing.T, session model.SessionID) *imageRollbackEnv
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
-		Savepoints:     compose.NewStoreSavepoints(store),
-		Store:          store,
-		ArcaveProject:  model.ArcaveProjectName(e.arcaveProject),
-		SessionLocker:  newSessionLocker(t, arcaveProjectStore, session),
-		WriteAdmission: newPlainAdmission(arcaveProjectStore),
-		ProjectLocker:  lock.New(e.projectRoot),
-		Inflight:       openInflightMarkers(t, e.arcaveProject, e.project),
-		Session:        session,
-		ComposeProject: model.DockerComposeProjectName(e.project),
-		Sessions:       sessionrepo.New(arcaveProjectStore),
-		Workload:       openComposeWorkload(t, store, e.arcaveProject, e.project),
+		Savepoints:           compose.NewStoreSavepoints(store),
+		Store:                store,
+		ArcaveProject:        model.ArcaveProjectName(e.arcaveProject),
+		SessionLocker:        newSessionLocker(t, arcaveProjectStore, session),
+		WriteAdmission:       newPlainAdmission(arcaveProjectStore),
+		ProjectLocker:        lock.New(e.projectRoot),
+		Inflight:             openInflightMarkers(t, e.arcaveProject, e.project),
+		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, e.project, composelock.DefaultTiming),
+		Session:              session,
+		ComposeProject:       model.DockerComposeProjectName(e.project),
+		Sessions:             sessionrepo.New(arcaveProjectStore),
+		Workload:             openComposeWorkload(t, store, e.arcaveProject, e.project),
 	})
 	return &imageRollbackEnv{
 		ctx:       e.ctx,

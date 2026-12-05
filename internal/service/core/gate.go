@@ -52,6 +52,25 @@ func locked[T any](
 	})
 }
 
+// lockedOnDaemon runs a workflow that acts on the daemon as locked does, and holding the compose
+// project's lock on the daemon besides, taken last: fn runs on that lock's context, which a lost
+// lock cancels.
+func lockedOnDaemon[T any](
+	ctx context.Context,
+	s *Service,
+	sessionOperation model.SessionLockOperation,
+	composeProjectOperation model.ComposeProjectLockOperation,
+	fn func(ctx context.Context, grantedLock model.GrantedSessionLock, session model.SessionRef) (T, error),
+) (T, error) {
+	return locked(ctx, s.SavepointStoreService, sessionOperation,
+		func(ctx context.Context, grantedLock model.GrantedSessionLock, session model.SessionRef) (T, error) {
+			return workflow.WithComposeProjectLock(ctx, s.composeProjectLocker, s.composeProject, composeProjectOperation,
+				func(ctx context.Context) (T, error) {
+					return fn(ctx, grantedLock, session)
+				})
+		})
+}
+
 // requireNoInflight refuses while an inflight marker stands, except for the rollback to restoring
 // ("" for any other workflow) that recovers from it, and reports what that recovery takes over.
 func (s *Service) requireNoInflight(ctx context.Context, restoring model.SavepointID) (rollbackRecovery, error) {

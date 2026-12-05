@@ -243,6 +243,15 @@ Every command that changes something — `savepoint create`, `rollback`, `savepo
 
 A command that only reads takes no session lock.
 
+## One compose project at a time on its daemon
+
+Neither lock above is shared by two checkouts, two sessions or two stores working on one compose project, and all of them meet on its Docker daemon. So `savepoint create`, `rollback`, `up` and `down` also hold the compose project's lock on the daemon, after the session's lock, and `arcave gc` takes it for each compose project whose restored layer tags it removes:
+
+* The lock is an empty volume, `arcave-lock-<compose project>-<claim>`, labelled with its holder. It carries no compose label, so no survey, down or up of the compose project touches it.
+* A command that finds it held **waits up to 60 seconds**, then fails naming the holder: its operation, host, pid, arcave project and session.
+* The holder renews it every 5 seconds by creating a fresh volume. A lock whose newest volume is 30 seconds old by the daemon's clock is taken over; the holder itself stops at its next destructive step after 15 seconds without a renewal.
+* Before the stop, before the inflight marker and before a down's drop, a command checks the lock is still fresh, and fails if it is not.
+
 ## Related docs
 
 * [Concepts](concepts.md) — the vocabulary used above.

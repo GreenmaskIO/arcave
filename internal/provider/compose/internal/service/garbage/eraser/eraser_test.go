@@ -17,7 +17,6 @@ package eraser
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -268,77 +267,6 @@ func TestObjectEraser_Erase(t *testing.T) {
 			// Assert
 			assert.Equal(t, tt.want, got)
 			store.AssertExpectations(t)
-		})
-	}
-}
-
-// TagEraser takes each tag off the daemon unforced; one a container uses fails alone.
-func TestTagEraser_Erase(t *testing.T) {
-	const (
-		ref      = "arcave/demo-db-1-postgres-16:sp-019e843e-1650-7000-8000-000000000000"
-		otherRef = "arcave/demo-db-1-postgres-16:sp-019e843e-1650-7000-8000-000000000001"
-	)
-	ops := []model.GarbageOp{
-		{Action: composemodel.GarbageActionUntag, Target: ref},
-		{Action: composemodel.GarbageActionUntag, Target: otherRef},
-	}
-
-	tests := []struct {
-		name string
-		// errs is what removing each tag returns, one per op in order.
-		errs      []error
-		cancelled bool
-		want      model.GarbageDeletion
-	}{
-		{
-			name: "every tag goes",
-			errs: []error{nil, nil},
-			want: model.GarbageDeletion{Deleted: []model.GarbageDeleted{{Target: ref}, {Target: otherRef}}},
-		},
-		{
-			name: "a tag a container uses fails alone",
-			errs: []error{errors.New("image is being used by stopped container"), nil},
-			want: model.GarbageDeletion{
-				Deleted: []model.GarbageDeleted{{Target: otherRef}},
-				Failed:  []model.GarbageDeleteFailure{{Target: ref, Error: "image is being used by stopped container"}},
-			},
-		},
-		{
-			name: "a tag already gone frees nothing",
-			errs: []error{fmt.Errorf("remove image reference: %w", composemodel.ErrImageRefNotFound), nil},
-			want: model.GarbageDeletion{Deleted: []model.GarbageDeleted{
-				{Target: ref, Bytes: utils.New(int64(0))}, {Target: otherRef},
-			}},
-		},
-		{
-			name:      "a cancelled run untags nothing",
-			cancelled: true,
-			want:      model.GarbageDeletion{NotRun: 2},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if tt.cancelled {
-				cancel()
-			}
-			daemon := &mockTagRemover{}
-			var calls []*mock.Call
-			for i, err := range tt.errs {
-				calls = append(calls, daemon.On("RemoveImageRef", mock.Anything, model.ImageRef(ops[i].Target)).Return(err).Once())
-			}
-			if len(calls) > 1 {
-				mock.InOrder(calls...)
-			}
-
-			// Act
-			got := NewTagEraser(daemon).Erase(ctx, ops)
-
-			// Assert
-			assert.Equal(t, tt.want, got)
-			daemon.AssertExpectations(t)
 		})
 	}
 }

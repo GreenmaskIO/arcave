@@ -17,7 +17,6 @@ package test
 import (
 	"context"
 	"fmt"
-	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	"io"
 	"net"
 	"os"
@@ -27,6 +26,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/cli/cli/command"
@@ -45,6 +46,7 @@ import (
 	composeclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/compose"
 	dockerclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/docker"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/client/podman/libpod"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composespec"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/utils/composetest"
@@ -262,15 +264,16 @@ func newRecreateEnv(t *testing.T) *recreateEnv {
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
-		Savepoints:     compose.NewStoreSavepoints(store),
-		Store:          store,
-		ArcaveProject:  model.ArcaveProjectName(arcaveProject),
-		ComposeProject: model.DockerComposeProjectName(project),
-		SessionLocker:  newStoreLocker(store, model.DefaultSession),
-		WriteAdmission: newPlainAdmission(store),
-		ProjectLocker:  lock.New(projectRoot),
-		Inflight:       openInflightMarkers(t, arcaveProject, project),
-		Workload:       openComposeWorkload(t, store, arcaveProject, project),
+		Savepoints:           compose.NewStoreSavepoints(store),
+		Store:                store,
+		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
+		ComposeProject:       model.DockerComposeProjectName(project),
+		SessionLocker:        newStoreLocker(store, model.DefaultSession),
+		WriteAdmission:       newPlainAdmission(store),
+		ProjectLocker:        lock.New(projectRoot),
+		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
+		Workload:             openComposeWorkload(t, store, arcaveProject, project),
 	})
 
 	env := &recreateEnv{

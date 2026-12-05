@@ -73,7 +73,10 @@ func OpenSession(cfg Config, arcaveProjectStore storages.Navigator, id model.Ses
 		NewSavepointReader: func(store storages.Storager) garbage.SavepointReader {
 			return sprepo.New(store)
 		},
-		Daemon:        engine,
+		Daemon: engine,
+		NewComposeProjectLocker: func(composeProject model.DockerComposeProjectName) model.ComposeProjectLocker {
+			return newComposeProjectLocker(daemon.api, cfg, composeProject, id)
+		},
 		ArcaveProject: cfg.ArcaveProject,
 		Concurrency:   cfg.Concurrency,
 		ResticInspectors: resticInspectorOpener{

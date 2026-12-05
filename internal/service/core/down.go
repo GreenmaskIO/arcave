@@ -35,7 +35,9 @@ const clearedSafetySnapshotNotice = "the inflight marker of an interrupted rollb
 // writes nothing to the store, so it takes neither a session lock nor a write admission.
 type DownDeps struct {
 	ProjectLocker projectLocker
-	Inflight      inflightMarkers
+	// ComposeProjectLocker holds ComposeProject's lock on its daemon for the whole down.
+	ComposeProjectLocker model.ComposeProjectLocker
+	Inflight             inflightMarkers
 	// Sessions names Session in the result.
 	Sessions sessionLookup
 	// Session is the session the down runs in; zero means model.DefaultSession.
@@ -48,24 +50,26 @@ type DownDeps struct {
 
 // DownService ends a compose project's environment on the daemon.
 type DownService struct {
-	projectLocker  projectLocker
-	inflightMarker inflightMarkers
-	sessions       sessionLookup
-	session        model.SessionID
-	arcaveProject  model.ArcaveProjectName
-	composeProject model.DockerComposeProjectName
-	workload       provider.Surveyor
+	projectLocker        projectLocker
+	composeProjectLocker model.ComposeProjectLocker
+	inflightMarker       inflightMarkers
+	sessions             sessionLookup
+	session              model.SessionID
+	arcaveProject        model.ArcaveProjectName
+	composeProject       model.DockerComposeProjectName
+	workload             provider.Surveyor
 }
 
 func NewDownService(deps DownDeps) *DownService {
 	return &DownService{
-		projectLocker:  deps.ProjectLocker,
-		inflightMarker: deps.Inflight,
-		sessions:       deps.Sessions,
-		session:        cmp.Or(deps.Session, model.DefaultSession),
-		arcaveProject:  deps.ArcaveProject,
-		composeProject: deps.ComposeProject,
-		workload:       deps.Workload,
+		projectLocker:        deps.ProjectLocker,
+		composeProjectLocker: deps.ComposeProjectLocker,
+		inflightMarker:       deps.Inflight,
+		sessions:             deps.Sessions,
+		session:              cmp.Or(deps.Session, model.DefaultSession),
+		arcaveProject:        deps.ArcaveProject,
+		composeProject:       deps.ComposeProject,
+		workload:             deps.Workload,
 	}
 }
 
@@ -77,14 +81,19 @@ func (s *DownService) Down(ctx context.Context, req model.DownRequest) (_ model.
 	ctx, step := progress.Begin(ctx, progress.Step{Kind: kindDown})
 	defer func() { step.End(err) }()
 
-	// The flock alone: the down writes nothing to the store, and the daemon is host-local, as the
-	// lock and the marker are.
+	// No session lock: the down writes nothing to the store. The compose project's lock on the
+	// daemon keeps out every other arcave acting on it there, forced or not.
 	return workflow.WithUnlock(ctx, s.projectLocker, func() (model.DownResult, error) {
-		return s.down(ctx, req)
+		return workflow.WithComposeProjectLock(ctx, s.composeProjectLocker, s.composeProject,
+			model.ComposeProjectLockOperationDown,
+			func(ctx context.Context) (model.DownResult, error) {
+				return s.down(ctx, req)
+			})
 	})
 }
 
-// down is the workflow itself, run with the project lock held.
+// down is the workflow itself, run with the project lock and the compose project's lock on the
+// daemon held.
 func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.DownResult, error) {
 	marker, err := s.requireDownMarker(ctx, req.Force)
 	if err != nil {

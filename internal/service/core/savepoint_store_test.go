@@ -63,9 +63,10 @@ func TestService_ListSavepoints(t *testing.T) {
 			repo.On("List", mock.Anything).Return([]model.Savepoint{demoRecord(), demoSafetySnapshot()}, nil).Once()
 			// No daemon collaborator at all: savepoint list runs where no daemon does.
 			svc := New(Deps{
-				ArcaveProject: demoArcaveProject,
-				SessionLocker: fakeSessionLocker{},
-				Savepoints:    repo, Inflight: &fakeInflight{},
+				ArcaveProject:        demoArcaveProject,
+				SessionLocker:        fakeSessionLocker{},
+				ComposeProjectLocker: fakeComposeProjectLocker{},
+				Savepoints:           repo, Inflight: &fakeInflight{},
 			})
 
 			// Act
@@ -93,10 +94,11 @@ func TestService_RemoveSavepoints(t *testing.T) {
 
 	// No daemon collaborator at all: savepoint remove runs where no daemon does.
 	svc := New(Deps{
-		ArcaveProject:  demoArcaveProject,
-		SessionLocker:  fakeSessionLocker{},
-		WriteAdmission: fakeWriteAdmission{},
-		Savepoints:     repo, ProjectLocker: locker,
+		ArcaveProject:        demoArcaveProject,
+		SessionLocker:        fakeSessionLocker{},
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		WriteAdmission:       fakeWriteAdmission{},
+		Savepoints:           repo, ProjectLocker: locker,
 		Inflight: &fakeInflight{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -153,9 +155,10 @@ func TestService_RemoveSavepoints_SafetySnapshotVisibility(t *testing.T) {
 			repo := &mockSavepoints{}
 			repo.On("List", mock.Anything).Return([]model.Savepoint{record, backup}, nil).Once()
 			svc := New(Deps{
-				ArcaveProject: demoArcaveProject,
-				SessionLocker: fakeSessionLocker{},
-				Savepoints:    repo, ProjectLocker: nil,
+				ArcaveProject:        demoArcaveProject,
+				SessionLocker:        fakeSessionLocker{},
+				ComposeProjectLocker: fakeComposeProjectLocker{},
+				Savepoints:           repo, ProjectLocker: nil,
 				Inflight: &fakeInflight{},
 			})
 
@@ -182,10 +185,11 @@ func TestService_RemoveSavepoints_DeleteFailureNamesTheOrphan(t *testing.T) {
 	repo.On("Remove", mock.Anything, record.ID).Return(errors.New("remove boom")).Once()
 
 	svc := New(Deps{
-		ArcaveProject:  demoArcaveProject,
-		SessionLocker:  fakeSessionLocker{},
-		WriteAdmission: fakeWriteAdmission{},
-		Savepoints:     repo, ProjectLocker: locker,
+		ArcaveProject:        demoArcaveProject,
+		SessionLocker:        fakeSessionLocker{},
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		WriteAdmission:       fakeWriteAdmission{},
+		Savepoints:           repo, ProjectLocker: locker,
 		Inflight: &fakeInflight{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -209,9 +213,10 @@ func TestService_RemoveSavepoints_DryRun(t *testing.T) {
 	locker := &mockLocker{}
 
 	svc := New(Deps{
-		ArcaveProject: demoArcaveProject,
-		SessionLocker: fakeSessionLocker{},
-		Savepoints:    repo, ProjectLocker: locker,
+		ArcaveProject:        demoArcaveProject,
+		SessionLocker:        fakeSessionLocker{},
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		Savepoints:           repo, ProjectLocker: locker,
 		Inflight: &fakeInflight{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -428,9 +433,10 @@ func TestService_parseRetentionCutoffs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			svc := New(Deps{
-				ArcaveProject: demoArcaveProject,
-				SessionLocker: fakeSessionLocker{},
-				Savepoints:    nil, ProjectLocker: nil,
+				ArcaveProject:        demoArcaveProject,
+				SessionLocker:        fakeSessionLocker{},
+				ComposeProjectLocker: fakeComposeProjectLocker{},
+				Savepoints:           nil, ProjectLocker: nil,
 				Inflight: &fakeInflight{},
 			})
 			now := time.Now()

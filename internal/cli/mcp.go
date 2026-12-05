@@ -231,7 +231,8 @@ const (
 		"Refused when a replica was deployed by another session (call it with that session) or by no " +
 		"rollback at all, and while an interrupted rollback's marker stands. force takes it down all " +
 		"the same and clears this compose project's marker; the result's cleared_inflight then names " +
-		"that rollback's safety snapshot, the last copy of the state before it. A volume something " +
+		"that rollback's safety snapshot, the last copy of the state before it; it does not break the lock " +
+		"another arcave command holds on the compose project on this daemon, which the call waits for. A volume something " +
 		"outside the compose project still holds refuses the call, naming the holder; a network one " +
 		"uses stays, with a notice."
 	descSessionList = "List the arcave project's sessions — independent timelines of savepoints — newest " +
@@ -753,7 +754,7 @@ func (h *MCPHandler) openSessionService(ctx context.Context) (MCPSessionService,
 	return svc, release, nil
 }
 
-// mcpError names what holds the project or session lock, so an agent waits instead of retrying blind,
+// mcpError names what holds the project, session or compose project lock, so an agent waits instead of retrying blind,
 // and adds the fix to a session or an interrupted-rollback error as this server can take it.
 func (h *MCPHandler) mcpError(err error) error {
 	switch {
@@ -763,6 +764,9 @@ func (h *MCPHandler) mcpError(err error) error {
 	case errors.Is(err, model.ErrSessionLocked):
 		return fmt.Errorf("%w: another arcave command, possibly on another machine sharing the store, works in "+
 			"this session; retry when it finishes", err)
+	case errors.Is(err, model.ErrComposeProjectLocked):
+		return fmt.Errorf("%w: another arcave command — another checkout, session or machine reaching this "+
+			"Docker daemon — works on the compose project; retry when it finishes", err)
 	}
 	err = recoveryError(err, mcpRecoveryFixHints)
 	if h.pinnedSession != (model.SessionID{}) {

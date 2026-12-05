@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/greenmaskio/arcave/internal/model"
+	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 )
 
 type mockPrunerOpener struct{ mock.Mock }
@@ -43,8 +44,61 @@ func (m *mockPruner) Close(ctx context.Context) {
 	m.Called(ctx)
 }
 
-type mockTagRemover struct{ mock.Mock }
+type mockTagDaemon struct{ mock.Mock }
 
-func (m *mockTagRemover) RemoveImageRef(ctx context.Context, ref model.ImageRef) error {
+func (m *mockTagDaemon) ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error) {
+	args := m.Called(ctx)
+	tagged, _ := args.Get(0).([]composemodel.TaggedImage)
+	return tagged, args.Error(1)
+}
+
+func (m *mockTagDaemon) ListContainerImages(ctx context.Context) ([]composemodel.ContainerImage, error) {
+	args := m.Called(ctx)
+	containers, _ := args.Get(0).([]composemodel.ContainerImage)
+	return containers, args.Error(1)
+}
+
+func (m *mockTagDaemon) RemoveImageRef(ctx context.Context, ref model.ImageRef) error {
 	return m.Called(ctx, ref).Error(0)
+}
+
+// mockComposeProjectLocker doubles the compose projects' lockers on the daemon; Lock hands out the
+// *mockGrantedComposeProjectLock it returns, with the caller's context.
+type mockComposeProjectLocker struct{ mock.Mock }
+
+func (m *mockComposeProjectLocker) Lock(
+	ctx context.Context, composeProject model.DockerComposeProjectName, operation model.ComposeProjectLockOperation,
+) (context.Context, model.GrantedComposeProjectLock, error) {
+	args := m.Called(ctx, composeProject, operation)
+	if err := args.Error(1); err != nil {
+		return nil, nil, err
+	}
+	return ctx, args.Get(0).(*mockGrantedComposeProjectLock), nil
+}
+
+// lockerOf is the model.ComposeProjectLocker of composeProject over m.
+func (m *mockComposeProjectLocker) lockerOf(composeProject model.DockerComposeProjectName) model.ComposeProjectLocker {
+	return boundComposeProjectLocker{
+		locker:         m,
+		composeProject: composeProject,
+	}
+}
+
+// boundComposeProjectLocker locks one compose project through a mockComposeProjectLocker.
+type boundComposeProjectLocker struct {
+	locker         *mockComposeProjectLocker
+	composeProject model.DockerComposeProjectName
+}
+
+func (m boundComposeProjectLocker) Lock(
+	ctx context.Context, operation model.ComposeProjectLockOperation,
+) (context.Context, model.GrantedComposeProjectLock, error) {
+	return m.locker.Lock(ctx, m.composeProject, operation)
+}
+
+// mockGrantedComposeProjectLock doubles model.GrantedComposeProjectLock.
+type mockGrantedComposeProjectLock struct{ mock.Mock }
+
+func (m *mockGrantedComposeProjectLock) Unlock(ctx context.Context) error {
+	return m.Called(ctx).Error(0)
 }

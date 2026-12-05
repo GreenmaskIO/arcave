@@ -112,14 +112,29 @@ func openComposeInflightMarkers(
 	return markers, nil
 }
 
-// newComposeConfig is what the compose provider is opened with: its own sections of cfg and the
-// two arcave settings it reads, project.name and common.concurrency.
+// openComposeProjectLocker opens composeProject's locker on the daemon for the workflows of
+// session, the daemon connected; its connection goes on opened.
+func openComposeProjectLocker(
+	cfg config.Config, composeProject model.DockerComposeProjectName, session model.SessionID, opened *utils.Closers,
+) (compose.ComposeProjectLocker, error) {
+	locker, err := compose.OpenComposeProjectLocker(newComposeConfig(cfg, ""), composeProject, session)
+	if err != nil {
+		return compose.ComposeProjectLocker{}, err
+	}
+	opened.AddFunc(locker.Close)
+	return locker, nil
+}
+
+// newComposeConfig is what the compose provider is opened with: its own sections of cfg, the two
+// arcave settings it reads, project.name and common.concurrency, and arcave's version and host.
 func newComposeConfig(cfg config.Config, composeProgress string) compose.Config {
 	return compose.Config{
 		Settings:        cfg.ComposeProvider,
 		ArcaveProject:   model.ArcaveProjectName(cfg.Project.Name),
 		Concurrency:     cfg.Common.Concurrency,
 		ComposeProgress: composeProgress,
+		ArcaveVersion:   version,
+		Host:            newRunnerInfo().Host,
 	}
 }
 

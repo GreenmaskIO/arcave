@@ -53,7 +53,7 @@ func (s *Service) Up(ctx context.Context, req model.UpRequest) (_ model.UpResult
 		}
 	}
 
-	return locked(ctx, s.SavepointStoreService, model.SessionLockOperationUp,
+	return lockedOnDaemon(ctx, s, model.SessionLockOperationUp, model.ComposeProjectLockOperationUp,
 		func(ctx context.Context, _ model.GrantedSessionLock, session model.SessionRef) (model.UpResult, error) {
 			return s.up(ctx, session, req)
 		},

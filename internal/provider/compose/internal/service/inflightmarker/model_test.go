@@ -15,7 +15,6 @@
 package inflightmarker
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -104,31 +103,6 @@ func TestParseInflightMarkerVolume(t *testing.T) {
 				require.NoError(t, err)
 			}
 			assert.Equal(t, tt.want, parsed)
-		})
-	}
-}
-
-// The compose project is cut short in the name, so a long one still makes a name the daemon takes.
-func TestNewInflightMarkerVolumeName(t *testing.T) {
-	tests := []struct {
-		name           string
-		composeProject model.DockerComposeProjectName
-		want           string
-	}{
-		{name: "a short compose project", composeProject: "demo", want: "arcave-inflight-demo-s"},
-		{
-			name:           "a long compose project",
-			composeProject: model.DockerComposeProjectName(strings.Repeat("p", 300)),
-			want:           "arcave-inflight-" + strings.Repeat("p", 64) + "-s",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := newInflightMarkerVolumeName(tt.composeProject, "s")
-
-			// Assert
-			assert.Equal(t, tt.want, got)
 		})
 	}
 }

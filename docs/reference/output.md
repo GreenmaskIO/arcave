@@ -86,12 +86,13 @@ The first Ctrl-C lets the command unwind through its own cleanup and then exits 
 
 ### Step kinds
 
-Every node's `open.step.kind` is one of these: an action is `<namespace>.<action>`, an object a bare noun, its key in `step.id` or its name in `step.name`. The kinds a workflow opens itself — the roots, `session.lock`, `rollback.prepare` and its siblings, `savepoint.drop`, `session.copy`, `gc.find`, `gc.retain` and `gc.erase` — are the stream's contract. The kinds that read and change the compose project under them — `project.introspect`, `savepoint.hold`, `savepoint.capture`, `savepoint.release`, `compose.*`, `volume.*`, `layer.*`, `image.*`, `replica.*`, and under gc `compose-project`, `collector`, `eraser`, `gc.delete`, `garbage` — and their objects are the compose provider's details: shown as they are, not promised.
+Every node's `open.step.kind` is one of these: an action is `<namespace>.<action>`, an object a bare noun, its key in `step.id` or its name in `step.name`. The kinds a workflow opens itself — the roots, `session.lock`, `compose.lock`, `rollback.prepare` and its siblings, `savepoint.drop`, `session.copy`, `gc.find`, `gc.retain` and `gc.erase` — are the stream's contract. The kinds that read and change the compose project under them — `project.introspect`, `savepoint.hold`, `savepoint.capture`, `savepoint.release`, `compose.*`, `volume.*`, `layer.*`, `image.*`, `replica.*`, and under gc `compose-project`, `collector`, `eraser`, `gc.delete`, `garbage` — and their objects are the compose provider's details: shown as they are, not promised.
 
 | Kind | What it is |
 |---|---|
 | `savepoint.create`, `savepoint.remove`, `rollback`, `up`, `down`, `gc`, `session.fork`, `session.remove` | the root of the command that ran |
 | `session.lock` | the wait for another holder of the session's lock; reported only when there is one |
+| `compose.lock` | the wait for another holder of the compose project's lock on the daemon; reported only when there is one |
 | `project.introspect` | reading the live compose project |
 | `savepoint.hold`, `savepoint.release` | holding the compose project still for a capture and bringing it back after, whatever each service's [capture mode](../capture_modes.md); a warning per replica found paused |
 | `compose.stop`, `compose.down`, `compose.create`, `compose.start` | a compose operation — the stop under `savepoint.hold`, the start under `savepoint.release`, the rest a rollback's —, one `resource` per container |

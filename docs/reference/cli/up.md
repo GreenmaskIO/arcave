@@ -61,7 +61,7 @@ What `up` builds is what a [rollback of a project that is not running](rollback.
 
 If the build fails, arcave removes what it created, and a forced `up` has already dropped what was there. If it is interrupted, the interrupted-rollback marker stands, as after a rollback that took no safety snapshot: recover with `arcave rollback` to any savepoint of the session and compose project — see [Troubleshooting](../troubleshooting.md#an-interrupted-rollback).
 
-`up` claims the project lock and the session's lock, as a rollback does.
+`up` claims the project lock, the session's lock and the compose project's lock on the daemon, as a rollback does.
 
 ## Output
 
@@ -149,6 +149,7 @@ There is no `safety_snapshot`: `up` takes none.
 | The Docker daemon is older than 25 | `unsupported docker daemon: …` — before anything is dropped. |
 | A forced drop leaves a container or a volume — something outside the compose project still holds it | `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …`, naming the holder; nothing is built. See [Troubleshooting](../troubleshooting.md#the-daemon-still-holds-the-compose-project-after-its-drop). |
 | Another arcave run holds the lock | `another arcave command is already running in this project` |
+| Another arcave command works on the compose project through the same daemon for over 60 seconds | `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …` |
 | The build fails | `up failed: …`, after arcave removed what it created. |
 
 ## Examples

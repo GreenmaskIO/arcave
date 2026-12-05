@@ -36,6 +36,7 @@ import (
 	"github.com/greenmaskio/arcave/internal/provider/compose"
 	composeclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/compose"
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composespec"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
 	"github.com/greenmaskio/arcave/internal/service/core"
@@ -212,15 +213,16 @@ func newImageRollbackEnv(t *testing.T) *imageRollbackEnv {
 	require.NoError(t, err)
 
 	deps := core.Deps{
-		Savepoints:     compose.NewStoreSavepoints(store),
-		Store:          store,
-		ArcaveProject:  model.ArcaveProjectName(arcaveProject),
-		ComposeProject: model.DockerComposeProjectName(project),
-		SessionLocker:  newStoreLocker(store, model.DefaultSession),
-		WriteAdmission: newPlainAdmission(store),
-		ProjectLocker:  lock.New(projectRoot),
-		Inflight:       openInflightMarkers(t, arcaveProject, project),
-		Workload:       openComposeWorkload(t, store, arcaveProject, project),
+		Savepoints:           compose.NewStoreSavepoints(store),
+		Store:                store,
+		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
+		ComposeProject:       model.DockerComposeProjectName(project),
+		SessionLocker:        newStoreLocker(store, model.DefaultSession),
+		WriteAdmission:       newPlainAdmission(store),
+		ProjectLocker:        lock.New(projectRoot),
+		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
+		Workload:             openComposeWorkload(t, store, arcaveProject, project),
 	}
 	svc := core.New(deps)
 

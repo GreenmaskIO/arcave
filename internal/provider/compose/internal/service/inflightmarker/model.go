@@ -21,10 +21,20 @@ import (
 
 	"github.com/greenmaskio/arcave/internal/model"
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/servicevolume"
 )
 
+// kindName is the marker's segment of its volumes' names and labels.
+const kindName = "inflight"
+
+// kind is the service volume an inflight marker is kept in.
+var kind = servicevolume.Kind{
+	Name: kindName,
+	Noun: "inflight marker",
+}
+
 // labelPrefix opens every label of an inflight marker's volume.
-const labelPrefix = composemodel.SystemLabelPrefix + "inflight."
+const labelPrefix = composemodel.SystemLabelPrefix + kindName + "."
 
 // The labels of an inflight marker's volume: the arcave project it is looked up by, and the
 // marker spelled out.
@@ -38,13 +48,6 @@ const (
 	labelAt             composemodel.SystemLabel = labelPrefix + "at"
 	// labelDescription says what the volume is to whoever finds it on the daemon.
 	labelDescription composemodel.SystemLabel = labelPrefix + "description"
-)
-
-const (
-	volumeNamePrefix = "arcave-inflight-"
-	// maxVolumeNameProject caps the compose project in a marker volume's name, which the
-	// daemon holds to a file name's length; the label keeps it whole.
-	maxVolumeNameProject = 64
 )
 
 var errLabelBlank = errors.New("blank")
@@ -69,16 +72,6 @@ func (m inflightMarkerVolume) Labels() map[string]string {
 			"a running or interrupted rollback of compose project %s. Removing it only makes arcave forget "+
 			"that the rollback was interrupted.", m.Marker.ComposeProject),
 	}
-}
-
-// newInflightMarkerVolumeName is the name of a marker volume of composeProject; suffix tells one
-// write from the next, since a volume's labels never change.
-func newInflightMarkerVolumeName(composeProject model.DockerComposeProjectName, suffix string) string {
-	project := composeProject.String()
-	if len(project) > maxVolumeNameProject {
-		project = project[:maxVolumeNameProject]
-	}
-	return volumeNamePrefix + project + "-" + suffix
 }
 
 // parseInflightMarkerVolume reads the marker a volume's labels spell out; every label but the

@@ -54,7 +54,7 @@ A marker of another compose project refuses the down, forced or not: it guards t
 
 ## Locks
 
-`down` claims the project lock on `.arcave/lock`, and no session lock: it writes nothing to the store, and the marker it clears lives on the daemon. It needs a reachable daemon, the initialised project and a [named compose project](index.md#naming-the-project).
+`down` claims the project lock on `.arcave/lock`, then the compose project's lock on the daemon, and no session lock: it writes nothing to the store, and the marker it clears lives on the daemon. The daemon lock keeps it out of a rollback, up or gc of the same compose project from another checkout or session; it waits up to 60 seconds for one, and `--force` does not break it. It needs a reachable daemon, the initialised project and a [named compose project](index.md#naming-the-project).
 
 ## Flags
 
@@ -137,6 +137,7 @@ A network another container still uses and a tag the daemon will not remove are 
 | An interrupted rollback of another compose project is marked | The same error, `--force` or not. |
 | A container or a volume survives the drop — something outside the compose project holds it | `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …`, naming the holder. The marker and the tags stay. See [Troubleshooting](../troubleshooting.md#the-daemon-still-holds-the-compose-project-after-its-drop). |
 | Another arcave run holds the lock | `another arcave command is already running in this project` |
+| Another arcave command works on the compose project through the same daemon for over 60 seconds | `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …` |
 
 ## Examples
 

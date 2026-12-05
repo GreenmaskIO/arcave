@@ -25,9 +25,9 @@
 // this package's business alone.
 //
 // The lock is HOST-LOCAL. flock guards a file on the local filesystem, so it
-// serialises processes on this machine only. It does NOT protect a savepoint
-// store shared between machines — two hosts pointed at the same NFS or S3 store
-// can still collide, and nothing here would notice.
+// serialises processes of this checkout on this machine only: a session shared
+// through the store is held by the session's lock there, and a compose project
+// on a daemon by its lock on that daemon.
 package lock
 
 import (

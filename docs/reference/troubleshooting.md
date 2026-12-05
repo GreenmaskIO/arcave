@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Recovering from an interrupted rollback or one whose way back is gone, finding what is deployed, a held project or session lock, a torn-down project, an up or a down refused, a missing volume, a refused label or config, a stale current session, a health-check timeout and cdc container networking.
+description: Recovering from an interrupted rollback or one whose way back is gone, finding what is deployed, a held project, session or compose project lock, a torn-down project, an up or a down refused, a missing volume, a refused label or config, a stale current session, a health-check timeout and cdc container networking.
 keywords: [arcave troubleshooting, interrupted rollback, safety snapshot, project lock, health check, cdc, restic]
 ---
 
@@ -161,6 +161,16 @@ Usual causes: a background `arcave mcp` server serving an agent, a CI job that h
 Another arcave command — possibly on another machine sharing the store — holds the session's lock, `sessions/<session>.lock.json`, and did not free it within 60 seconds. The message names its operation, host and pid. Wait for it to finish and retry.
 
 A crashed holder stops renewing its lock, and the lock is taken over 30 seconds later: nothing needs to be deleted by hand.
+
+## `compose project … is locked on the daemon by …`
+
+Another arcave command works on the same compose project through the same Docker daemon — from another checkout, another session or another machine — and did not finish within 60 seconds. `savepoint create`, `rollback`, `up`, `down` and `gc` take this lock; the message names the holder's operation, host, pid, arcave project and session. Wait for it to finish and retry.
+
+The lock is a volume named `arcave-lock-<compose project>-…`. A crashed holder stops renewing it, and it is taken over 30 seconds later: don't delete it by hand.
+
+## `compose project lock on the daemon lost`
+
+The command could not renew its lock on the daemon — the daemon stopped answering, or the lock's volume was removed — and stopped before its next destructive step. Run it again; an interrupted rollback recovers as [below](#an-interrupted-rollback).
 
 ## `session lock lost`
 
