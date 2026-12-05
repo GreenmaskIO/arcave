@@ -1,0 +1,13 @@
+#!/bin/sh
+# .git/hooks/post-checkout — the environment follows the git branch: save the state of the session being left, then
+# roll back to the newest savepoint of the session named like the branch. A branch with no session changes nothing.
+[ "$3" = 1 ] || exit 0                                  # a branch checkout, not a file's
+branch=$(git branch --show-current)
+[ -n "$branch" ] || exit 0                              # a detached HEAD has no session
+export ARCAVE_COMPOSE_PROJECT_NAME=rental
+arcave session show "$branch" >/dev/null 2>&1 || exit 0
+[ "$(arcave session current --format json | sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' | head -1)" != "$branch" ] || exit 0
+
+arcave savepoint create "left-$(date +%Y%m%d-%H%M%S)"   # into the session being left
+arcave session set "$branch"
+arcave rollback latest --no-safety-snapshot             # the savepoint above is the way back

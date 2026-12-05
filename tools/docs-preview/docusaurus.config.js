@@ -13,10 +13,13 @@ module.exports = {
   onBrokenLinks: 'warn',
   onBrokenAnchors: 'warn',
   markdown: {
+    mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: 'throw',
     },
   },
+  themes: ['@docusaurus/theme-mermaid'],
+  clientModules: [path.join(__dirname, 'src/d3-transition.js')],
   presets: [
     [
       'classic',
@@ -28,6 +31,7 @@ module.exports = {
         },
         blog: false,
         pages: false,
+        theme: {customCss: path.join(__dirname, 'src/css/custom.css')},
       },
     ],
   ],

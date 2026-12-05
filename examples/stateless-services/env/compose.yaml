@@ -1,0 +1,72 @@
+# The environment arcave saves: PostgreSQL and Kafka. The services that use them live in ../app, a separate
+# compose project on the same network, which arcave never touches.
+name: orders-env
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders
+      POSTGRES_DB: orders
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 2s
+      retries: 60
+    labels:
+      arcave.image.capture: "false"            # postgres:19 is pulled from Docker Hub
+      arcave.writable-layer.capture: "false"   # all of its state is in the volume
+      arcave.capture.mode: pause
+      arcave.hook.pre-capture: sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c CHECKPOINT'
+      arcave.mounts.cdc: /var/lib/postgresql
+
+  kafka:
+    image: apache/kafka:4.3.1
+    stop_grace_period: 30s
+    environment:                               # one KRaft node, broker and controller in one process
+      CLUSTER_ID: orders-env-kafka-00001
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 1    # 50 by default, each with index files a running broker keeps at 10 MB
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    tmpfs:                                     # the image declares these as volumes; nothing is kept in them
+      - /etc/kafka/secrets
+      - /mnt/shared/config
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
+      start_period: 60s
+      start_interval: 1s
+    labels:
+      arcave.image.capture: "false"            # apache/kafka is pulled from Docker Hub
+      arcave.writable-layer.capture: "false"   # all of its state is in the volume
+      # captured stopped, the default: paused, its files stay untrimmed and a rollback starts it as after a crash
+
+volumes:
+  pgdata: {}
+  kafkadata: {}
+
+# The network belongs to neither project: `docker network create orders` once, external in both, so a rollback
+# of this project leaves it, and the services attached to it, alone.
+networks:
+  default:
+    name: orders
+    external: true

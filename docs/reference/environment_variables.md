@@ -22,19 +22,7 @@ No variable reaches the file `arcave init` writes — it is a template of the de
 
 ## `ARCAVE_COMPOSE_PROJECT_NAME`
 
-The compose project `savepoint create`, `savepoint list`, `savepoint remove` and `rollback` act on — the same thing `-p/--project-name` names, as `docker compose ls` shows it, and beaten by it. It is not a config key: one directory may hold several compose projects. `gc` ignores it, since it covers every compose project of a session.
-
-```shell title="Name the compose project once per shell"
-export ARCAVE_COMPOSE_PROJECT_NAME=myapp
-arcave savepoint create nightly
-```
-
-```shell title="Two compose projects under one tenant"
-arcave -p myapp-blue savepoint create nightly
-arcave -p myapp-green savepoint create nightly
-```
-
-Both compose projects store under the tenant `project.name` from the config file, in [store roots](storage_layout.md) that differ in their last segment.
+The compose provider's: see [`ARCAVE_COMPOSE_PROJECT_NAME`](../providers/compose/configuration.md#arcave_compose_project_name).
 
 ## `ARCAVE_PROJECT_NAME`
 
@@ -72,13 +60,9 @@ The store key, `encryption.key`: a secret [`arcave init`](cli/init.md) never wri
 
 ## Variables that are not arcave's
 
-`DOCKER_HOST` and `DOCKER_CONTEXT` are read by the Docker client when the [`docker` section](configuration.md#docker) leaves the matching key empty, which is the default.
-
-`DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH` count only beside a `tcp://` `DOCKER_HOST`, or one with no scheme, which the Docker client reads as `tcp://`, with no `docker.host` or `docker.context` set; a Docker context carries its own TLS settings. `DOCKER_TLS_VERIFY`, at any non-empty value, brings in `DOCKER_CERT_PATH`, which acts as `docker.cert_path`, under the same requirement of all three files, unless `docker.cert_path`, `ca_file`, `cert_file` or `key_file` is set. Alone, `DOCKER_CERT_PATH` turns nothing on. Unlike the docker CLI, it has no `~/.docker` default, so `DOCKER_TLS_VERIFY` without it is refused. `DOCKER_TLS` is not read.
-
-Podman's `CONTAINER_HOST` is not read: see [Connecting to Podman](requirements.md#connecting-to-podman).
-
 `ARCAVE_VERSION`, `ARCAVE_INSTALL_DIR` and `ARCAVE_BASE_URL` belong to the install script, not to the CLI.
+
+The Docker variables are the compose provider's: see [Docker's variables](../providers/compose/configuration.md#dockers-variables).
 
 ## Next step
 

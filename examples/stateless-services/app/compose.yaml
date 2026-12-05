@@ -1,0 +1,37 @@
+# The services that use the environment in ../env. arcave does not save them: a revision is an image built from
+# ./v1 or ./v2, picked by REV.
+name: orders-app
+x-orders: &orders
+  build: ./${REV:-v1}
+  image: orders:${REV:-v1}
+  environment:
+    PG_DSN: postgres://orders:orders@postgres:5432/orders
+    KAFKA_BROKERS: kafka:9092
+
+services:
+  api:
+    <<: *orders
+    command: [api]
+    ports: ["127.0.0.1:58080:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      retries: 30
+
+  worker:
+    <<: *orders
+    command: [worker]
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      retries: 30
+
+  orders:                   # a tool, not a service: `docker compose run --rm orders <command>`; `up` leaves it out
+    <<: *orders
+    profiles: ["tools"]
+
+networks:
+  default:
+    name: orders
+    external: true

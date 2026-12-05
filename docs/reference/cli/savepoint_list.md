@@ -1,6 +1,6 @@
 ---
 title: arcave savepoint list
-description: List a Docker Compose project's committed arcave savepoints, and the hidden safety snapshots a rollback commits.
+description: List the environment's committed arcave savepoints, and the hidden safety snapshots a rollback commits.
 keywords: [arcave savepoint list, savepoints, safety snapshot, docker compose]
 ---
 
@@ -38,12 +38,21 @@ arcave savepoint list | jq -r '.[0].id'
 
 A safety snapshot is an ordinary savepoint carrying the label `arcave-safety-snapshot: "true"`. The label hides it from this listing and from every scanning selector — `latest`, a name lookup, `--retain-recent`, `--retain-for`, `--before-date`. An explicit id still reaches one, in `rollback` and in `savepoint remove`, whether or not this flag was passed.
 
-It is hidden because it is not a state you chose to keep. It is the last copy of that rollback's pre-rollback state, and stays until [`arcave gc`](gc.md) retires it; this flag is how you find its id, to undo the rollback or to remove it. See [the safety snapshot](../../how_it_works.md#the-safety-snapshot).
+It is hidden because it is not a state you chose to keep. It is the last copy of that rollback's pre-rollback state, and stays until [`arcave gc`](gc.md) retires it; this flag is how you find its id, to undo the rollback or to remove it. See [the safety snapshot](../../internals/guarantees.md#the-safety-snapshot).
+
+```shell title="The safety snapshots, and the rollback each was taken before"
+arcave savepoint list --include-safety-snapshots \
+  | jq -r '.[] | select(.labels."arcave-safety-snapshot" == "true") | "\(.id)  before rollback to \(.taken_before_rollback_to | if .name != "" then .name else .id end)"'
+```
 
 ## Output
 
 <Tabs groupId="output">
 <TabItem value="terminal" label="Terminal" default>
+
+```shell
+arcave savepoint list
+```
 
 ```text title="stdout"
 NAME              ID                                    CREATED           VOLUMES  LAYERS  STORED  NOT COVERED
@@ -52,6 +61,10 @@ before-migration  019e843e-1650-7000-8000-000000000000  2026-06-01 19:41  1     
 
 </TabItem>
 <TabItem value="json" label="JSON">
+
+```shell
+arcave savepoint list --format json
+```
 
 ```json title="stdout"
 [
@@ -62,13 +75,7 @@ before-migration  019e843e-1650-7000-8000-000000000000  2026-06-01 19:41  1     
     "created_at": "2026-06-01T19:41:12.123456789Z",
     "provider": "compose",
     "summary": { "units": [ … ], "notices": [ … ] },
-    "detail": {
-      "stats": [ … ],
-      "writable_layers": [ … ],
-      "images": [ … ],
-      "spec": { "format": "compose-yaml" },
-      "not_covered": { … }
-    }
+    "detail": { … the provider's … }
   }
 ]
 ```
@@ -83,6 +90,10 @@ With `--include-safety-snapshots`, a safety snapshot is listed among the others,
 <Tabs groupId="output">
 <TabItem value="terminal" label="Terminal" default>
 
+```shell
+arcave savepoint list --include-safety-snapshots
+```
+
 ```text title="stdout"
 NAME                                          ID                                    CREATED           VOLUMES  LAYERS  STORED   NOT COVERED
 before rollback to before-migration (safety)  019e8491-04c8-7000-8000-000000000000  2026-06-01 21:22  1        2       3.9 MB   1
@@ -91,6 +102,10 @@ before-migration                              019e843e-1650-7000-8000-0000000000
 
 </TabItem>
 <TabItem value="json" label="JSON">
+
+```shell
+arcave savepoint list --include-safety-snapshots --format json
+```
 
 ```json title="stdout (each record trimmed)"
 [
@@ -118,34 +133,30 @@ before-migration                              019e843e-1650-7000-8000-0000000000
 
 A safety snapshot has no name: its `taken_before_rollback_to` names the savepoint that rollback was applying, by id and by the name it had then, so it always says which rollback it was taken before.
 
+Each element of the JSON array:
+
+| Field | Meaning |
+|---|---|
+| `id` | The savepoint's id, a UUIDv7: what `rollback` and `savepoint remove` take. |
+| `name` | Its name, or `""`. Always `""` on a safety snapshot. |
+| `description` | Its description, or `""`. |
+| `labels` | Marks the record carries; `arcave-safety-snapshot: "true"` on a safety snapshot. Omitted when there are none. |
+| `taken_before_rollback_to` | A safety snapshot's alone: `{id, name}` of the savepoint the rollback it was taken before went to. Omitted on any other savepoint. |
+| `created_at` | When it was captured, RFC 3339 with nanoseconds. |
+| `provider` | The provider that took it: `compose`. |
+| `summary` | `units` counts what it holds by kind, `size_bytes` and what it added to the store, `stored_bytes`; `notices` say what it does not hold — the terminal's `NOT COVERED` is their count. |
+| `detail` | The provider's own body; the compose provider's is in [`detail`](../../providers/compose/output.md#detail). |
+
+The record's fields as every command prints it: [the savepoint record](../output.md#the-savepoint-record).
+
 ## Errors
 
-| Condition | What happens |
-|---|---|
-| No `.arcave/config.yaml` | `config is not found: run 'arcave init' if not yet initialized` |
-| No compose project named | `no compose project named: pass -p/--project-name, or set ARCAVE_COMPOSE_PROJECT_NAME` |
-| The Docker daemon is unreachable | Nothing: listing reads the store alone and reaches no daemon, whatever the cdc transport. |
-| A record that will not decode | `load savepoint 019e843e-1650-7000-8000-000000000000: parse record: …` — a corrupt commit is an error, never a silent skip. |
-| No savepoints | `No savepoints.` on a terminal, `[]` in JSON; exit code `0`. |
+- **`config is not found`:** run `arcave init`.
+- **`no compose project named`:** pass `-p`, or set `ARCAVE_COMPOSE_PROJECT_NAME`.
+- **`load savepoint …: parse record`:** A savepoint record is corrupt: the store needs a look. A record an earlier arcave version or another provider wrote is skipped with a warning instead.
+- **`invalid sort order`:** pass `desc` or `asc`.
 
-## Examples
-
-```shell title="List everything"
-arcave savepoint list
-```
-
-```shell title="Ids and names, one per line"
-arcave savepoint list | jq -r '.[] | "\(.id)  \(.name)"'
-```
-
-```shell title="Find the safety snapshots"
-arcave savepoint list --include-safety-snapshots \
-  | jq -r '.[] | select(.labels."arcave-safety-snapshot" == "true") | "\(.id)  before rollback to \(.taken_before_rollback_to | if .name != "" then .name else .id end)"'
-```
-
-```shell title="What the last savepoint cost the store"
-arcave savepoint list | jq '[.[0].summary.units[].stored_bytes] | add'
-```
+Listing reaches no daemon, so a stopped daemon is no error. No savepoints is no error either: `No savepoints.`, or `[]`.
 
 ## Next step
 

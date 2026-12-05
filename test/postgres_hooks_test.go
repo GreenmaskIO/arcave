@@ -237,7 +237,7 @@ func (p *hookedPostgres) assertConsistent(t *testing.T, restored restoredPostgre
 	assert.Zero(t, restored.amcheck.exitCode, "pg_amcheck: %s", restored.amcheck.output)
 }
 
-// documentedHookSpec is the postgres recipe of docs/capture_modes.md, as compose reads it.
+// documentedHookSpec is the postgres recipe of docs/providers/compose/hooks.md, as compose reads it.
 const documentedHookSpec = `
 name: %s
 services:

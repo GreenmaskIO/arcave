@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --you:#0B7A75;
+  --bad:#c62828; --bad-frame:#fdf0ef; --bad-line:#f1c1bd;
+  --flat:#f4f5f7; --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+text{font-family:var(--sans)}
+.state{font-size:36px;font-weight:700;fill:var(--ink)}
+.state-b{font-size:36px;font-weight:700;fill:var(--bad)}
+.step{font-size:24px;fill:var(--ink)}
+.you{font-weight:700;fill:var(--you)}
+.arc{font-weight:700;fill:var(--brand)}
+.value{font-size:26px;font-weight:700;fill:var(--ink)}
+.legend{font-size:24px;font-weight:700}
+.without{font-size:22px;fill:var(--muted)}
+.n{font-size:20px;font-weight:700;fill:var(--on-brand)}
+.box{fill:var(--flat);stroke:var(--rule);stroke-width:3}
+.box-b{fill:var(--bad-frame);stroke:var(--bad-line);stroke-width:3}
+.dot-y{fill:var(--you)}
+.dot-a{fill:var(--brand)}
+.l-you{stroke:var(--you);stroke-width:5;fill:none}
+.l-arc{stroke:var(--brand);stroke-width:5;fill:none}
+.l-without{stroke:var(--muted);stroke-width:3;fill:none;stroke-dasharray:7 7;opacity:.7}
+.f-you{fill:var(--you)}
+.f-brand{fill:var(--brand)}
+.f-muted{fill:var(--muted);opacity:.7}
+</style>
+<title id="ttl">You or your agent run the migration and fix it; arcave saves the database and rolls it back, as many times as it takes</title>
+<desc id="desc">arcave saves the database. You run the migration; it fails and leaves the database broken halfway. arcave rolls it back to the saved state, so you can try as many times as it takes. You fix the migration and run it again, and the database is migrated. Without arcave, a database broken halfway is repaired by hand or reloaded from a dump.</desc>
+<defs>
+  <marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-you"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-brand"/></marker>
+  <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-muted"/></marker>
+</defs>
+
+<!-- legend -->
+<circle class="dot-y" cx="72" cy="40" r="11"/>
+<text class="legend you" x="94" y="48">You or your agent</text>
+<circle class="dot-a" cx="342" cy="40" r="11"/>
+<text class="legend arc" x="364" y="48">arcave</text>
+
+<!-- 3: you fix it, run again -->
+<path class="l-you" d="M230,190 V110 H1390 V180" marker-end="url(#ay)"/>
+<rect x="640" y="84" width="360" height="52" fill="#ffffff"/>
+<circle class="dot-y" cx="672" cy="110" r="17"/>
+<text class="n" x="672" y="117" text-anchor="middle">3</text>
+<text class="step" x="700" y="118"><tspan class="you">You:</tspan> fix it, run again</text>
+
+<!-- database -->
+<rect class="box" x="60" y="190" width="340" height="180" rx="20"/>
+<text class="state" x="230" y="292" text-anchor="middle">Database</text>
+
+<!-- 0: arcave saves it -->
+<path class="l-arc" d="M230,470 V382" marker-end="url(#ab)"/>
+<circle class="dot-a" cx="270" cy="440" r="17"/>
+<text class="n" x="270" y="447" text-anchor="middle">0</text>
+<text class="step" x="298" y="448"><tspan class="arc">arcave:</tspan> saves it</text>
+
+<!-- 1: you run the migration -->
+<circle class="dot-y" cx="430" cy="210" r="17"/>
+<text class="n" x="430" y="217" text-anchor="middle">1</text>
+<text class="step" x="458" y="218"><tspan class="you">You:</tspan> run the migration</text>
+<path class="l-you" d="M400,240 H750" marker-end="url(#ay)"/>
+
+<!-- the value -->
+<text class="value" x="580" y="282" text-anchor="middle">Try as many times</text>
+<text class="value" x="580" y="314" text-anchor="middle">as it takes</text>
+
+<!-- 2: arcave rolls back -->
+<path class="l-arc" d="M760,340 H410" marker-end="url(#ab)"/>
+<circle class="dot-a" cx="454" cy="378" r="17"/>
+<text class="n" x="454" y="385" text-anchor="middle">2</text>
+<text class="step" x="482" y="386"><tspan class="arc">arcave:</tspan> rolls back</text>
+
+<!-- broken halfway -->
+<rect class="box-b" x="760" y="190" width="340" height="180" rx="20"/>
+<text class="state-b" x="930" y="272" text-anchor="middle">Broken</text>
+<text class="state-b" x="930" y="316" text-anchor="middle">halfway</text>
+
+<!-- without arcave -->
+<path class="l-without" d="M930,370 V446" marker-end="url(#am)"/>
+<text class="without" x="930" y="488" text-anchor="middle">without arcave:</text>
+<text class="without" x="930" y="518" text-anchor="middle">repair by hand or reload a dump</text>
+
+<!-- migrated -->
+<rect class="box" x="1220" y="190" width="340" height="180" rx="20"/>
+<text class="state" x="1390" y="292" text-anchor="middle">Migrated ✓</text>
+</svg>

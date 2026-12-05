@@ -1,0 +1,41 @@
+# The environment arcave saves: a database restored from the anonymized dump.
+name: musicbrainz-dev
+services:
+  db:
+    image: postgres:19
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: musicbrainz
+      POSTGRES_PASSWORD: musicbrainz
+      POSTGRES_DB: musicbrainz
+    ports: ["127.0.0.1:55433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musicbrainz -d musicbrainz"]
+      interval: 2s
+      retries: 60
+    labels:
+      arcave.image.capture: "false"            # postgres:19 is pulled from Docker Hub
+      arcave.writable-layer.capture: "false"   # all of its state is in the volume
+      arcave.capture.mode: pause
+      arcave.hook.pre-capture: sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c CHECKPOINT'
+      arcave.mounts.cdc: /var/lib/postgresql
+
+  greenmask:                # a tool, not a service: `docker compose run --rm greenmask <command>`; `up` leaves it out
+    profiles: ["tools"]
+    # TODO: drop the build and use ${GREENMASK_IMAGE} once a greenmask release ships the PostgreSQL 19 clients
+    build:                  # greenmask with PostgreSQL 19 clients, see ../greenmask-pg19/Dockerfile
+      context: ../greenmask-pg19
+      args: {GREENMASK_IMAGE: "${GREENMASK_IMAGE}"}
+    image: musicbrainz-greenmask:pg19
+    environment:
+      GREENMASK_CONFIG: /etc/greenmask/restore.yml
+    volumes:
+      - ./greenmask/restore.yml:/etc/greenmask/restore.yml:ro
+      - ../dumps:/dumps:ro
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  pgdata: {}

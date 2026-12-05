@@ -19,7 +19,7 @@ arcave init [flags]
 | Flag | Default | Config key | Description |
 |---|---|---|---|
 | `--name` | the project directory's name, normalised | `project.name` in the file written | The **storage tenant** the store is scoped by. |
-| `--override` | `false` | *(none)* | Overwrite an existing configuration. |
+| `--override` | `false` | *(none)* | Overwrite an existing configuration. It rewrites the file rather than merging into it: a `storage` section you edited goes back to the default directory, and savepoints under the old location stop being visible until you set it again. |
 
 Global flags apply — see [the CLI reference](index.md#global-flags).
 
@@ -78,7 +78,7 @@ log:
     format: text
 ```
 
-No `backends.cdc` block is written: a project that does not name `cdc` carries no section for it. Every key is in [Configuration](../configuration.md). The `capture` defaults say what a savepoint takes by kind; `arcave.*` labels in the compose file refine them per service and per volume — see [Capture labels](../capture_labels.md).
+No `backends.cdc` block is written: a project that does not name `cdc` carries no section for it. Every key is in [Configuration](../configuration.md). The `capture` defaults say what a savepoint takes by kind; `arcave.*` labels in the compose file refine them per service and per volume — see [Capture labels](../../providers/compose/capture_labels.md).
 
 Savepoint data goes to the `directory` storage at `.arcave/storage`. Another directory, a bucket, a container or an SFTP server is set by editing `storage` in the file — see [Configuration](../configuration.md#storage). No credential is ever written: the secret keys are left out of the file `init` writes.
 
@@ -86,40 +86,10 @@ Nothing else is created here. A relative store path materialises when the first 
 
 ## Errors
 
-| Condition | Message |
-|---|---|
-| A config is already there, without `--override` | `project already initialized; pass --override to overwrite it` |
-| The project name normalises to nothing, and none was given | `invalid config: project.name: invalid arcave project name "": must not be empty (set project.name explicitly)` |
-| A name outside the charset | `invalid config: project.name: invalid arcave project name "My App": must start with [a-z0-9] and continue with [a-z0-9_-] (set project.name explicitly)` |
+- **`project already initialized`:** pass `--override`.
+- **`invalid config: project.name`:** set `project.name`: `[a-z0-9]`, then `[a-z0-9_-]`.
 
-Nothing is written when either is raised. A file whose `project.name` is invalid fails every other command the same way, before it runs.
-
-An existing file is never read, so one arcave cannot parse — or one naming a `${VAR}` that is not set — does **not** block `init --override`: overwriting it is the fix. Every other command refuses to run against it.
-
-## Examples
-
-```shell title="Initialise with defaults"
-arcave init
-```
-
-```shell title="Name the storage tenant explicitly"
-arcave init --name myapp
-```
-
-```yaml title="Keep savepoint data outside the working tree — .arcave/config.yaml after init"
-storage:
-    type: directory
-    directory:
-        path: /srv/arcave/myapp
-```
-
-An absolute path must exist before the first savepoint: `mkdir -p /srv/arcave/myapp` first.
-
-```shell title="Replace an existing configuration"
-arcave init --override
-```
-
-`--override` rewrites the file rather than merging into it: a `storage` section you edited goes back to the default directory, and savepoints under the old location stop being visible until you set it again.
+Nothing is written on an error. `--override` never reads the existing file, so a broken one does not block it.
 
 ## After init
 

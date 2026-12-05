@@ -1,0 +1,33 @@
+# The service, built and run by the sandbox's own Docker. Its PostgreSQL and Kafka are the environment on the host,
+# compose project orders-env, which only arcave's MCP tools change.
+name: orders-app
+x-orders: &orders
+  build: .
+  image: orders:dev
+  environment:
+    PG_DSN: postgres://orders:orders@host.docker.internal:55432/orders
+    KAFKA_BROKERS: host.docker.internal:59092
+
+services:
+  api:
+    <<: *orders
+    command: [api]
+    restart: unless-stopped   # a sandbox stops when no session holds it; the service comes back with it
+    ports: ["127.0.0.1:58080:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      retries: 30
+
+  worker:
+    <<: *orders
+    command: [worker]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 2s
+      retries: 30
+
+  orders:                   # a tool, not a service: `docker compose run --rm orders <command>`; `up` leaves it out
+    <<: *orders
+    profiles: ["tools"]

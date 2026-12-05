@@ -1,0 +1,57 @@
+common:
+  pg_bin_path: /usr/lib/postgresql/19/bin
+  tmp_dir: /tmp
+log:
+  level: info
+storage:
+  directory:
+    path: /dumps
+dump:
+  pg_dump_options:
+    dbname: "host=db user=musicbrainz password=musicbrainz dbname=musicbrainz_db"
+    jobs: 4
+  transformation:
+    # --- subset: Nordic artists only (country-level area) ---
+    - schema: musicbrainz
+      name: artist
+      subset_conds:
+        - >-
+          musicbrainz.artist.area IN (
+            SELECT area FROM musicbrainz.iso_3166_1
+            WHERE code IN ('SE','NO','FI','DK','IS'))
+    # --- artist_credit has no FK to artist: keep only credits whose artists are all Nordic ---
+    - schema: musicbrainz
+      name: artist_credit
+      subset_conds:
+        - >-
+          NOT EXISTS (SELECT 1 FROM musicbrainz.artist_credit_name acn
+            JOIN musicbrainz.artist a ON a.id = acn.artist
+            WHERE acn.artist_credit = musicbrainz.artist_credit.id
+              AND (a.area IS NULL OR a.area NOT IN (SELECT area FROM musicbrainz.iso_3166_1 WHERE code IN ('SE','NO','FI','DK','IS'))))
+    # --- anonymization: editors' nicknames and sign-up dates ---
+    - schema: musicbrainz
+      name: editor
+      transformers:
+        - name: RandomString
+          params:
+            column: name
+            min_length: 12
+            max_length: 12
+            symbols: "abcdefghijklmnopqrstuvwxyz0123456789"
+            engine: hash
+        # sign-up date: random, but before the e-mail confirmation,
+        # or before the last update when there is none
+        - name: RandomDate
+          when: "record.email_confirm_date != null"
+          params:
+            column: member_since
+            min: "2000-01-01 00:00:00+00"
+            engine: hash
+          dynamic_params: {max: {column: email_confirm_date}}
+        - name: RandomDate
+          when: "record.email_confirm_date == null"
+          params:
+            column: member_since
+            min: "2000-01-01 00:00:00+00"
+            engine: hash
+          dynamic_params: {max: {column: last_updated}}

@@ -56,7 +56,12 @@ When several retention rules are combined, a savepoint survives if **any** one o
 | An explicit name | No |
 | `--retain-recent`, `--retain-for`, `--before-date` | No |
 
-A scanning selector cannot delete the last copy of a pre-rollback state by accident. Neither does a name, as in [`rollback`](rollback.md). Removing a [safety snapshot](savepoint_list.md#safety-snapshots-are-hidden) here is always deliberate, by id; [`arcave gc`](gc.md) retires them by their own policy.
+A scanning selector cannot delete the last copy of a pre-rollback state by accident. Neither does a name, as in [`rollback`](rollback.md). Removing a [safety snapshot](savepoint_list.md#safety-snapshots-are-hidden) here is always deliberate, by id; [`arcave gc`](gc.md) retires them by their own policy. Until you have confirmed the environment after a rollback, its safety snapshot is the last copy of the pre-rollback state: remove it only then.
+
+```shell
+arcave savepoint list --include-safety-snapshots
+arcave savepoint remove 019e8491-04c8-7000-8000-000000000000
+```
 
 ## Output
 
@@ -64,6 +69,10 @@ On a terminal, the final tree of the steps on stderr and a summary on stdout; in
 
 <Tabs groupId="output">
 <TabItem value="terminal" label="Terminal" default>
+
+```shell
+arcave savepoint remove before-migration
+```
 
 ```text title="stderr + stdout"
 ✔ savepoint.remove         1.0s
@@ -76,6 +85,10 @@ Removed 1 savepoint:
 </TabItem>
 <TabItem value="json" label="JSON">
 
+```shell
+arcave savepoint remove before-migration --format json
+```
+
 ```json title="stdout"
 {
   "dry_run": false,
@@ -87,13 +100,7 @@ Removed 1 savepoint:
       "created_at": "2026-06-01T19:41:12.123456789Z",
       "provider": "compose",
       "summary": { "units": [ … ], "notices": [ … ] },
-      "detail": {
-        "stats": [ … ],
-        "writable_layers": [ … ],
-        "images": [ … ],
-        "spec": { "format": "compose-yaml" },
-        "not_covered": { … }
-      }
+      "detail": { … }
     }
   ]
 }
@@ -104,59 +111,26 @@ Removed 1 savepoint:
 
 | Field | Meaning |
 |---|---|
-| `dry_run` | Whether anything was actually deleted. |
-| `removed` | The savepoints deleted — or, under `--dry-run`, the ones that would be — oldest first. Each is the whole record. |
+| `dry_run` | `true` under `--dry-run`, when nothing was deleted. |
+| `removed` | The savepoints deleted — or, under `--dry-run`, the ones that would be — oldest first. Each is the whole record: see [the savepoint record](../output.md#the-savepoint-record). `null` when the selection matched nothing. |
 
 Under `--dry-run` the summary reads `Would remove 1 savepoint:`, and no tree is drawn. A selection that matches nothing is not an error: it prints `Nothing to remove.` on a terminal, `removed` is `null` in the JSON, and the exit code is `0`.
 
-Deletion is permanent. It frees the savepoint's own directory; the [deduplicated image blobs](../storage_layout.md#shared-blobs) and images it shared with other savepoints, and its `cdc` snapshots, stay where they are. [`arcave gc`](gc.md) deletes the blobs and images no remaining savepoint uses, and forgets and prunes the snapshots; deleting the whole session gives everything back — see [`session remove`](session.md#session-remove).
+Deletion is permanent. It frees the savepoint's own directory; what it shares with other savepoints stays, and [`arcave gc`](gc.md) deletes what no remaining savepoint uses — for the compose provider, see [Shared blobs](../../providers/compose/internals.md#shared-blobs). Deleting the whole session gives everything back — see [`session remove`](session_remove.md).
 
 ## Errors
 
-| Condition | What happens |
-|---|---|
-| Ids and retention rules together | `cannot combine savepoint ids or names with retain-recent/retain-for/before-date` |
-| Neither | `specify savepoint ids or names, or at least one of retain-recent, retain-for or before-date` |
-| An id or name with `--retain-recent 0` | `cannot combine savepoint ids or names with retain-recent/retain-for/before-date` — `0` is a rule like any other. |
-| A negative `--retain-recent` | `retain-recent must be zero or positive` |
-| A negative `--retain-for`, e.g. `-1h` | `retain-for must be zero or positive` |
-| An unparseable duration | `invalid retain-for duration "2 weeks": …; retain-for takes a duration, e.g. 24h or 7d` |
-| A bare date in `--before-date` | `invalid before-date timestamp "2026-06-01": …; before-date takes an RFC 3339 timestamp, e.g. 2026-06-01T00:00:00Z` |
-| An id or name that is not there | `savepoint(s) not found: 019e843e-1650-7000-8000-000000000000`, **and nothing is deleted**. Every such argument is named. There are no partial deletes: one typo in a list of five removes none of them. |
-| A name several savepoints carry | `2 savepoints are named "clean"; name one by id instead: 019e843e-1650-7000-8000-000000000000, 019e8488-3ac8-7000-8000-000000000000`, and nothing is deleted. |
-| Another arcave run holds the lock | `another arcave command is already running in this project`. `--dry-run` takes no lock and is unaffected. |
+- **`cannot combine savepoint ids or names with …`:** pass ids or names, or retention rules — not both. `--retain-recent 0` is a rule.
+- **`specify savepoint ids or names, or …`:** say what to remove.
+- **`retain-recent must be zero or positive`, `retain-for must be zero or positive`:** drop the minus.
+- **`invalid retain-for duration`:** use a duration: `24h`, `7d`, `2w`.
+- **`invalid before-date timestamp`:** use RFC 3339: `2026-06-01T00:00:00Z`.
+- **`savepoint(s) not found`:** fix the names it lists. Nothing is deleted.
+- **`… savepoints are named …`:** name it by id. Nothing is deleted.
+- **`another arcave command is already running in this project`:** wait for it to finish. `--dry-run` takes no lock.
+- **`session … is locked by …`:** another run, possibly on another machine sharing the store, works in this session: wait for it to finish. `--dry-run` takes no lock.
 
-Each removal uncommits the record first and drops the data second. A removal killed halfway therefore leaves data no record names — invisible to `savepoint list` — rather than a record pointing at data that is already half gone. What it leaves is named in the log.
-
-## Examples
-
-```shell title="Preview first"
-arcave savepoint remove --retain-recent 5 --dry-run
-```
-
-```shell title="Keep a rolling window"
-arcave savepoint remove --retain-recent 10
-```
-
-```shell title="Keep the last two weeks"
-arcave savepoint remove --retain-for 2w
-```
-
-```shell title="Drop everything before a cutover"
-arcave savepoint remove --before-date 2026-06-01T00:00:00Z
-```
-
-```shell title="Delete every savepoint, keep the undos"
-arcave savepoint remove --retain-recent 0 --dry-run
-arcave savepoint remove --retain-recent 0
-```
-
-```shell title="Delete a safety snapshot, once the environment is right"
-arcave savepoint list --include-safety-snapshots
-arcave savepoint remove 019e8491-04c8-7000-8000-000000000000
-```
-
-Until you have confirmed the environment, that snapshot is the last copy of the pre-rollback state.
+A removal deletes the record first and the data second, so one killed halfway leaves only data no record names, for `arcave gc`.
 
 ## Retention rules do not know which savepoint matters
 
@@ -164,4 +138,4 @@ A seeded `clean` baseline is deleted by `--retain-recent 5` as soon as five newe
 
 ## Next step
 
-[Storage layout](../storage_layout.md) — what a savepoint occupies, and what removing one frees.
+[Storage layout](../../internals/storage_layout.md) — what a savepoint occupies, and what removing one frees.

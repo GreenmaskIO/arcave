@@ -22,7 +22,7 @@ arcave 0.1.0-alpha.4 was released on 2026-11-08. Run arcave on Podman, undo a ro
 
 ## New
 
-- **Podman.** Rootless and rootful Podman, local or behind TLS: volumes, container files and images are all captured and put back. arcave does not read `CONTAINER_HOST`, so point `DOCKER_HOST` at Podman's socket, as [Connecting to Podman](../reference/requirements.md#connecting-to-podman) shows.
+- **Podman.** Rootless and rootful Podman, local or behind TLS: volumes, container files and images are all captured and put back. arcave does not read `CONTAINER_HOST`, so point `DOCKER_HOST` at Podman's socket, as [Connecting to Podman](../providers/compose/requirements.md#connecting-to-podman) shows.
 - **Roll back without a safety snapshot.** `arcave rollback --safety-snapshot=false`, `rollback.safety_snapshot: false` in the config or `safety_snapshot: false` in the MCP `rollback` tool skips capturing the live project. It is faster, most of all on large volumes, but nothing can undo the rollback, and after a failure the project stays as it is until you run a rollback again.
 
 ## Changed

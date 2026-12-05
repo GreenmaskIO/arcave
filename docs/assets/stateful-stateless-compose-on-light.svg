@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 690" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --frame:#f5f1ff; --frame-line:#dbccff;
+  --yours:#0B7A75; --yours-frame:#e8f6f4; --yours-line:#b5e0da;
+  --flat:#f4f5f7; --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+text{font-family:var(--sans)}
+.title{font-size:34px;font-weight:700;fill:var(--ink)}
+.sub{font-size:22px;fill:var(--muted)}
+.file{font-family:var(--mono);font-size:20px;font-weight:700;fill:var(--ink)}
+.code{font-family:var(--mono);font-size:20px;fill:var(--ink);white-space:pre}
+.svc-l{font-weight:700;fill:var(--brand)}
+.svc-r{font-weight:700;fill:var(--yours)}
+.netline{font-weight:700}
+.dim{font-size:20px;fill:var(--muted)}
+.net{font-size:24px;font-weight:700;fill:var(--ink)}
+.small{font-size:18px;fill:var(--muted)}
+.who{font-size:24px;font-weight:700;fill:var(--on-brand)}
+.does{font-size:20px;fill:var(--on-brand)}
+.frame-l{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.frame-r{fill:var(--yours-frame);stroke:var(--yours-line);stroke-width:2}
+.card{fill:var(--paper);stroke:var(--rule);stroke-width:2}
+.rule{stroke:var(--rule);stroke-width:2;fill:none}
+.band-l{fill:var(--frame);stroke:var(--frame-line);stroke-width:2}
+.band-r{fill:var(--yours-frame);stroke:var(--yours-line);stroke-width:2}
+.band-n{fill:var(--flat);stroke:var(--rule);stroke-width:2}
+.own-l{fill:var(--brand)}
+.own-r{fill:var(--yours)}
+.pipe{fill:var(--paper);stroke:var(--ink);stroke-width:3}
+.link{stroke:var(--ink);stroke-width:3;fill:none}
+.f-ink{fill:var(--ink)}
+</style>
+<title id="ttl">One environment in two compose files: arcave manages the stateful services, you or your agent the stateless ones</title>
+<desc id="desc">On the left, env/compose.yaml holds the stateful services, postgres and kafka; arcave manages them with savepoints and rollbacks. On the right, app/compose.yaml holds the stateless services, api and worker; you or your agent build, run and replace them. Both files name the same shared network, orders, over which the stateful and the stateless services reach each other.</desc>
+<defs>
+  <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+</defs>
+
+<!-- ============ left: stateful, arcave's ============ -->
+<text class="title" x="40" y="70">Stateful services</text>
+<text class="sub" x="40" y="104">databases, brokers: whatever keeps data</text>
+<rect class="frame-l" x="40" y="130" width="520" height="520" rx="18"/>
+<rect class="card" x="64" y="154" width="472" height="372" rx="12"/>
+<text class="file" x="84" y="188">env/compose.yaml</text>
+<path class="rule" d="M64,204 H536"/>
+<rect class="band-l" x="74" y="274" width="452" height="122" rx="8"/>
+<rect class="band-n" x="74" y="398" width="452" height="118" rx="8"/>
+<text class="code" x="84" y="236" xml:space="preserve">name: orders-env</text>
+<text class="code" x="84" y="266" xml:space="preserve">services:</text>
+<text class="code svc-l" x="84" y="296" xml:space="preserve">  postgres:</text>
+<text class="code" x="84" y="326" xml:space="preserve">    volumes: [pgdata:/var/lib/…]</text>
+<text class="code svc-l" x="84" y="356" xml:space="preserve">  kafka:</text>
+<text class="code" x="84" y="386" xml:space="preserve">    volumes: [kafkadata:/var/…]</text>
+<text class="code netline" x="84" y="416" xml:space="preserve">networks:</text>
+<text class="code netline" x="84" y="446" xml:space="preserve">  default:</text>
+<text class="code netline" x="84" y="476" xml:space="preserve">    name: orders</text>
+<text class="code netline" x="84" y="506" xml:space="preserve">    external: true</text>
+<rect class="own-l" x="64" y="546" width="472" height="80" rx="12"/>
+<text class="who" x="84" y="580">Managed by arcave</text>
+<text class="does" x="84" y="609">savepoint · rollback</text>
+
+<!-- ============ right: stateless, yours ============ -->
+<text class="title" x="740" y="70">Stateless services</text>
+<text class="sub" x="740" y="104">your code: whatever you rebuild</text>
+<rect class="frame-r" x="740" y="130" width="520" height="520" rx="18"/>
+<rect class="card" x="764" y="154" width="472" height="372" rx="12"/>
+<text class="file" x="784" y="188">app/compose.yaml</text>
+<path class="rule" d="M764,204 H1236"/>
+<rect class="band-r" x="774" y="274" width="452" height="122" rx="8"/>
+<rect class="band-n" x="774" y="398" width="452" height="118" rx="8"/>
+<text class="code" x="784" y="236" xml:space="preserve">name: orders-app</text>
+<text class="code" x="784" y="266" xml:space="preserve">services:</text>
+<text class="code svc-r" x="784" y="296" xml:space="preserve">  api:</text>
+<text class="code" x="784" y="326" xml:space="preserve">    build: .</text>
+<text class="code svc-r" x="784" y="356" xml:space="preserve">  worker:</text>
+<text class="code" x="784" y="386" xml:space="preserve">    build: .</text>
+<text class="code netline" x="784" y="416" xml:space="preserve">networks:</text>
+<text class="code netline" x="784" y="446" xml:space="preserve">  default:</text>
+<text class="code netline" x="784" y="476" xml:space="preserve">    name: orders</text>
+<text class="code netline" x="784" y="506" xml:space="preserve">    external: true</text>
+<rect class="own-r" x="764" y="546" width="472" height="80" rx="12"/>
+<text class="who" x="784" y="580">Managed by you or your agent</text>
+<text class="does" x="784" y="609">build · run · replace</text>
+
+<!-- ============ the network between them ============ -->
+<text class="dim" x="650" y="394" text-anchor="middle">shared network</text>
+<text class="net" x="650" y="424" text-anchor="middle">orders</text>
+<rect class="pipe" x="526" y="440" width="248" height="34" rx="17"/>
+<path class="link" d="M548,457 H752" marker-start="url(#ai)" marker-end="url(#ai)"/>
+<text class="small" x="650" y="504" text-anchor="middle">the two sides</text>
+<text class="small" x="650" y="528" text-anchor="middle">reach each other</text>
+</svg>

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 820" role="img" aria-labelledby="ttl desc">
+<style>
+svg{
+  --ink:#1c1e21; --muted:#6b7280; --rule:#d0d3d8;
+  --brand:#5500FE; --on-brand:#ffffff;
+  --a:#0B7A75; --a-fill:#e3f3f2;
+  --b:#B45309; --b-fill:#fcefdc;
+  --bad:#c62828; --bad-frame:#fdf0ef; --bad-line:#f1c1bd;
+  --flat:#f4f5f7; --paper:#ffffff;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+text{font-family:var(--sans)}
+.row{font-size:30px;font-weight:700;fill:var(--ink)}
+.row-note{font-size:22px;fill:var(--muted)}
+.label{font-size:22px;fill:var(--muted)}
+.chip-t{font-size:22px;font-weight:700}
+.ta{fill:var(--a)} .tb{fill:var(--b)}
+.ok{font-size:22px;font-weight:700;fill:var(--ink)}
+.no{font-size:22px;font-weight:700;fill:var(--bad)}
+.step{font-size:22px;fill:var(--ink)}
+.you{font-weight:700;fill:var(--ink)}
+.arc{font-weight:700;fill:var(--brand)}
+.pain{font-size:24px;fill:var(--bad)}
+.value{font-size:26px;font-weight:700;fill:var(--ink)}
+.shelf-t{font-size:24px;font-weight:700;fill:var(--brand)}
+.n{font-size:19px;font-weight:700;fill:var(--on-brand)}
+.card{fill:var(--flat);stroke:var(--rule);stroke-width:3}
+.card-b{fill:var(--bad-frame);stroke:var(--bad-line);stroke-width:3}
+.shelf{fill:var(--paper);stroke:var(--brand);stroke-width:3}
+.chip-a{fill:var(--a-fill);stroke:var(--a);stroke-width:2.5}
+.chip-b{fill:var(--b-fill);stroke:var(--b);stroke-width:2.5}
+.dot-i{fill:var(--ink)}
+.dot-a{fill:var(--brand)}
+.l-you{stroke:var(--ink);stroke-width:5;fill:none}
+.l-arc{stroke:var(--brand);stroke-width:5;fill:none}
+.l-split{stroke:var(--rule);stroke-width:3;fill:none;stroke-dasharray:7 7}
+.f-ink{fill:var(--ink)}
+.f-brand{fill:var(--brand)}
+</style>
+<title id="ttl">git checkout changes the code and not the database; with an arcave session per branch, the database changes with it</title>
+<desc id="desc">Without arcave: on branch A the code and the database match. You check out branch B: the code is branch B, the database is still the one for branch A, and they do not match. Migrations fail or report no change, and you drop the database and seed it again. With arcave: on branch A the code and the database match. arcave saves the database into session A, you check out branch B, and arcave rolls the database back to session B: the code is branch B and the database is the one for branch B. arcave keeps a saved database per branch, so back on branch A its database returns as you left it.</desc>
+<defs>
+  <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-brand"/></marker>
+</defs>
+
+<!-- ============ row 1: without arcave ============ -->
+<text class="row" x="40" y="88">Without</text>
+<text class="row" x="40" y="126">arcave</text>
+<text class="row-note" x="40" y="172">git checkout</text>
+<text class="row-note" x="40" y="200">changes the code,</text>
+<text class="row-note" x="40" y="228">not the database</text>
+
+<!-- on branch A -->
+<rect class="card" x="280" y="40" width="340" height="220" rx="20"/>
+<text class="label" x="306" y="94">Code</text>
+<rect class="chip-a" x="420" y="64" width="176" height="46" rx="23"/>
+<text class="chip-t ta" x="508" y="95" text-anchor="middle">branch A</text>
+<text class="label" x="306" y="156">Database</text>
+<rect class="chip-a" x="420" y="126" width="176" height="46" rx="23"/>
+<text class="chip-t ta" x="508" y="157" text-anchor="middle">for branch A</text>
+<text class="ok" x="450" y="226" text-anchor="middle">✓ they match</text>
+
+<!-- checkout -->
+<text class="step" x="760" y="128" text-anchor="middle"><tspan class="you">You:</tspan> git checkout B</text>
+<path class="l-you" d="M620,150 H890" marker-end="url(#ai)"/>
+
+<!-- on branch B, database left behind -->
+<rect class="card-b" x="900" y="40" width="340" height="220" rx="20"/>
+<text class="label" x="926" y="94">Code</text>
+<rect class="chip-b" x="1040" y="64" width="176" height="46" rx="23"/>
+<text class="chip-t tb" x="1128" y="95" text-anchor="middle">branch B</text>
+<text class="label" x="926" y="156">Database</text>
+<rect class="chip-a" x="1040" y="126" width="176" height="46" rx="23"/>
+<text class="chip-t ta" x="1128" y="157" text-anchor="middle">for branch A</text>
+<text class="no" x="1070" y="226" text-anchor="middle">✗ they do not match</text>
+
+<text class="pain" x="1276" y="106">Migrations fail, or</text>
+<text class="pain" x="1276" y="138">report “no change”.</text>
+<text class="pain" x="1276" y="182">You drop the database</text>
+<text class="pain" x="1276" y="214">and seed it again.</text>
+
+<path class="l-split" d="M40,308 H1560"/>
+
+<!-- ============ row 2: with arcave ============ -->
+<text class="row" x="40" y="408">With</text>
+<text class="row" x="40" y="446">arcave</text>
+<text class="row-note" x="40" y="492">the database</text>
+<text class="row-note" x="40" y="520">changes with</text>
+<text class="row-note" x="40" y="548">the branch</text>
+
+<!-- on branch A -->
+<rect class="card" x="280" y="360" width="340" height="220" rx="20"/>
+<text class="label" x="306" y="414">Code</text>
+<rect class="chip-a" x="420" y="384" width="176" height="46" rx="23"/>
+<text class="chip-t ta" x="508" y="415" text-anchor="middle">branch A</text>
+<text class="label" x="306" y="476">Database</text>
+<rect class="chip-a" x="420" y="446" width="176" height="46" rx="23"/>
+<text class="chip-t ta" x="508" y="477" text-anchor="middle">for branch A</text>
+<text class="ok" x="450" y="546" text-anchor="middle">✓ they match</text>
+
+<!-- 2: checkout -->
+<circle class="dot-i" cx="654" cy="440" r="15"/>
+<text class="n" x="654" y="447" text-anchor="middle">2</text>
+<text class="step" x="678" y="448"><tspan class="you">You:</tspan> git checkout B</text>
+<path class="l-you" d="M620,470 H890" marker-end="url(#ai)"/>
+
+<!-- on branch B, its own database -->
+<rect class="card" x="900" y="360" width="340" height="220" rx="20"/>
+<text class="label" x="926" y="414">Code</text>
+<rect class="chip-b" x="1040" y="384" width="176" height="46" rx="23"/>
+<text class="chip-t tb" x="1128" y="415" text-anchor="middle">branch B</text>
+<text class="label" x="926" y="476">Database</text>
+<rect class="chip-b" x="1040" y="446" width="176" height="46" rx="23"/>
+<text class="chip-t tb" x="1128" y="477" text-anchor="middle">for branch B</text>
+<text class="ok" x="1070" y="546" text-anchor="middle">✓ they match</text>
+
+<text class="value" x="1276" y="436">Back on branch A,</text>
+<text class="value" x="1276" y="470">its database returns</text>
+<text class="value" x="1276" y="504">as you left it.</text>
+
+<!-- 1: arcave saves A's database -->
+<path class="l-arc" d="M450,580 V660" marker-end="url(#ab)"/>
+<circle class="dot-a" cx="482" cy="622" r="15"/>
+<text class="n" x="482" y="629" text-anchor="middle">1</text>
+<text class="step" x="506" y="630"><tspan class="arc">arcave:</tspan> saves it</text>
+
+<!-- 3: arcave rolls back to B's database -->
+<path class="l-arc" d="M1070,670 V590" marker-end="url(#ab)"/>
+<circle class="dot-a" cx="1102" cy="622" r="15"/>
+<text class="n" x="1102" y="629" text-anchor="middle">3</text>
+<text class="step" x="1126" y="630"><tspan class="arc">arcave:</tspan> rolls it back</text>
+
+<!-- the sessions -->
+<rect class="shelf" x="280" y="670" width="960" height="110" rx="20"/>
+<rect class="chip-a" x="340" y="702" width="220" height="46" rx="23"/>
+<text class="chip-t ta" x="450" y="733" text-anchor="middle">session A</text>
+<rect class="chip-b" x="960" y="702" width="220" height="46" rx="23"/>
+<text class="chip-t tb" x="1070" y="733" text-anchor="middle">session B</text>
+<text class="shelf-t" x="760" y="720" text-anchor="middle">arcave sessions</text>
+<text class="label" x="760" y="752" text-anchor="middle">a saved database per branch</text>
+</svg>
