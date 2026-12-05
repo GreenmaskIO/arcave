@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -212,7 +213,7 @@ func TestRenderer_Stop_afterRunExits(t *testing.T) {
 		events   = newFinishedStream(t)
 	)
 	renderer.Render(events[0])
-	renderer.program.Quit()
+	renderer.program.Send(tea.Quit())
 	<-renderer.done
 	start := len(out.String())
 	for _, evt := range events[1:] {
