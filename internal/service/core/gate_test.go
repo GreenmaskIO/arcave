@@ -16,6 +16,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -107,12 +108,13 @@ func TestService_locked(t *testing.T) {
 			)
 			mock.InOrder(calls...)
 			svc := New(Deps{
-				ArcaveProject:  demoArcaveProject,
-				ProjectLocker:  locker,
-				WriteAdmission: admission,
-				SessionLocker:  sessionLocker,
-				Savepoints:     repo,
-				Inflight:       &fakeInflight{},
+				ArcaveProject:        demoArcaveProject,
+				ProjectLocker:        locker,
+				WriteAdmission:       admission,
+				SessionLocker:        sessionLocker,
+				ComposeProjectLocker: fakeComposeProjectLocker{},
+				Savepoints:           repo,
+				Inflight:             &fakeInflight{},
 			})
 
 			// Act
@@ -129,6 +131,134 @@ func TestService_locked(t *testing.T) {
 	}
 }
 
+// A workflow acting on the daemon takes the compose project's lock there last, after the session's,
+// and reads nothing before it: the inflight gate and the savepoints are read under every lock. A
+// lock refused stops the workflow before any read.
+func TestService_lockedOnDaemon(t *testing.T) {
+	errMarker := errors.New("marker unreadable")
+	lockedErr := &model.ComposeProjectLockedError{ComposeProject: demoProject}
+	tests := []struct {
+		name             string
+		sessionOperation model.SessionLockOperation
+		operation        model.ComposeProjectLockOperation
+		run              func(svc *Service) error
+		// firstRead is the first read under the locks, failing with wantErr; nil when the lock is
+		// refused.
+		firstRead func(repo *mockSavepoints, inflight *mockInflight) *mock.Call
+		lockErr   error
+		wantErr   error
+	}{
+		{
+			name:             "savepoint create: the inflight gate under the lock",
+			sessionOperation: model.SessionLockOperationSavepointCreate,
+			operation:        model.ComposeProjectLockOperationSavepointCreate,
+			run: func(svc *Service) error {
+				_, err := svc.CreateSavepoint(newLockTestContext(), model.CreateSavepointRequest{Name: "sp"})
+				return err
+			},
+			firstRead: func(_ *mockSavepoints, inflight *mockInflight) *mock.Call {
+				return inflight.On("Get", mock.Anything).Return(nil, false, errMarker).Once()
+			},
+			wantErr: errMarker,
+		},
+		{
+			name:             "rollback: the savepoints under the lock",
+			sessionOperation: model.SessionLockOperationRollback,
+			operation:        model.ComposeProjectLockOperationRollback,
+			run: func(svc *Service) error {
+				_, err := svc.Rollback(newLockTestContext(), model.RollbackRequest{Latest: utils.New(true)})
+				return err
+			},
+			firstRead: func(repo *mockSavepoints, _ *mockInflight) *mock.Call {
+				return repo.On("List", mock.Anything).Return(nil, errListStore).Once()
+			},
+			wantErr: errListStore,
+		},
+		{
+			name:             "up: the savepoints under the lock",
+			sessionOperation: model.SessionLockOperationUp,
+			operation:        model.ComposeProjectLockOperationUp,
+			run: func(svc *Service) error {
+				_, err := svc.Up(newLockTestContext(), model.UpRequest{Latest: utils.New(true)})
+				return err
+			},
+			firstRead: func(repo *mockSavepoints, _ *mockInflight) *mock.Call {
+				return repo.On("List", mock.Anything).Return(nil, errListStore).Once()
+			},
+			wantErr: errListStore,
+		},
+		{
+			name:             "rollback: the compose project locked by another reads nothing",
+			sessionOperation: model.SessionLockOperationRollback,
+			operation:        model.ComposeProjectLockOperationRollback,
+			run: func(svc *Service) error {
+				_, err := svc.Rollback(newLockTestContext(), model.RollbackRequest{Latest: utils.New(true)})
+				return err
+			},
+			lockErr: lockedErr,
+			wantErr: model.ErrComposeProjectLocked,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			locker := &mockLocker{}
+			admission := &mockWriteAdmission{}
+			sessionLocker := &mockSessionLocker{}
+			grantedLock := &mockGrantedSessionLock{}
+			composeProjectLocker := &mockComposeProjectLocker{}
+			composeProjectLock := &mockGrantedComposeProjectLock{}
+			repo := &mockSavepoints{}
+			inflight := &mockInflight{}
+			calls := []*mock.Call{
+				locker.On("Acquire", mock.Anything).Return(nil).Once(),
+				admission.On("AdmitWrite", mock.Anything).Return(nil).Once(),
+				sessionLocker.On("Lock", mock.Anything, tt.sessionOperation).Return(grantedLock, nil).Once(),
+			}
+			if tt.lockErr != nil {
+				calls = append(calls, composeProjectLocker.On("Lock", mock.Anything, tt.operation).
+					Return(nil, tt.lockErr).Once())
+			} else {
+				calls = append(calls,
+					composeProjectLocker.On("Lock", mock.Anything, tt.operation).
+						Return(composeProjectLock, nil).Once(),
+					tt.firstRead(repo, inflight),
+					composeProjectLock.On("Unlock", mock.Anything).Return(nil).Once(),
+				)
+			}
+			calls = append(calls,
+				grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
+				locker.On("Release").Return(nil).Once(),
+			)
+			mock.InOrder(calls...)
+			svc := New(Deps{
+				ArcaveProject:        demoArcaveProject,
+				ProjectLocker:        locker,
+				WriteAdmission:       admission,
+				SessionLocker:        sessionLocker,
+				ComposeProjectLocker: composeProjectLocker,
+				ComposeProject:       demoProject,
+				Savepoints:           repo,
+				Inflight:             inflight,
+			})
+
+			// Act
+			err := tt.run(svc)
+
+			// Assert
+			require.ErrorIs(t, err, tt.wantErr)
+			locker.AssertExpectations(t)
+			admission.AssertExpectations(t)
+			sessionLocker.AssertExpectations(t)
+			grantedLock.AssertExpectations(t)
+			composeProjectLocker.AssertExpectations(t)
+			composeProjectLock.AssertExpectations(t)
+			repo.AssertExpectations(t)
+			inflight.AssertExpectations(t)
+		})
+	}
+}
+
 func TestService_locked_AWriteRefused(t *testing.T) {
 	// Arrange: the admission refuses under the project lock, so the session is never locked.
 	locker := &mockLocker{}
@@ -140,12 +270,13 @@ func TestService_locked_AWriteRefused(t *testing.T) {
 		locker.On("Release").Return(nil).Once(),
 	)
 	svc := New(Deps{
-		ArcaveProject:  demoArcaveProject,
-		ProjectLocker:  locker,
-		WriteAdmission: admission,
-		SessionLocker:  sessionLocker,
-		Savepoints:     &mockSavepoints{},
-		Inflight:       &fakeInflight{},
+		ArcaveProject:        demoArcaveProject,
+		ProjectLocker:        locker,
+		WriteAdmission:       admission,
+		SessionLocker:        sessionLocker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		Savepoints:           &mockSavepoints{},
+		Inflight:             &fakeInflight{},
 	})
 
 	// Act
@@ -255,7 +386,7 @@ func TestService_requireNoInflight(t *testing.T) {
 			// Arrange
 			inflight := &fakeInflight{}
 			require.NoError(t, inflight.Put(context.Background(), tt.marker))
-			svc := New(Deps{SessionLocker: fakeSessionLocker{}, Inflight: inflight, Session: tt.session, ComposeProject: demoProject})
+			svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, Inflight: inflight, Session: tt.session, ComposeProject: demoProject})
 			ctx := zerolog.Nop().WithContext(context.Background())
 
 			// Act
@@ -284,14 +415,15 @@ func TestService_CreateSavepoint_RefusedWhileInflight(t *testing.T) {
 	savepoints := &mockSavepoints{}
 	stages := newMockStages(false)
 	svc := New(Deps{
-		Store:          newDirStore(t),
-		ArcaveProject:  demoArcaveProject,
-		SessionLocker:  fakeSessionLocker{},
-		WriteAdmission: fakeWriteAdmission{},
-		Savepoints:     savepoints,
-		ProjectLocker:  locker,
-		Workload:       &stages.workload,
-		Inflight:       standingMarker(t, model.InflightRestoring),
+		Store:                newDirStore(t),
+		ArcaveProject:        demoArcaveProject,
+		SessionLocker:        fakeSessionLocker{},
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		WriteAdmission:       fakeWriteAdmission{},
+		Savepoints:           savepoints,
+		ProjectLocker:        locker,
+		Workload:             &stages.workload,
+		Inflight:             standingMarker(t, model.InflightRestoring),
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
@@ -429,7 +561,7 @@ func TestService_CreateSavepoint_RefusesADeletedSession(t *testing.T) {
 	expectLock(locker)
 	sessions := &mockSessionLookup{}
 	sessions.On("LoadSession", mock.Anything, demoSession).Return(model.Session{}, false, nil).Once()
-	svc := New(Deps{SessionLocker: fakeSessionLocker{}, WriteAdmission: fakeWriteAdmission{}, ProjectLocker: locker, Session: demoSession, Sessions: sessions, Inflight: &fakeInflight{}})
+	svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, WriteAdmission: fakeWriteAdmission{}, ProjectLocker: locker, Session: demoSession, Sessions: sessions, Inflight: &fakeInflight{}})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
 	// Act
@@ -452,13 +584,14 @@ func TestService_CreateSavepoint_RefusedWhileSessionLocked(t *testing.T) {
 	mock.InOrder(acquire, lock, release)
 	stages := newMockStages(false)
 	svc := New(Deps{
-		Store:          newDirStore(t),
-		ArcaveProject:  demoArcaveProject,
-		ProjectLocker:  locker,
-		SessionLocker:  sessionLocker,
-		WriteAdmission: fakeWriteAdmission{},
-		Workload:       &stages.workload,
-		Inflight:       &fakeInflight{},
+		Store:                newDirStore(t),
+		ArcaveProject:        demoArcaveProject,
+		ProjectLocker:        locker,
+		SessionLocker:        sessionLocker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		WriteAdmission:       fakeWriteAdmission{},
+		Workload:             &stages.workload,
+		Inflight:             &fakeInflight{},
 	})
 
 	// Act
@@ -487,12 +620,13 @@ func TestService_RemoveSavepoints_LostLockRemovesNothing(t *testing.T) {
 	unlock := grantedLock.On("Unlock", mock.Anything).Return(nil).Once()
 	mock.InOrder(lock, list, verify, unlock)
 	svc := New(Deps{
-		WriteAdmission: fakeWriteAdmission{},
-		ArcaveProject:  demoArcaveProject,
-		ProjectLocker:  locker,
-		SessionLocker:  sessionLocker,
-		Savepoints:     repo,
-		Inflight:       &fakeInflight{},
+		WriteAdmission:       fakeWriteAdmission{},
+		ArcaveProject:        demoArcaveProject,
+		ProjectLocker:        locker,
+		SessionLocker:        sessionLocker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		Savepoints:           repo,
+		Inflight:             &fakeInflight{},
 	})
 
 	// Act

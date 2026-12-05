@@ -59,6 +59,9 @@ type Deps struct {
 	WriteAdmission writeAdmission
 	// SessionLocker holds Session's lock in the store for the whole of a workflow.
 	SessionLocker model.SessionLocker
+	// ComposeProjectLocker holds ComposeProject's lock on its daemon for the whole of a workflow
+	// that acts there.
+	ComposeProjectLocker model.ComposeProjectLocker
 	// Workload is the compose project the workflows act on, through the provider's stages.
 	Workload provider.Workload
 	// Inflight is the marker an interrupted rollback leaves on the daemon.
@@ -87,13 +90,14 @@ type Deps struct {
 // read savepoints through the embedded SavepointStoreService.
 type Service struct {
 	*SavepointStoreService
-	workload            provider.Workload
-	inflightMarker      inflightMarkers
-	arcaveProject       model.ArcaveProjectName
-	store               storages.Navigator
-	runnerInfo          heartbeat.RunnerInfo
-	heartbeatInterval   time.Duration
-	heartbeatStaleAfter time.Duration
+	composeProjectLocker model.ComposeProjectLocker
+	workload             provider.Workload
+	inflightMarker       inflightMarkers
+	arcaveProject        model.ArcaveProjectName
+	store                storages.Navigator
+	runnerInfo           heartbeat.RunnerInfo
+	heartbeatInterval    time.Duration
+	heartbeatStaleAfter  time.Duration
 }
 
 func New(deps Deps) *Service {
@@ -107,12 +111,13 @@ func New(deps Deps) *Service {
 			ComposeProject: deps.ComposeProject,
 			Sessions:       deps.Sessions,
 		}),
-		workload:            deps.Workload,
-		inflightMarker:      deps.Inflight,
-		arcaveProject:       deps.ArcaveProject,
-		store:               deps.Store,
-		runnerInfo:          deps.RunnerInfo,
-		heartbeatInterval:   cmp.Or(deps.HeartbeatInterval, heartbeat.DefaultInterval),
-		heartbeatStaleAfter: cmp.Or(deps.HeartbeatStaleAfter, heartbeat.DefaultStaleAfter),
+		composeProjectLocker: deps.ComposeProjectLocker,
+		workload:             deps.Workload,
+		inflightMarker:       deps.Inflight,
+		arcaveProject:        deps.ArcaveProject,
+		store:                deps.Store,
+		runnerInfo:           deps.RunnerInfo,
+		heartbeatInterval:    cmp.Or(deps.HeartbeatInterval, heartbeat.DefaultInterval),
+		heartbeatStaleAfter:  cmp.Or(deps.HeartbeatStaleAfter, heartbeat.DefaultStaleAfter),
 	}
 }

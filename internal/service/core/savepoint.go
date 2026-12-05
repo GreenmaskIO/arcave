@@ -38,7 +38,7 @@ func (s *Service) CreateSavepoint(ctx context.Context, req model.CreateSavepoint
 		Name: req.Name,
 	})
 	defer func() { step.End(err) }()
-	return locked(ctx, s.SavepointStoreService, model.SessionLockOperationSavepointCreate,
+	return lockedOnDaemon(ctx, s, model.SessionLockOperationSavepointCreate, model.ComposeProjectLockOperationSavepointCreate,
 		func(ctx context.Context, grantedLock model.GrantedSessionLock, _ model.SessionRef) (model.Savepoint, error) {
 			return s.createSavepoint(ctx, grantedLock, req)
 		})

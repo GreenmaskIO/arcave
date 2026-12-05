@@ -35,21 +35,32 @@ import (
 )
 
 // newStagedService is a Service walking stages, its savepoints listed by savepoints, the
-// session's lock always held, its heartbeats written to a tempdir.
+// session's lock and the compose project's always held, its heartbeats written to a tempdir.
 func newStagedService(
 	t *testing.T, stages *mockStages, savepoints *mockSavepoints, locker *mockLocker, inflight inflightMarkers,
 ) *Service {
 	t.Helper()
+	return newStagedServiceOnDaemon(t, stages, savepoints, locker, inflight, fakeComposeProjectLocker{})
+}
+
+// newStagedServiceOnDaemon is newStagedService holding the compose project's lock through
+// composeProjectLocker.
+func newStagedServiceOnDaemon(
+	t *testing.T, stages *mockStages, savepoints *mockSavepoints, locker *mockLocker, inflight inflightMarkers,
+	composeProjectLocker model.ComposeProjectLocker,
+) *Service {
+	t.Helper()
 	return New(Deps{
-		Store:          newDirStore(t),
-		Savepoints:     savepoints,
-		ProjectLocker:  locker,
-		WriteAdmission: fakeWriteAdmission{},
-		SessionLocker:  fakeSessionLocker{},
-		Workload:       &stages.workload,
-		Inflight:       inflight,
-		ArcaveProject:  demoArcaveProject,
-		ComposeProject: demoProject,
+		Store:                newDirStore(t),
+		Savepoints:           savepoints,
+		ProjectLocker:        locker,
+		WriteAdmission:       fakeWriteAdmission{},
+		SessionLocker:        fakeSessionLocker{},
+		ComposeProjectLocker: composeProjectLocker,
+		Workload:             &stages.workload,
+		Inflight:             inflight,
+		ArcaveProject:        demoArcaveProject,
+		ComposeProject:       demoProject,
 	})
 }
 
@@ -168,10 +179,11 @@ func TestService_Rollback_RefusesAMissingSavepointBeforeTheLocks(t *testing.T) {
 			savepoints.On("List", mock.Anything).Return([]model.Savepoint{demoRecord()}, nil).Once()
 			projectLocker, sessionLocker := &mockLocker{}, &mockSessionLocker{}
 			svc := New(Deps{
-				ArcaveProject: demoArcaveProject,
-				Savepoints:    savepoints,
-				ProjectLocker: projectLocker,
-				SessionLocker: sessionLocker,
+				ArcaveProject:        demoArcaveProject,
+				Savepoints:           savepoints,
+				ProjectLocker:        projectLocker,
+				SessionLocker:        sessionLocker,
+				ComposeProjectLocker: fakeComposeProjectLocker{},
 			})
 
 			// Act

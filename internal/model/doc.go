@@ -23,5 +23,6 @@
 // one and an adapter matches it with errors.Is, so the error is a contract
 // between them and belongs with the other types they share.
 //
-// The only seams declared here are SessionLocker, GrantedSessionLock and GarbageStat's method set.
+// The only seams declared here are SessionLocker, GrantedSessionLock, GrantedComposeProjectLock and
+// GarbageStat's method set.
 package model

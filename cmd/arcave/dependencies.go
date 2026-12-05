@@ -135,6 +135,10 @@ func openSavepointService(
 	if err != nil {
 		return nil, err
 	}
+	composeProjectLocker, err := openComposeProjectLocker(cfg, composeProject, scope.sessionID, opened)
+	if err != nil {
+		return nil, err
+	}
 
 	// The locker is bound to the project root here, so the service never names a path.
 	return core.New(core.Deps{
@@ -142,12 +146,14 @@ func openSavepointService(
 		ProjectLocker:  scope.projectLocker,
 		WriteAdmission: scope.writeAdmission,
 		// The session's lock in the store, which the flock beside it cannot be across hosts.
-		SessionLocker:  scope.sessionLocker,
-		Workload:       workload,
-		Inflight:       inflightMarkers,
-		ArcaveProject:  model.ArcaveProjectName(cfg.Project.Name),
-		Session:        scope.sessionID,
-		ComposeProject: composeProject,
+		SessionLocker: scope.sessionLocker,
+		// The compose project's lock on the daemon, which another checkout or host reaching it sees.
+		ComposeProjectLocker: composeProjectLocker,
+		Workload:             workload,
+		Inflight:             inflightMarkers,
+		ArcaveProject:        model.ArcaveProjectName(cfg.Project.Name),
+		Session:              scope.sessionID,
+		ComposeProject:       composeProject,
 		// Re-checked under the lock: a session deleted since --session was resolved.
 		Sessions:   scope.sessions,
 		Store:      scope.store,
@@ -178,14 +184,19 @@ func openDownService(
 	if err != nil {
 		return nil, err
 	}
+	composeProjectLocker, err := openComposeProjectLocker(cfg, composeProject, scope.sessionID, opened)
+	if err != nil {
+		return nil, err
+	}
 	return core.NewDownService(core.DownDeps{
-		ProjectLocker:  scope.projectLocker,
-		Inflight:       inflightMarkers,
-		Sessions:       scope.sessions,
-		Session:        scope.sessionID,
-		ArcaveProject:  model.ArcaveProjectName(cfg.Project.Name),
-		ComposeProject: composeProject,
-		Workload:       surveyor,
+		ProjectLocker:        scope.projectLocker,
+		ComposeProjectLocker: composeProjectLocker,
+		Inflight:             inflightMarkers,
+		Sessions:             scope.sessions,
+		Session:              scope.sessionID,
+		ArcaveProject:        model.ArcaveProjectName(cfg.Project.Name),
+		ComposeProject:       composeProject,
+		Workload:             surveyor,
 	}), nil
 }
 

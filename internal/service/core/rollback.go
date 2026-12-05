@@ -58,7 +58,7 @@ func (s *Service) Rollback(ctx context.Context, req model.RollbackRequest) (_ mo
 		}
 	}
 
-	return locked(ctx, s.SavepointStoreService, model.SessionLockOperationRollback,
+	return lockedOnDaemon(ctx, s, model.SessionLockOperationRollback, model.ComposeProjectLockOperationRollback,
 		func(ctx context.Context, grantedLock model.GrantedSessionLock, session model.SessionRef) (model.RollbackResult, error) {
 			return s.rollback(ctx, grantedLock, session, req)
 		},

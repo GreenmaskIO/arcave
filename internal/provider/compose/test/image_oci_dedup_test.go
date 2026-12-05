@@ -38,6 +38,7 @@ import (
 	"github.com/greenmaskio/arcave/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider/compose"
 	composeclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/compose"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composespec"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/imagebackend/dedupcopy"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
@@ -97,15 +98,16 @@ func newOCIDedupEnv(t *testing.T) *ociDedupEnv {
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
-		Savepoints:     compose.NewStoreSavepoints(composeProjectStore),
-		Store:          composeProjectStore,
-		ArcaveProject:  model.ArcaveProjectName(arcaveProject),
-		ComposeProject: model.DockerComposeProjectName(project),
-		SessionLocker:  newStoreLocker(composeProjectStore, model.DefaultSession),
-		WriteAdmission: newPlainAdmission(composeProjectStore),
-		ProjectLocker:  lock.New(projectRoot),
-		Inflight:       openInflightMarkers(t, arcaveProject, project),
-		Workload:       openComposeWorkload(t, composeProjectStore, arcaveProject, project),
+		Savepoints:           compose.NewStoreSavepoints(composeProjectStore),
+		Store:                composeProjectStore,
+		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
+		ComposeProject:       model.DockerComposeProjectName(project),
+		SessionLocker:        newStoreLocker(composeProjectStore, model.DefaultSession),
+		WriteAdmission:       newPlainAdmission(composeProjectStore),
+		ProjectLocker:        lock.New(projectRoot),
+		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
+		Workload:             openComposeWorkload(t, composeProjectStore, arcaveProject, project),
 	})
 
 	env := &ociDedupEnv{

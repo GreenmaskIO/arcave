@@ -74,27 +74,3 @@ func (s ImageEraser) Erase(
 		return imagebackend.DeleteStoredImage(ctx, store, op.Target)
 	})
 }
-
-// tagRemover is the daemon as TagEraser takes a reference off it.
-type tagRemover interface {
-	RemoveImageRef(ctx context.Context, ref model.ImageRef) error
-}
-
-// TagEraser takes restored layer tags off the daemon, one per op.
-type TagEraser struct {
-	daemon tagRemover
-}
-
-func NewTagEraser(daemon tagRemover) TagEraser {
-	return TagEraser{daemon: daemon}
-}
-
-func (s TagEraser) Action() model.GarbageAction { return composemodel.GarbageActionUntag }
-
-// Erase takes every tag ops name off the daemon: a tag whose image a container was created from
-// since it was found fails alone.
-func (s TagEraser) Erase(ctx context.Context, ops []model.GarbageOp) model.GarbageDeletion {
-	return garbage.DeleteOps(ctx, ops, func(ctx context.Context, op model.GarbageOp) error {
-		return s.daemon.RemoveImageRef(ctx, model.ImageRef(op.Target))
-	})
-}

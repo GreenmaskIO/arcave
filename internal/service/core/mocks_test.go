@@ -71,6 +71,42 @@ type fakeGrantedSessionLock struct{}
 func (fakeGrantedSessionLock) Verify(context.Context) error { return nil }
 func (fakeGrantedSessionLock) Unlock(context.Context) error { return nil }
 
+// fakeComposeProjectLocker always grants the compose project's lock on the daemon, and the lock
+// always holds, so tests that are not about it carry no expectations.
+type fakeComposeProjectLocker struct{}
+
+func (fakeComposeProjectLocker) Lock(
+	ctx context.Context, _ model.ComposeProjectLockOperation,
+) (context.Context, model.GrantedComposeProjectLock, error) {
+	return ctx, fakeGrantedComposeProjectLock{}, nil
+}
+
+// fakeGrantedComposeProjectLock is a compose project's lock on the daemon that always holds.
+type fakeGrantedComposeProjectLock struct{}
+
+func (fakeGrantedComposeProjectLock) Unlock(context.Context) error { return nil }
+
+// mockComposeProjectLocker doubles the compose project's locker on the daemon; Lock hands out the
+// *mockGrantedComposeProjectLock it returns, with the caller's context.
+type mockComposeProjectLocker struct{ mock.Mock }
+
+func (m *mockComposeProjectLocker) Lock(
+	ctx context.Context, operation model.ComposeProjectLockOperation,
+) (context.Context, model.GrantedComposeProjectLock, error) {
+	args := m.Called(ctx, operation)
+	if err := args.Error(1); err != nil {
+		return nil, nil, err
+	}
+	return ctx, args.Get(0).(*mockGrantedComposeProjectLock), nil
+}
+
+// mockGrantedComposeProjectLock doubles model.GrantedComposeProjectLock.
+type mockGrantedComposeProjectLock struct{ mock.Mock }
+
+func (m *mockGrantedComposeProjectLock) Unlock(ctx context.Context) error {
+	return m.Called(ctx).Error(0)
+}
+
 // mockSessionLocker doubles model.SessionLocker; Lock hands out the *mockGrantedSessionLock it
 // returns, with the caller's context, cancelled with the lock's lostCause when the test sets one.
 type mockSessionLocker struct{ mock.Mock }

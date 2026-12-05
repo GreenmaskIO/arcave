@@ -289,12 +289,13 @@ func (e *sessionEnv) newGarbageCollector(
 	if engine != nil {
 		opener := newResticOpener(t, engine, composeconfig.CDCTransportStdio)
 		gcDeps = gcfinder.Deps{
-			NewSavepointReader: newSavepointReader,
-			Daemon:             engine,
-			ArcaveProject:      model.ArcaveProjectName(e.arcaveProject),
-			Concurrency:        2,
-			ResticInspectors:   opener,
-			ResticPruners:      resticPrunerOpener{opener},
+			NewSavepointReader:      newSavepointReader,
+			Daemon:                  engine,
+			NewComposeProjectLocker: newComposeProjectLockerOpener(t, e.arcaveProject),
+			ArcaveProject:           model.ArcaveProjectName(e.arcaveProject),
+			Concurrency:             2,
+			ResticInspectors:        opener,
+			ResticPruners:           resticPrunerOpener{opener},
 		}
 	}
 	return newGC(t, e.arcaveProject, arcaveProjectStore, e.projectRoot, session, gcDeps)
@@ -456,12 +457,13 @@ func newCDCGarbage(t *testing.T, env *cdcEnv) gcfinder.Deps {
 	t.Helper()
 	opener := newResticOpener(t, env.engine, env.cdcCfg.Transport)
 	return gcfinder.Deps{
-		NewSavepointReader: newSavepointReader,
-		Daemon:             env.engine,
-		ArcaveProject:      model.ArcaveProjectName(env.arcaveProject),
-		Concurrency:        1,
-		ResticInspectors:   opener,
-		ResticPruners:      resticPrunerOpener{opener},
+		NewSavepointReader:      newSavepointReader,
+		Daemon:                  env.engine,
+		NewComposeProjectLocker: newComposeProjectLockerOpener(t, env.arcaveProject),
+		ArcaveProject:           model.ArcaveProjectName(env.arcaveProject),
+		Concurrency:             1,
+		ResticInspectors:        opener,
+		ResticPruners:           resticPrunerOpener{opener},
 	}
 }
 

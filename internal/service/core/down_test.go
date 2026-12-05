@@ -53,11 +53,12 @@ func newDownService(stages *mockStages, inflight inflightMarkers) (*DownService,
 	locker := &mockLocker{}
 	expectLock(locker)
 	return NewDownService(DownDeps{
-		ProjectLocker:  locker,
-		Inflight:       inflight,
-		ArcaveProject:  demoArcaveProject,
-		ComposeProject: demoProject,
-		Workload:       &stages.workload,
+		ProjectLocker:        locker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		Inflight:             inflight,
+		ArcaveProject:        demoArcaveProject,
+		ComposeProject:       demoProject,
+		Workload:             &stages.workload,
 	}), locker
 }
 

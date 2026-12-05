@@ -145,6 +145,13 @@ var (
 	// ErrSessionLockNotHeld refuses to free a session lock the operation does not hold.
 	ErrSessionLockNotHeld = errors.New("session lock not held")
 
+	// ErrComposeProjectLocked reports a compose project whose lock on the daemon another workflow
+	// holds past the wait; ComposeProjectLockedError names the holder.
+	ErrComposeProjectLocked = errors.New("compose project is locked on the daemon")
+	// ErrComposeProjectLockLost cancels a workflow that can no longer show it holds its compose
+	// project's lock on the daemon.
+	ErrComposeProjectLockLost = errors.New("compose project lock on the daemon lost")
+
 	// ErrInvalidGarbageCollectRequest reports a gc request arcave cannot act on: an unknown kind.
 	ErrInvalidGarbageCollectRequest = errors.New("invalid garbage collect request")
 	// ErrGarbageCollectPartial reports a gc in which a collector failed or left objects unjudged,

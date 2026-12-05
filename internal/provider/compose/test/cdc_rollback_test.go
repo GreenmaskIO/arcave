@@ -44,6 +44,7 @@ import (
 	dockerclient "github.com/greenmaskio/arcave/internal/provider/compose/internal/client/docker"
 	sprepo "github.com/greenmaskio/arcave/internal/provider/compose/internal/repository/savepoint"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/capturepolicy"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/volumebackend"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/volumebackend/cdc"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/volumebackend/cdc/rest"
@@ -407,16 +408,17 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 	spec := stubAssembler{project: &types.Project{Name: cdcProject}}
 	repo := sprepo.New(composeProjectStore)
 	svc := core.New(core.Deps{
-		Savepoints:     compose.NewStoreSavepoints(composeProjectStore),
-		Store:          composeProjectStore,
-		ArcaveProject:  model.ArcaveProjectName(e.arcaveProject),
-		SessionLocker:  newSessionLocker(t, e.arcaveProjectStore(t), session),
-		WriteAdmission: newPlainAdmission(e.arcaveProjectStore(t)),
-		ProjectLocker:  lock.New(e.projectRoot),
-		Inflight:       e.inflight,
-		Session:        session,
-		ComposeProject: cdcProject,
-		Sessions:       sessionrepo.New(e.arcaveProjectStore(t)),
+		Savepoints:           compose.NewStoreSavepoints(composeProjectStore),
+		Store:                composeProjectStore,
+		ArcaveProject:        model.ArcaveProjectName(e.arcaveProject),
+		SessionLocker:        newSessionLocker(t, e.arcaveProjectStore(t), session),
+		WriteAdmission:       newPlainAdmission(e.arcaveProjectStore(t)),
+		ProjectLocker:        lock.New(e.projectRoot),
+		Inflight:             e.inflight,
+		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, cdcProject, composelock.DefaultTiming),
+		Session:              session,
+		ComposeProject:       cdcProject,
+		Sessions:             sessionrepo.New(e.arcaveProjectStore(t)),
 		Workload: workload.New(workload.Deps{
 			SavepointRepo:    repo,
 			ComposeRunner:    e.compose,

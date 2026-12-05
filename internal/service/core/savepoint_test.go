@@ -126,14 +126,15 @@ func TestService_CreateSavepoint_CapturesUnderTheSessionLock(t *testing.T) {
 		stages.expectRelease(0, nil),
 	)
 	svc := New(Deps{
-		Store:          newDirStore(t),
-		ArcaveProject:  demoArcaveProject,
-		SessionLocker:  sessionLocker,
-		WriteAdmission: fakeWriteAdmission{},
-		Savepoints:     savepoints,
-		ProjectLocker:  locker,
-		Workload:       &stages.workload,
-		Inflight:       &fakeInflight{},
+		Store:                newDirStore(t),
+		ArcaveProject:        demoArcaveProject,
+		SessionLocker:        sessionLocker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		WriteAdmission:       fakeWriteAdmission{},
+		Savepoints:           savepoints,
+		ProjectLocker:        locker,
+		Workload:             &stages.workload,
+		Inflight:             &fakeInflight{},
 	})
 
 	// Act
