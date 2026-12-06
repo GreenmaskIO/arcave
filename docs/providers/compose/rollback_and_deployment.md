@@ -73,6 +73,14 @@ Error: `the daemon holds the compose project already`
 
 A network holds no data, and does not refuse it.
 
+## A network another compose project shares
+
+A rollback recreates no network that containers of another compose project are on: it keeps the network as it is, even
+where the savepoint recorded it otherwise, and the other project's containers stay attached. The rollback logs the
+network and the containers by name.
+
+Every other network is built as your compose file declared it, so the `docker compose up` you run afterwards keeps it.
+
 ## What an `arcave down` takes
 
 arcave takes everything of the compose project off the daemon: its containers, its networks, the volumes it owns, its containers' anonymous volumes and its [restored layer tags](../../reference/cli/rollback.md#output). Bind mounts — your own host directories — and external volumes stay. Where `docker compose down` leaves the named volumes behind, `arcave down` leaves nothing for an [`arcave up`](../../reference/cli/up.md) to trip on.
@@ -90,13 +98,21 @@ arcave rebuilds the project from what Docker reports, and Docker doesn't keep ev
 * `env_file` is not applied; the variables it set are kept.
 * An optional `depends_on` (`required: false`) becomes required.
 * A container gets a new MAC address.
-* A network's subnet may change, unless a service has a fixed address in it.
+* A network's subnet may change where Docker picked it; a subnet your compose file declares stays.
 * A named volume whose driver, options or labels changed since the savepoint is recreated with the savepoint's settings when the savepoint holds its data. One the savepoint does not hold keeps its current settings and data, with a warning naming it.
-* On Podman, what it does not store is not put back: `sysctls`, a fixed `ipv4_address`, `domainname`, a network's IPAM options, a volume's `nocopy`, the `max-file` of a log, and a `cap_drop` of a capability Podman never grants are dropped. A long-syntax bind declaring no propagation comes back with `propagation: private`, Podman's default for it, and a long-syntax `tmpfs` comes back in the `tmpfs:` shorthand. A tag beside a digest (`postgres:16@sha256:…`) comes back as the digest alone, and a port published without a host port comes back fixed to the one Podman picked. What Podman set itself and reports as if declared — `oom_score_adj` and the `nofile`/`nproc` limits — is recorded as is.
+* On Podman, what it does not store is not put back: `sysctls`, a fixed `ipv4_address`, `domainname`, a network's IPAM options and `attachable`, a network's `driver_opts` under the names you gave them, a volume's `nocopy`, the `max-file` of a log, and a `cap_drop` of a capability Podman never grants are dropped. A long-syntax bind declaring no propagation comes back with `propagation: private`, Podman's default for it, and a long-syntax `tmpfs` comes back in the `tmpfs:` shorthand. A tag beside a digest (`postgres:16@sha256:…`) comes back as the digest alone, and a port published without a host port comes back fixed to the one Podman picked. What Podman set itself and reports as if declared — `oom_score_adj` and the `nofile`/`nproc` limits — is recorded as is.
 * Podman refuses `links:` when it creates a container (`link is not supported`), so a project declaring them does not run on it.
 * Nothing is guaranteed to work between Docker and Podman: Docker Engine, Docker Desktop, Colima and OrbStack are one side, Podman the other. arcave converts nothing and checks nothing. The spec it assembles on one carries defaults the other refuses or spells differently, so a rollback across can fail after the project has stopped, with compose's own error.
 
-Running `docker compose up` by hand after a rollback recreates the containers from your compose file, which drops the container files the rollback restored. Volume data stays. [`arcave status`](../../reference/cli/status.md) says which containers were recreated; once every one was, nothing on the daemon remembers the rollback, and it reports the compose project as not deployed by arcave.
+Running `docker compose up` by hand after a rollback recreates the containers from your compose file, which drops the container files the rollback restored. Volume data stays, and so do the networks — on Podman, a network declaring what Podman does not store, listed above, is recreated. [`arcave status`](../../reference/cli/status.md) says which containers were recreated; once every one was, nothing on the daemon remembers the rollback, and it reports the compose project as not deployed by arcave.
+
+### `docker compose run` recreates the services it depends on
+
+After a rollback, `docker compose run` of a service with `depends_on` recreates the services it depends on from your compose file, as `docker compose up` does, and drops the container files the rollback restored in them. Run it with `--no-deps`, or `docker compose exec` into the running container. A service without `depends_on` runs beside the rolled-back ones and touches nothing.
+
+### A network the project created and later declared `external` is still its own
+
+arcave reads the running project, and a network the compose project once created keeps the project's labels after you mark it `external: true` in your compose file. A rollback and an `arcave down` treat it as the project's: they remove it, and the rollback builds it again. Only a network containers of [another compose project](#a-network-another-compose-project-shares) are on is kept. Create the network outside the project, with `docker network create`, and it carries no such labels.
 
 ### A failed rollback can leave anonymous volumes behind
 

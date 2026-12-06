@@ -73,6 +73,14 @@ func ResourcesOfVolumes(introspection composemodel.IntrospectionResult) composem
 	return composemodel.ComposeProjectResources{Volumes: names}
 }
 
+// MockNetworkReader doubles networkReader.
+type MockNetworkReader struct{ mock.Mock }
+
+func (m *MockNetworkReader) ReadNetworkContainers(ctx context.Context, name string) ([]string, error) {
+	args := m.Called(ctx, name)
+	return args.Get(0).([]string), args.Error(1)
+}
+
 // MockVolumeRemover doubles volumeRemover.
 type MockVolumeRemover struct{ mock.Mock }
 

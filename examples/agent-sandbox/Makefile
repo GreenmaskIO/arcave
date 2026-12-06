@@ -32,5 +32,4 @@ clean:
 	-sbx mcp rm -f arcave-orders
 	-cd $(ENV_DIR) && arcave -p orders-env down --force
 	-cd $(ENV_DIR) && arcave session remove --force baseline
-	-docker network rm orders
 	@if [ -f "$(WORKSPACE)/TASK.md" ] && [ -f "$(WORKSPACE)/AGENTS.md" ]; then rm -rf "$(WORKSPACE)"; echo "removed $(WORKSPACE)"; fi

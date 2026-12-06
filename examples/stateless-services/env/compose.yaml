@@ -64,9 +64,7 @@ volumes:
   pgdata: {}
   kafkadata: {}
 
-# The network belongs to neither project: `docker network create orders` once, external in both, so a rollback
-# of this project leaves it, and the services attached to it, alone.
+# The network ../app joins as external: a rollback of this project keeps it, and the services attached to it.
 networks:
   default:
     name: orders
-    external: true

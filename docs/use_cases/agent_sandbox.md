@@ -528,12 +528,11 @@ sbx mcp rm -f arcave-orders
 cd ../stateless-services/env
 arcave -p orders-env down --force
 arcave session remove --force baseline
-docker network rm orders
 rm -rf ~/orders-service
 ```
 
 `sbx rm` deletes the sandbox with its Docker, its images and its policy rules. `arcave down` removes the environment
-with its volumes, `--force` because `docker compose up` deployed it until the first rollback;
+with its volumes and network, `--force` because `docker compose up` deployed it until the first rollback;
 `session remove --force baseline` deletes the savepoints.
 
 ## Related docs

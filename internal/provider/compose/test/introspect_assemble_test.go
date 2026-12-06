@@ -125,6 +125,9 @@ type fidelityCase struct {
 	// knownDefect names the BACKLOG.md row a pass is known to fail on, keyed by the pass or by
 	// <runtime>/<pass>; the pass asserts the failure, so the case turns red once it is fixed.
 	knownDefect map[string]string
+	// hashLost names, by engine, why that engine reports a network short of what its config-hash
+	// covers; pass 2 does not compare the networks' config-hash there.
+	hashLost map[composemodel.ContainerRuntimeKind]string
 }
 
 // fidelityEnv is one compose project, read and assembled the way the compose provider does.

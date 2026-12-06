@@ -18,6 +18,9 @@ package composespec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -235,8 +238,7 @@ func newVolumes(introspected []composemodel.NamedVolume) types.Volumes {
 	return volumes
 }
 
-// newNetworks renders the newNetworks: section, foreign ones keyed by docker name and external.
-// Address pools are declared only where a container holds a static address.
+// newNetworks renders the networks: section, foreign ones keyed by docker name and external.
 func newNetworks(
 	introspected []composemodel.Network, keys map[string]string, static map[string]bool, networking EngineNetworking,
 ) types.Networks {
@@ -244,21 +246,7 @@ func newNetworks(
 	networks := make(types.Networks, len(keys))
 	for _, projectNetwork := range introspected {
 		owned[projectNetwork.Key] = true
-		declared := types.NetworkConfig{
-			Name:       projectNetwork.Name,
-			Driver:     projectNetwork.Inspect.Driver,
-			DriverOpts: networkOptions(projectNetwork.Inspect.Options),
-			Ipam:       newIPAM(projectNetwork.Inspect.IPAM, static[projectNetwork.Name], networking.StampedIPAMOptions),
-			Internal:   projectNetwork.Inspect.Internal,
-			Attachable: projectNetwork.Inspect.Attachable,
-			EnableIPv4: declaredIPFamily(projectNetwork.Inspect.Options, enableIPv4Option, projectNetwork.Inspect.EnableIPv4),
-			EnableIPv6: declaredIPFamily(projectNetwork.Inspect.Options, enableIPv6Option, projectNetwork.Inspect.EnableIPv6),
-			Labels:     userLabels(projectNetwork.Inspect.Labels),
-		}
-		if networking.StampedIPFamilies {
-			declared = dropStampedIPFamilies(declared)
-		}
-		networks[projectNetwork.Key] = declared
+		networks[projectNetwork.Key] = newNetwork(projectNetwork, static[projectNetwork.Name], networking)
 	}
 	for name, key := range keys {
 		if !owned[key] {
@@ -266,6 +254,96 @@ func newNetworks(
 		}
 	}
 	return networks
+}
+
+// newNetwork spells a network as its spelling whose config-hash the live network carries; with
+// none, it drops the engine's default drivers and declares pools only for a static address.
+func newNetwork(projectNetwork composemodel.Network, withPools bool, networking EngineNetworking) types.NetworkConfig {
+	inspect := projectNetwork.Inspect
+	declared := types.NetworkConfig{
+		Name:       projectNetwork.Name,
+		Driver:     inspect.Driver,
+		DriverOpts: networkOptions(inspect.Options),
+		Ipam:       newIPAM(inspect.IPAM, withPools, networking.StampedIPAMOptions),
+		Internal:   inspect.Internal,
+		Attachable: inspect.Attachable,
+		EnableIPv4: declaredIPFamily(inspect.Options, enableIPv4Option, inspect.EnableIPv4),
+		EnableIPv6: declaredIPFamily(inspect.Options, enableIPv6Option, inspect.EnableIPv6),
+		Labels:     userLabels(inspect.Labels),
+	}
+	if networking.StampedIPFamilies {
+		declared = dropStampedIPFamilies(declared)
+	}
+	if hash, ok := inspect.Labels[api.ConfigHashLabel]; ok {
+		for _, spelling := range newNetworkSpellings(declared, newIPAMPools(inspect.IPAM.Config)) {
+			if networkHash(spelling) == hash {
+				return spelling
+			}
+		}
+	}
+	return dropDefaultDrivers(declared, networking)
+}
+
+// newNetworkSpellings are the ways a user may have written network: each driver declared or not,
+// its pools left out, declared without the daemon's gateway, or declared whole.
+func newNetworkSpellings(network types.NetworkConfig, pools []*types.IPAMPool) []types.NetworkConfig {
+	poolSpellings := [][]*types.IPAMPool{nil, withoutGateways(pools), pools}
+	spellings := make([]types.NetworkConfig, 0, 4*len(poolSpellings))
+	for _, driver := range []string{network.Driver, ""} {
+		for _, ipamDriver := range []string{network.Ipam.Driver, ""} {
+			for _, declaredPools := range poolSpellings {
+				spelling := network
+				spelling.Driver = driver
+				spelling.Ipam = types.IPAMConfig{
+					Driver:  ipamDriver,
+					Config:  declaredPools,
+					Options: network.Ipam.Options,
+				}
+				spellings = append(spellings, spelling)
+			}
+		}
+	}
+	return spellings
+}
+
+// withoutGateways is pools with the gateway left out, as a user declares a subnet whose gateway
+// the daemon picks; nil for none.
+func withoutGateways(pools []*types.IPAMPool) []*types.IPAMPool {
+	if len(pools) == 0 {
+		return nil
+	}
+	spelled := make([]*types.IPAMPool, 0, len(pools))
+	for _, pool := range pools {
+		spelled = append(spelled, &types.IPAMPool{
+			Subnet:             pool.Subnet,
+			IPRange:            pool.IPRange,
+			AuxiliaryAddresses: pool.AuxiliaryAddresses,
+		})
+	}
+	return spelled
+}
+
+// networkHash is compose's config-hash of a network, as its internal confighash.NetworkHash
+// computes it: the sha256 of the config's JSON.
+func networkHash(network types.NetworkConfig) string {
+	raw, err := json.Marshal(&network)
+	if err != nil {
+		// A NetworkConfig holds strings, bools and maps of strings: it always marshals.
+		panic(fmt.Sprintf("marshal a network config: %v", err))
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// dropDefaultDrivers leaves out a driver and an IPAM driver the engine would pick by itself.
+func dropDefaultDrivers(network types.NetworkConfig, networking EngineNetworking) types.NetworkConfig {
+	if network.Driver == networking.DefaultDriver {
+		network.Driver = ""
+	}
+	if network.Ipam.Driver == networking.DefaultIPAMDriver {
+		network.Ipam.Driver = ""
+	}
+	return network
 }
 
 // networkOptions drops the options the daemon writes itself; nil when nothing is left.

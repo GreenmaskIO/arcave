@@ -10,7 +10,7 @@ with the output of every step: [Rolling back data, not code](https://github.com/
 | The services | `app/` (`orders-app`): `api` on `127.0.0.1:58080`, `worker`; arcave does not save them |
 | Revisions | `app/v1`, `app/v2`: one Go program each, migrations built into the image; `REV` picks one, `v1` by default |
 | The tool | service `orders` in `app/`, a tool `up` leaves out: `orders migrate`, `orders seed`, `orders stats` |
-| The network | `orders`, created by hand, `external` in both compose files: neither project owns it |
+| The network | `orders`, declared in `env/compose.yaml`, `external` in `app/compose.yaml` |
 | Savepoints | `env/.arcave/storage` |
 
 Every order is a row in `orders` and an event in the topic `orders`; `worker` folds the events into
@@ -19,14 +19,9 @@ the offset it was reading, it resumes after that position. `api` writes the row,
 the event, with no outbox: a simplification of the example. v2 moves amounts from cents to `numeric` with a
 currency; its migration `002_amount_currency.sql` divides by `100`, an integer, and drops the cents.
 
-The network is created by hand and external in both projects, so a rollback of `env` leaves it and the services on
-it alone.
+The network is `env`'s, and external in `app`: a rollback of `env` keeps it, and the services on it.
 
 Needs Docker 25+ and arcave.
-
-```shell
-docker network create orders
-```
 
 ## Start v1
 
@@ -119,5 +114,4 @@ git restore v2/migrations/002_amount_currency.sql
 cd ../env
 arcave down
 arcave session remove --force baseline
-docker network rm orders
 ```

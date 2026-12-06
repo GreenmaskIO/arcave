@@ -29,10 +29,3 @@ services:
 
 volumes:
   mysqldata: {}
-
-# The network is created by hand, `docker network create sakila`, and external here: a rollback leaves it alone,
-# and `docker compose run migrate` finds it as it was.
-networks:
-  default:
-    name: sakila
-    external: true

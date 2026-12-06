@@ -115,11 +115,12 @@ func TestAssembler_Assemble(t *testing.T) {
 
 	back := project.Networks["back"]
 	assert.Equal(t, "demo_back", back.Name)
-	assert.Equal(t, "bridge", back.Driver)
+	// No config-hash to match: the engine's default drivers are left to it.
+	assert.Empty(t, back.Driver)
 	assert.True(t, back.Internal)
 	assert.Equal(t, types.Options{"com.docker.network.bridge.name": "br-demo"}, back.DriverOpts)
 	// No container holds a static address in it, so the daemon picks the range again.
-	assert.Equal(t, types.IPAMConfig{Driver: "default"}, back.Ipam)
+	assert.Equal(t, types.IPAMConfig{}, back.Ipam)
 }
 
 func TestAssembler_Assemble_NetworkPools(t *testing.T) {
@@ -136,19 +137,19 @@ func TestAssembler_Assemble_NetworkPools(t *testing.T) {
 		{
 			name:     "an allocated address leaves the pool to the daemon",
 			endpoint: &network.EndpointSettings{},
-			want:     types.IPAMConfig{Driver: "default"},
+			want:     types.IPAMConfig{},
 		},
 		{
 			name:     "a static IPv4 address keeps the pool it came from",
 			endpoint: &network.EndpointSettings{IPAMConfig: &network.EndpointIPAMConfig{IPv4Address: netip.MustParseAddr("172.28.0.10")}},
-			want: types.IPAMConfig{Driver: "default", Config: []*types.IPAMPool{
+			want: types.IPAMConfig{Config: []*types.IPAMPool{
 				{Subnet: "172.28.0.0/16", Gateway: "172.28.0.1"},
 			}},
 		},
 		{
 			name:     "a static IPv6 address keeps the pool too",
 			endpoint: &network.EndpointSettings{IPAMConfig: &network.EndpointIPAMConfig{IPv6Address: netip.MustParseAddr("fd00::10")}},
-			want: types.IPAMConfig{Driver: "default", Config: []*types.IPAMPool{
+			want: types.IPAMConfig{Config: []*types.IPAMPool{
 				{Subnet: "172.28.0.0/16", Gateway: "172.28.0.1"},
 			}},
 		},
@@ -184,6 +185,183 @@ func TestAssembler_Assemble_NetworkPools(t *testing.T) {
 			// Assert
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, project.Networks["back"].Ipam)
+		})
+	}
+}
+
+func TestAssembler_Assemble_NetworkSpelling(t *testing.T) {
+	// The daemon reports every network with its drivers and its pool, gateway filled in.
+	daemonIPAM := network.IPAM{
+		Driver: "default",
+		Config: []network.IPAMConfig{{Subnet: netip.MustParsePrefix("172.31.251.0/24"), Gateway: netip.MustParseAddr("172.31.251.1")}},
+	}
+	withLabel := func(declared types.NetworkConfig) map[string]string {
+		return map[string]string{api.NetworkLabel: "back", api.ConfigHashLabel: networkHash(declared)}
+	}
+
+	tests := []struct {
+		name   string
+		stamps EngineStamps // Docker's when zero
+		labels map[string]string
+		want   types.NetworkConfig
+	}{
+		{
+			name:   "nothing declared",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back"}),
+			want:   types.NetworkConfig{Name: "demo_back"},
+		},
+		{
+			name:   "the driver declared",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back", Driver: "bridge"}),
+			want:   types.NetworkConfig{Name: "demo_back", Driver: "bridge"},
+		},
+		{
+			name:   "the IPAM driver declared",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back", Ipam: types.IPAMConfig{Driver: "default"}}),
+			want:   types.NetworkConfig{Name: "demo_back", Ipam: types.IPAMConfig{Driver: "default"}},
+		},
+		{
+			name: "a subnet declared, its gateway the daemon's",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back", Ipam: types.IPAMConfig{
+				Config: []*types.IPAMPool{{Subnet: "172.31.251.0/24"}},
+			}}),
+			want: types.NetworkConfig{Name: "demo_back", Ipam: types.IPAMConfig{
+				Config: []*types.IPAMPool{{Subnet: "172.31.251.0/24"}},
+			}},
+		},
+		{
+			name: "a subnet and its gateway declared",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back", Driver: "bridge", Ipam: types.IPAMConfig{
+				Config: []*types.IPAMPool{{Subnet: "172.31.251.0/24", Gateway: "172.31.251.1"}},
+			}}),
+			want: types.NetworkConfig{Name: "demo_back", Driver: "bridge", Ipam: types.IPAMConfig{
+				Config: []*types.IPAMPool{{Subnet: "172.31.251.0/24", Gateway: "172.31.251.1"}},
+			}},
+		},
+		{
+			name:   "no config-hash: the engine's defaults left out",
+			labels: map[string]string{api.NetworkLabel: "back"},
+			want:   types.NetworkConfig{Name: "demo_back"},
+		},
+		{
+			name:   "Podman, nothing declared: its IPAM driver option is no declaration",
+			stamps: NewPodmanStamps(system.Info{}),
+			labels: withLabel(types.NetworkConfig{Name: "demo_back"}),
+			want:   types.NetworkConfig{Name: "demo_back"},
+		},
+		{
+			name:   "Podman, no config-hash: the engine's defaults left out",
+			stamps: NewPodmanStamps(system.Info{}),
+			labels: map[string]string{api.NetworkLabel: "back"},
+			want:   types.NetworkConfig{Name: "demo_back"},
+		},
+		{
+			name:   "a config-hash no spelling matches: the engine's defaults left out",
+			labels: withLabel(types.NetworkConfig{Name: "demo_back", Driver: "macvlan"}),
+			want:   types.NetworkConfig{Name: "demo_back"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			stamps := tt.stamps
+			if stamps.Networking.DefaultDriver == "" {
+				stamps = NewDockerStamps(system.Info{})
+			}
+			// Podman names its IPAM driver among every network's IPAM options.
+			ipam := daemonIPAM
+			if stamps.Networking.StampedIPAMOptions != nil {
+				ipam.Options = stamps.Networking.StampedIPAMOptions
+			}
+			introspection := composemodel.IntrospectionResult{Project: composemodel.Project{
+				Name: "demo",
+				Services: []composemodel.Service{{Name: "app", Image: "app:1", Containers: []composemodel.Container{{
+					Inspect: container.InspectResponse{ID: "c1"},
+				}}}},
+				Networks: []composemodel.Network{{Key: "back", Name: "demo_back", Inspect: network.Inspect{
+					Driver:     "bridge",
+					IPAM:       ipam,
+					EnableIPv4: true,
+					Options:    map[string]string{enableIPv4Option: "true", enableIPv6Option: "false"},
+					Labels:     tt.labels,
+				}}},
+			}}
+
+			// Act
+			project, err := NewAssembler(stamps).Assemble(context.Background(), introspection)
+
+			// Assert
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, project.Networks["back"])
+		})
+	}
+}
+
+// The hash is the one compose computes on what Parse hands the runner, not on the assembled spec.
+func TestAssembler_Assemble_NetworkHashSurvivesTheCodec(t *testing.T) {
+	// Arrange
+	declared := types.NetworkConfig{Name: "demo_back", Driver: "bridge", Labels: types.Labels{"team": "orders"}}
+	introspection := composemodel.IntrospectionResult{Project: composemodel.Project{
+		Name: "demo",
+		Services: []composemodel.Service{{Name: "app", Image: "app:1", Containers: []composemodel.Container{{
+			Inspect: container.InspectResponse{ID: "c1"},
+		}}}},
+		Networks: []composemodel.Network{{Key: "back", Name: "demo_back", Inspect: network.Inspect{
+			Driver:     "bridge",
+			IPAM:       network.IPAM{Driver: "default"},
+			EnableIPv4: true,
+			Options:    map[string]string{enableIPv4Option: "true", enableIPv6Option: "false"},
+			Labels: map[string]string{
+				api.NetworkLabel: "back", api.ConfigHashLabel: networkHash(declared), "team": "orders",
+			},
+		}}},
+	}}
+	project, err := NewAssembler(NewDockerStamps(system.Info{})).Assemble(context.Background(), introspection)
+	require.NoError(t, err)
+	codec := NewCodec()
+	spec, err := codec.Marshal(project)
+	require.NoError(t, err)
+
+	// Act
+	parsed, err := codec.Parse(context.Background(), spec)
+
+	// Assert
+	require.NoError(t, err)
+	assert.Equal(t, networkHash(declared), networkHash(parsed.Networks["back"]))
+}
+
+// The values are a live network's config-hash label: compose's, of the user's file, and arcave's,
+// of a spec carrying the engine's drivers.
+func TestNetworkHash(t *testing.T) {
+	tests := []struct {
+		name    string
+		network types.NetworkConfig
+		want    string
+	}{
+		{
+			name:    "nothing declared",
+			network: types.NetworkConfig{Name: "m21s0_default"},
+			want:    "360ee40597fc1bf5d9dce1a2df13f9a178c8947d1c3d745447427a7c48606f69",
+		},
+		{
+			name: "the engine's drivers declared",
+			network: types.NetworkConfig{
+				Name:   "m21s0_default",
+				Driver: "bridge",
+				Ipam:   types.IPAMConfig{Driver: "default"},
+			},
+			want: "e6cd0d7e9410b0cbbe2dc740a8ca8d7ad98854796e1f9c33229269f68c3e0f98",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := networkHash(tt.network)
+
+			// Assert
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

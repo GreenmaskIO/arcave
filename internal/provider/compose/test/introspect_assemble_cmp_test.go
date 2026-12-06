@@ -166,6 +166,15 @@ var (
 	ignoredNetworkFields = cmpopts.IgnoreFields(network.Inspect{}, "ID", "Created", "Containers")
 )
 
+// networkHashes are the config-hash labels of the compose project's networks, by key.
+func networkHashes(res composemodel.IntrospectionResult) map[string]string {
+	hashes := make(map[string]string, len(res.Project.Networks))
+	for _, network := range res.Project.Networks {
+		hashes[network.Key] = network.Inspect.Labels[api.ConfigHashLabel]
+	}
+	return hashes
+}
+
 // introspectionOptions compare two introspections of one compose project created twice;
 // declaredMACs are the MAC addresses its compose file pins.
 func introspectionOptions(declaredMACs map[string]bool, runtime composemodel.ContainerRuntimeKind) gocmp.Options {

@@ -14,11 +14,11 @@ Keep the stateful services — the database, the broker — in a compose project
 rebuild in a compose project beside it. The code goes back with `docker compose`, the state with `arcave rollback`,
 and neither touches the other.
 
-![One environment in two compose files. On the left, env/compose.yaml holds the stateful services, postgres and kafka, managed by arcave: savepoint and rollback. On the right, app/compose.yaml holds the stateless services, api and worker, managed by you or your agent: build, run, replace. Both files name the same shared network, orders, over which the two sides reach each other.](../assets/stateful-stateless-compose-on-light.svg)
+![One environment in two compose files. On the left, env/compose.yaml holds the stateful services, postgres and kafka, managed by arcave: savepoint and rollback. On the right, app/compose.yaml holds the stateless services, api and worker, managed by you or your agent: build, run, replace. env/compose.yaml declares the network orders, and app/compose.yaml joins it as external: over it the two sides reach each other.](../assets/stateful-stateless-compose-on-light.svg)
 
 arcave saves and rolls back a compose project as a whole, so the services you rebuild get a project of their own: a
-rollback returns the state and leaves your build alone. The two projects meet on a network created by hand and
-declared `external` in both files.
+rollback returns the state and leaves your build alone. The two projects meet on a network the environment
+declares and the services join as `external`.
 
 ## Prerequisites
 
@@ -48,10 +48,6 @@ Keep two terminals open, one in `env/` and one in `app/`: the title of each comm
 ## Part 1. Start the example and save its state
 
 ### 1.1 Start the environment
-
-```shell title="examples/stateless-services/"
-docker network create orders
-```
 
 ```shell title="env/"
 docker compose up -d --wait
@@ -304,10 +300,16 @@ agent the savepoint and the rollback as tools of its own.
 
 1. **Put everything that keeps state on a volume into one compose project** — the database, the broker, Redis,
    MinIO. One savepoint then holds all of it, and one rollback returns all of it together.
-2. **Join the two projects on a network neither owns**: `docker network create <name>` once, then in both compose
-   files:
+2. **Join the two projects on the environment's network.** The environment's compose file names it, and the
+   services' file joins it as `external`; a rollback of the environment keeps it, and the services on it:
 
    ```yaml
+   # the environment's compose file
+   networks:
+     default:
+       name: <name>
+
+   # the services' compose file
    networks:
      default:
        name: <name>
@@ -330,13 +332,12 @@ git restore v2/migrations/002_amount_currency.sql
 ```shell title="env/"
 arcave down
 arcave session remove --force baseline
-docker network rm orders
 ```
 
 ```text title="stdout"
 Took down orders-env
   deployed  before-v2 (01a240d5-bdb1-7562-bc08-2b1b2075d1d5) · session baseline
-  dropped   2 containers, 2 volumes
+  dropped   2 containers, 2 volumes, 1 network
 Removed session 00000000-0000-0000-0000-000000000001 · freed 8.7 MB
 ```
 

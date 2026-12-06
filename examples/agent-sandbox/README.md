@@ -54,5 +54,5 @@ Read AGENTS.md and TASK.md, then do the task.
 make clean
 ```
 
-It removes the sandbox, the MCP server, the environment with its volumes, its savepoints, the network `orders` and
-`~/orders-service`.
+It removes the sandbox, the MCP server, the environment with its volumes and the network `orders`, its savepoints
+and `~/orders-service`.

@@ -92,6 +92,12 @@ type composeRunner interface {
 	Create(ctx context.Context, project *types.Project, restoredVolumes []string) error
 }
 
+// networkReader names the containers attached to a network; none for a network the daemon does not
+// hold.
+type networkReader interface {
+	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
+}
+
 // volumeRemover reaps the volumes a teardown orphans, or a failed build created.
 type volumeRemover interface {
 	RemoveVolume(ctx context.Context, name string) error
@@ -146,7 +152,10 @@ type Deps struct {
 	// ContainerControl pauses the services captured with composeconfig.CaptureModePause, resumes a
 	// replica found frozen, and runs the hooks.
 	ContainerControl containerControl
-	VolumeRemover    volumeRemover
+	// NetworkReader finds the containers still on a network a build would create: another compose
+	// project's.
+	NetworkReader networkReader
+	VolumeRemover volumeRemover
 	// ProjectRemover removes by docker name what compose's down leaves of a dropped compose
 	// project.
 	ProjectRemover     projectRemover
@@ -226,6 +235,7 @@ func newComposeWorkload(deps Deps) *composeWorkload {
 			ContainerRebuilder: deps.ContainerRebuilder,
 			Inspector:          inspector,
 			ComposeReader:      deps.ComposeReader,
+			NetworkReader:      deps.NetworkReader,
 			VolumeRemover:      deps.VolumeRemover,
 			ProjectRemover:     deps.ProjectRemover,
 			LayerTags:          deps.LayerTags,

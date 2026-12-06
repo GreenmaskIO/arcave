@@ -15,5 +15,4 @@ setup:
 # only if it is the one setup.sh made.
 clean:
 	-cd "$(WORKSPACE)" && arcave -p rental down --force
-	-docker network rm rental
 	@if [ -f "$(WORKSPACE)/post-checkout" ] && [ -f "$(WORKSPACE)/compose.yaml" ]; then rm -rf "$(WORKSPACE)"; echo "removed $(WORKSPACE)"; fi

@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"testing"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -281,6 +282,55 @@ func TestEngine_RemoveNetwork(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+			api.AssertExpectations(t)
+		})
+	}
+}
+
+// The containers on a network are named by the daemon's endpoints; a network it does not hold has none.
+func TestEngine_ReadNetworkContainers(t *testing.T) {
+	refused := errors.New("daemon refused")
+	tests := []struct {
+		name       string
+		inspected  network.Inspect
+		inspectErr error
+		want       []string
+		wantErr    error
+	}{
+		{
+			name: "a network in use",
+			inspected: network.Inspect{Network: network.Network{Name: "shared"}, Containers: map[string]network.EndpointResource{
+				"id-web": {Name: "app-web-1"},
+				"id-db":  {Name: "env-db-1"},
+			}},
+			want: []string{"app-web-1", "env-db-1"},
+		},
+		{
+			name:      "a free network",
+			inspected: network.Inspect{Network: network.Network{Name: "shared"}},
+			want:      []string{},
+		},
+		{name: "a network the daemon does not hold", inspectErr: cerrdefs.ErrNotFound},
+		{name: "a refusal", inspectErr: refused, wantErr: refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			api := &mockAPI{}
+			api.On("NetworkInspect", mock.Anything, "shared", client.NetworkInspectOptions{}).
+				Return(client.NetworkInspectResult{Network: tt.inspected}, tt.inspectErr).Once()
+			e := &Engine{api: api}
+
+			// Act
+			got, err := e.ReadNetworkContainers(context.Background(), "shared")
+
+			// Assert
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.want, got)
 			api.AssertExpectations(t)
 		})
 	}

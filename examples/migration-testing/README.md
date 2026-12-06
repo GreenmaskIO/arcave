@@ -11,7 +11,6 @@ migrations](https://github.com/GreenmaskIO/arcave/blob/main/docs/use_cases/migra
 | The image | `sakila-mysql:8.4`, built from `mysql/`: Sakila is downloaded at build time and loaded on the first start |
 | The tool | service `migrate` ([golang-migrate](https://github.com/golang-migrate/migrate)), run on demand: `docker compose run --rm migrate up` |
 | The migration | `migrations/000001_rental_days`, an `up` and a `down` |
-| The network | `sakila`, created by hand, `external` in the compose file |
 | Savepoints | `.arcave/storage` |
 
 `000001_rental_days.up.sql` adds `rental.days_out`, fills it and makes it `NOT NULL`; 183 rentals were never
@@ -25,7 +24,6 @@ Needs Docker 25+ and arcave.
 From `examples/migration-testing`:
 
 ```shell
-docker network create sakila
 docker compose up -d --wait
 
 export ARCAVE_COMPOSE_PROJECT_NAME=sakila
@@ -49,6 +47,5 @@ docker compose run --rm --quiet migrate up      # 1/u rental_days
 ```shell
 arcave down
 arcave session remove --force baseline
-docker network rm sakila
 git restore migrations
 ```

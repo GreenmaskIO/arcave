@@ -82,6 +82,12 @@ type resourceReader interface {
 	ReadResources(ctx context.Context) (composemodel.ComposeProjectResources, error)
 }
 
+// networkReader names the containers attached to a network; none for a network the daemon does not
+// hold.
+type networkReader interface {
+	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
+}
+
 // volumeRemover reaps the volumes a teardown orphans, or a failed build created.
 type volumeRemover interface {
 	RemoveVolume(ctx context.Context, name string) error
@@ -109,8 +115,11 @@ type Deps struct {
 	// Inspector reads the project by its label under its own step: the volumes a failed build
 	// created, what a drop takes and leaves; ComposeReader reads it whole with none, to find the
 	// containers a create built.
-	Inspector      resourceReader
-	ComposeReader  composeIntrospector
+	Inspector     resourceReader
+	ComposeReader composeIntrospector
+	// NetworkReader finds the containers still on a network the build would create: another
+	// compose project's.
+	NetworkReader  networkReader
 	VolumeRemover  volumeRemover
 	ProjectRemover projectRemover
 	// LayerTags are the restored layer tags a drop removes; LayerOrigin names the compose project
@@ -128,6 +137,7 @@ type Deployer struct {
 	containerRebuilder      containerRebuilder
 	inspector               resourceReader
 	composeReader           composeIntrospector
+	networkReader           networkReader
 	volumeRemover           volumeRemover
 	projectRemover          projectRemover
 	layerTags               layerTags
@@ -143,6 +153,7 @@ func New(deps Deps) *Deployer {
 		containerRebuilder:      deps.ContainerRebuilder,
 		inspector:               deps.Inspector,
 		composeReader:           deps.ComposeReader,
+		networkReader:           deps.NetworkReader,
 		volumeRemover:           deps.VolumeRemover,
 		projectRemover:          deps.ProjectRemover,
 		layerTags:               deps.LayerTags,
@@ -195,11 +206,15 @@ func newRestoredVolumeNames(savepoint composemodel.Savepoint) []string {
 	return names
 }
 
-// composeCreate creates the containers of project without starting them: the data is
-// restored into them first. Only a volume of restoredVolumes may be recreated.
+// composeCreate creates the containers of project unstarted, for the data to be restored first.
+// Only a volume of restoredVolumes may be recreated; a network another compose project uses is kept.
 func (s *Deployer) composeCreate(ctx context.Context, project *types.Project, restoredVolumes []string) error {
 	if err := runComposeActivity(ctx, kindComposeCreate, func(ctx context.Context) error {
-		return s.composeRunner.Create(ctx, project, restoredVolumes)
+		kept, err := s.keepSharedNetworks(ctx, project)
+		if err != nil {
+			return err
+		}
+		return s.composeRunner.Create(ctx, kept, restoredVolumes)
 	}); err != nil {
 		return fmt.Errorf("creating the compose project: %w", err)
 	}
