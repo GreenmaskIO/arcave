@@ -74,10 +74,25 @@ func checkLayerStamp(ctx context.Context, savepoint composemodel.Savepoint, name
 		return nil
 	}
 	if !slices.ContainsFunc(savepoint.Detail.WritableLayers, func(c composemodel.WritableLayer) bool { return c.Service == name }) {
-		return fmt.Errorf("%w: the writable layer of service %s", errSpecRecordMismatch, name)
+		if !isImageGone(savepoint, name) {
+			return fmt.Errorf("%w: the writable layer of service %s", errSpecRecordMismatch, name)
+		}
+		event.Str("image", svc.Image).Msg("writable layer not in the savepoint, its image was gone: created fresh from its image")
+		return nil
 	}
 	event.Msg("writable layer restored from the savepoint")
 	return nil
+}
+
+// isImageGone reports whether the savepoint left a writable layer of service out because the daemon
+// no longer held the image it ran on.
+func isImageGone(savepoint composemodel.Savepoint, service string) bool {
+	if savepoint.Detail.NotCovered == nil {
+		return false
+	}
+	return slices.ContainsFunc(savepoint.Detail.NotCovered.WritableLayers, func(layer composemodel.SkippedWritableLayer) bool {
+		return layer.Service == service && layer.Reason == composemodel.SkipReasonImageGone
+	})
 }
 
 // readStamp reads one capture stamp of a service; ok is false when it carries none.

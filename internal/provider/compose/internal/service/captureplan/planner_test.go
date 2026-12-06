@@ -24,6 +24,8 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/greenmaskio/storages"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -165,31 +167,82 @@ func TestPlanner_Plan_InvalidLabelBuildsNothing(t *testing.T) {
 }
 
 func TestNewLayerCaptures(t *testing.T) {
-	// Arrange
+	const goneImageID = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 	containers := []composemodel.ContainerRef{
-		{Service: "app", Replica: 1, Name: "demo-app-1"},
-		{Service: "db", Replica: 1, Name: "demo-db-1"},
-		{Service: "db", Replica: 2, Name: "demo-db-2"},
+		{Service: "app", Replica: 1, ID: "c-app-1", Name: "demo-app-1"},
+		{Service: "db", Replica: 1, ID: "c-db-1", Name: "demo-db-1"},
+		{Service: "db", Replica: 2, ID: "c-db-2", Name: "demo-db-2"},
 	}
-	policy := composemodel.CapturePolicy{
+	labelled := composemodel.CapturePolicy{
 		WritableLayerBackend: composeconfig.ImageBackendDedupCopy,
 		Services: map[string]composemodel.ServiceDecision{
 			"db": {WritableLayer: composemodel.WritableLayerDecision{CaptureDecision: composemodel.CaptureDecision{Source: "a label"}}},
 		},
 	}
-	ctx := zerolog.Nop().WithContext(context.Background())
+	captureAll := composemodel.CapturePolicy{WritableLayerBackend: composeconfig.ImageBackendDedupCopy}
 
-	// Act
-	layers, skipped := newLayerCaptures(ctx, containers, policy)
+	tests := []struct {
+		name        string
+		policy      composemodel.CapturePolicy
+		appImageID  string
+		wantLayers  []composemodel.WritableLayerCaptureRequest
+		wantSkipped []composemodel.SkippedWritableLayer
+	}{
+		{
+			name:       "a label leaves a service out",
+			policy:     labelled,
+			appImageID: string(composetest.DemoUpstreamID),
+			wantLayers: []composemodel.WritableLayerCaptureRequest{
+				{Container: containers[0], Backend: composeconfig.ImageBackendDedupCopy},
+			},
+			wantSkipped: []composemodel.SkippedWritableLayer{
+				{Service: "db", Replica: 1, Container: "demo-db-1", Reason: composemodel.SkipReasonExcluded, Detail: "a label"},
+				{Service: "db", Replica: 2, Container: "demo-db-2", Reason: composemodel.SkipReasonExcluded, Detail: "a label"},
+			},
+		},
+		{
+			name:       "a replica on an image the daemon no longer holds is left out",
+			policy:     captureAll,
+			appImageID: goneImageID,
+			wantLayers: []composemodel.WritableLayerCaptureRequest{
+				{Container: containers[1], Backend: composeconfig.ImageBackendDedupCopy},
+				{Container: containers[2], Backend: composeconfig.ImageBackendDedupCopy},
+			},
+			wantSkipped: []composemodel.SkippedWritableLayer{
+				{Service: "app", Replica: 1, Container: "demo-app-1", Reason: composemodel.SkipReasonImageGone},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			replica := func(id string, number int, imageID string) composemodel.Container {
+				return composemodel.Container{
+					ID:      id,
+					Number:  number,
+					Inspect: container.InspectResponse{Image: imageID},
+				}
+			}
+			introspection := composemodel.IntrospectionResult{
+				Project: composemodel.Project{Services: []composemodel.Service{
+					{Name: "app", Containers: []composemodel.Container{replica("c-app-1", 1, tt.appImageID)}},
+					{Name: "db", Containers: []composemodel.Container{
+						replica("c-db-1", 1, string(composetest.DemoUpstreamID)),
+						replica("c-db-2", 2, string(composetest.DemoUpstreamID)),
+					}},
+				}},
+				Images: map[composemodel.ImageDigestID]image.InspectResponse{composetest.DemoUpstreamID: {}},
+			}
+			ctx := zerolog.Nop().WithContext(context.Background())
 
-	// Assert
-	assert.Equal(t, []composemodel.WritableLayerCaptureRequest{
-		{Container: containers[0], Backend: composeconfig.ImageBackendDedupCopy},
-	}, layers)
-	assert.Equal(t, []composemodel.SkippedWritableLayer{
-		{Service: "db", Replica: 1, Container: "demo-db-1", Reason: composemodel.SkipReasonExcluded, Detail: "a label"},
-		{Service: "db", Replica: 2, Container: "demo-db-2", Reason: composemodel.SkipReasonExcluded, Detail: "a label"},
-	}, skipped)
+			// Act
+			layers, skipped := newLayerCaptures(ctx, introspection, containers, tt.policy)
+
+			// Assert
+			assert.Equal(t, tt.wantLayers, layers)
+			assert.Equal(t, tt.wantSkipped, skipped)
+		})
+	}
 }
 
 // Past a bad label a capture before a restore drops the labels, not the config.

@@ -26,8 +26,9 @@ import (
 // The part of the compose provider's body of a savepoint these tests decode and assert on.
 type (
 	savepointDetail struct {
-		Stats      []detailStat      `json:"stats"`
-		NotCovered *detailNotCovered `json:"not_covered"`
+		Stats          []detailStat      `json:"stats"`
+		WritableLayers []json.RawMessage `json:"writable_layers"`
+		NotCovered     *detailNotCovered `json:"not_covered"`
 	}
 	detailStat struct {
 		Type    string         `json:"type"`

@@ -70,6 +70,7 @@ type imageBackend interface {
 	CaptureImage(ctx context.Context, req composemodel.ImageCaptureRequest) (composemodel.Image, error)
 	CaptureWritableLayer(ctx context.Context, req composemodel.WritableLayerCaptureRequest) (composemodel.WritableLayer, error)
 	RestoreWritableLayer(ctx context.Context, req composemodel.WritableLayerRestoreRequest) (composemodel.WritableLayerRestoreResult, error)
+	LoadStoredImage(ctx context.Context, imageID composemodel.ImageDigestID) (bool, error)
 }
 
 // composeRunner is the compose project's lifecycle: stop it for a capture and start it after, tear
@@ -167,6 +168,7 @@ func New(deps Deps) provider.Workload {
 func newComposeWorkload(deps Deps) *composeWorkload {
 	inspector := inspection.New(inspection.Deps{
 		ComposeReader:  deps.ComposeReader,
+		StoredImages:   deps.ImageBackend,
 		DaemonVersion:  deps.Runtime.Version,
 		MinDaemonMajor: deps.MinDaemonMajor,
 	})
