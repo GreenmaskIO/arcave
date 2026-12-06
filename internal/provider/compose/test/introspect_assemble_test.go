@@ -183,7 +183,7 @@ func newFidelityEnv(t *testing.T) *fidelityEnv {
 		inspector: introspect.NewReader(profile.API, model.DockerComposeProjectName(project)),
 		assembler: profile.Assembler,
 		codec:     composespec.NewCodec(),
-		runtime:   profile.Kind,
+		runtime:   profile.Runtime.Kind,
 		project:   project,
 		dir:       t.TempDir(),
 		volumes:   map[string]bool{},

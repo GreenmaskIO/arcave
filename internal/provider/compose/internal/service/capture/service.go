@@ -43,7 +43,7 @@ type Deps struct {
 	SavepointRepo SavepointRepository
 	ImageBackend  ImageBackend
 	// Runtime is what the daemon runs on, recorded in every savepoint.
-	Runtime composemodel.CaptureRuntime
+	Runtime composemodel.ContainerRuntime
 	// Concurrency caps how many units one fan-out works at once; 0 leaves it unbounded.
 	Concurrency int
 }
@@ -52,7 +52,7 @@ type Deps struct {
 type Capturer struct {
 	savepointRepo           SavepointRepository
 	imageBackend            ImageBackend
-	runtime                 composemodel.CaptureRuntime
+	runtime                 composemodel.ContainerRuntime
 	maxConcurrentOperations int
 }
 

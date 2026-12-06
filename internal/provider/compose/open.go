@@ -330,14 +330,10 @@ func openWorkload(
 		BackendRegistry:  backendRegistry,
 		CaptureDefaults:  newCaptureDefaults(settings),
 		LeftoverVolumes:  settings.Compose.LeftoverVolumesPolicy(),
-		DaemonVersion:    profile.Version,
 		MinDaemonMajor:   profile.MinDaemonMajor,
 		Store:            store,
 		LayerOrigin:      origin,
 		Concurrency:      cfg.Concurrency,
-		Runtime: composemodel.CaptureRuntime{
-			Kind:     profile.Kind,
-			Platform: profile.Platform,
-		},
+		Runtime:          profile.Runtime,
 	}), nil
 }

@@ -44,50 +44,39 @@ const ContainerPlatformDockerDesktop ContainerPlatform = "docker-desktop"
 // NoticeCodeRuntimeChanged is a savepoint built on another engine or platform than it was taken on.
 const NoticeCodeRuntimeChanged model.NoticeCode = "runtime-changed"
 
-// ContainerRuntime is the engine a daemon answers as.
+// ContainerRuntime is the engine a daemon answers as and what it runs inside. Its json tags are
+// a savepoint record's.
 type ContainerRuntime struct {
-	Kind ContainerRuntimeKind
+	Kind     ContainerRuntimeKind `json:"kind"`
+	Platform ContainerPlatform    `json:"platform,omitempty"`
 	// Version is the daemon's version as `docker version` reports it.
-	Version string
+	Version string `json:"version"`
 }
 
-// NewContainerRuntime names the engine a `docker version` answer describes: Podman when
-// a component names itself so, Docker otherwise.
-func NewContainerRuntime(version string, components []system.ComponentVersion) ContainerRuntime {
-	kind := ContainerRuntimeDocker
+// NewContainerRuntime names the engine a `docker version` answer describes — Podman when a
+// component names itself so, Docker otherwise — and the platform its `docker info` does.
+func NewContainerRuntime(version string, components []system.ComponentVersion, info system.Info) ContainerRuntime {
+	var (
+		kind     = ContainerRuntimeDocker
+		platform ContainerPlatform
+	)
 	for _, component := range components {
 		if component.Name == podmanEngine {
 			kind = ContainerRuntimePodman
 		}
 	}
-	return ContainerRuntime{
-		Kind:    kind,
-		Version: version,
-	}
-}
-
-// IsDockerDesktop reports whether a `docker info` answer is Docker Desktop's: a Docker engine in a
-// VM of its own, which is no engine kind of its own.
-func IsDockerDesktop(info system.Info) bool {
-	return info.OperatingSystem == dockerDesktopOperatingSystem
-}
-
-// NewContainerPlatform names the platform a `docker info` answer describes.
-func NewContainerPlatform(info system.Info) ContainerPlatform {
 	if IsDockerDesktop(info) {
-		return ContainerPlatformDockerDesktop
+		platform = ContainerPlatformDockerDesktop
 	}
-	return ""
-}
-
-// CaptureRuntime is the engine and platform a savepoint is taken on. Its json tags are the record's.
-type CaptureRuntime struct {
-	Kind     ContainerRuntimeKind `json:"kind"`
-	Platform ContainerPlatform    `json:"platform,omitempty"`
+	return ContainerRuntime{
+		Kind:     kind,
+		Platform: platform,
+		Version:  version,
+	}
 }
 
 // String names the runtime as a user knows it.
-func (m CaptureRuntime) String() string {
+func (m ContainerRuntime) String() string {
 	switch {
 	case m.Platform == ContainerPlatformDockerDesktop:
 		return "Docker Desktop"
@@ -98,10 +87,16 @@ func (m CaptureRuntime) String() string {
 	}
 }
 
-// NewRuntimeChangedNotices say that a savepoint taken on one runtime is built on another; none
-// when both are the same.
-func NewRuntimeChangedNotices(taken, current CaptureRuntime) []model.Notice {
-	if taken == current {
+// IsDockerDesktop reports whether a `docker info` answer is Docker Desktop's: a Docker engine in a
+// VM of its own, which is no engine kind of its own.
+func IsDockerDesktop(info system.Info) bool {
+	return info.OperatingSystem == dockerDesktopOperatingSystem
+}
+
+// NewRuntimeChangedNotices say that a savepoint taken on one engine or platform is built on
+// another, whatever their versions; none when both are the same.
+func NewRuntimeChangedNotices(taken, current ContainerRuntime) []model.Notice {
+	if taken.Kind == current.Kind && taken.Platform == current.Platform {
 		return nil
 	}
 	return []model.Notice{{

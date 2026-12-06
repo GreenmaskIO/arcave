@@ -18,21 +18,28 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 )
 
-// versionReader is the one call ReadRuntime makes.
-type versionReader interface {
+// runtimeReader is the two calls ReadRuntime makes.
+type runtimeReader interface {
 	ServerVersion(ctx context.Context, options client.ServerVersionOptions) (client.ServerVersionResult, error)
+	Info(ctx context.Context, options client.InfoOptions) (client.SystemInfoResult, error)
 }
 
-// ReadRuntime asks the daemon which engine it is (composemodel.NewContainerRuntime).
-func ReadRuntime(ctx context.Context, api versionReader) (composemodel.ContainerRuntime, error) {
+// ReadRuntime asks the daemon which engine it is and what it runs inside
+// (composemodel.NewContainerRuntime), and hands back what `docker info` says of it.
+func ReadRuntime(ctx context.Context, api runtimeReader) (composemodel.ContainerRuntime, system.Info, error) {
 	version, err := api.ServerVersion(ctx, client.ServerVersionOptions{})
 	if err != nil {
-		return composemodel.ContainerRuntime{}, fmt.Errorf("read the daemon version: %w", err)
+		return composemodel.ContainerRuntime{}, system.Info{}, fmt.Errorf("read the daemon version: %w", err)
 	}
-	return composemodel.NewContainerRuntime(version.Version, version.Components), nil
+	info, err := api.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return composemodel.ContainerRuntime{}, system.Info{}, fmt.Errorf("read the daemon info: %w", err)
+	}
+	return composemodel.NewContainerRuntime(version.Version, version.Components, info.Info), info.Info, nil
 }

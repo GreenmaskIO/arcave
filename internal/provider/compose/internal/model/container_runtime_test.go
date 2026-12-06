@@ -28,8 +28,15 @@ func TestNewContainerRuntime(t *testing.T) {
 		name       string
 		version    string
 		components []system.ComponentVersion
+		info       system.Info
 		want       ContainerRuntime
 	}{
+		{
+			name:    "Docker Desktop, by its info",
+			version: "29.8.2",
+			info:    system.Info{OperatingSystem: "Docker Desktop"},
+			want:    ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "29.8.2"},
+		},
 		{
 			name:    "Docker",
 			version: "29.8.2",
@@ -63,7 +70,7 @@ func TestNewContainerRuntime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NewContainerRuntime(tt.version, tt.components)
+			got := NewContainerRuntime(tt.version, tt.components, tt.info)
 
 			// Assert
 			assert.Equal(t, tt.want, got)
@@ -93,40 +100,21 @@ func TestIsDockerDesktop(t *testing.T) {
 	}
 }
 
-func TestNewContainerPlatform(t *testing.T) {
-	tests := []struct {
-		name string
-		info system.Info
-		want ContainerPlatform
-	}{
-		{name: "Docker Desktop", info: system.Info{OperatingSystem: "Docker Desktop"}, want: ContainerPlatformDockerDesktop},
-		{name: "a Linux host's Docker", info: system.Info{OperatingSystem: "Ubuntu 24.04.1 LTS"}},
-		{name: "a Podman machine", info: system.Info{OperatingSystem: "fedora"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := NewContainerPlatform(tt.info)
-
-			// Assert
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 func TestNewRuntimeChangedNotices(t *testing.T) {
 	var (
-		desktop = CaptureRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop}
-		engine  = CaptureRuntime{Kind: ContainerRuntimeDocker}
-		podman  = CaptureRuntime{Kind: ContainerRuntimePodman}
+		desktop  = ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "29.8.2"}
+		upgraded = ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "30.0.0"}
+		engine   = ContainerRuntime{Kind: ContainerRuntimeDocker, Version: "29.8.2"}
+		podman   = ContainerRuntime{Kind: ContainerRuntimePodman, Version: "6.1.4"}
 	)
 	tests := []struct {
 		name    string
-		taken   CaptureRuntime
-		current CaptureRuntime
+		taken   ContainerRuntime
+		current ContainerRuntime
 		want    []model.Notice
 	}{
 		{name: "the same runtime", taken: desktop, current: desktop},
+		{name: "another version of the same runtime", taken: desktop, current: upgraded},
 		{
 			name:    "another platform",
 			taken:   desktop,

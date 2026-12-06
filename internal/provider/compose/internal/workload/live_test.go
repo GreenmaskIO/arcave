@@ -208,7 +208,7 @@ func TestLive_PrepareSavepoint_UndeclaredVolume(t *testing.T) {
 func TestLive_PrepareSavepoint_RuntimeChanged(t *testing.T) {
 	// Arrange
 	record := composetest.DemoRecord()
-	record.Detail.Runtime = composemodel.CaptureRuntime{
+	record.Detail.Runtime = composemodel.ContainerRuntime{
 		Kind:     composemodel.ContainerRuntimeDocker,
 		Platform: composemodel.ContainerPlatformDockerDesktop,
 	}
@@ -223,7 +223,7 @@ func TestLive_PrepareSavepoint_RuntimeChanged(t *testing.T) {
 		repo.On("LoadSpec", mock.Anything, record.Header.ID).Return(composetest.DemoTargetSpecBytes, nil).Once(),
 		codec.On("Parse", mock.Anything, composetest.DemoTargetSpecBytes).Return(composetest.DemoTargetSpec, nil).Once(),
 	)
-	current := composemodel.CaptureRuntime{Kind: composemodel.ContainerRuntimeDocker}
+	current := composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker}
 	svc := newComposeWorkload(Deps{
 		SavepointRepo:   repo,
 		SpecCodec:       codec,

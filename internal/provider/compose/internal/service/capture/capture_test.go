@@ -137,9 +137,10 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 		return savepoint.Header.ID == req.ID
 	})).Return(nil).Once()
 	mock.InOrder(spec, commit)
-	runtime := composemodel.CaptureRuntime{
+	runtime := composemodel.ContainerRuntime{
 		Kind:     composemodel.ContainerRuntimeDocker,
 		Platform: composemodel.ContainerPlatformDockerDesktop,
+		Version:  "29.8.2",
 	}
 	svc := New(Deps{
 		SavepointRepo: repo,

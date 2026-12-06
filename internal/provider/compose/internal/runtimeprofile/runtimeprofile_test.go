@@ -47,14 +47,18 @@ func TestNew(t *testing.T) {
 	podmanEngine := docker.NewEngine(podmanAPI)
 	desktopInfo := info
 	desktopInfo.OperatingSystem = "Docker Desktop"
+	desktopRuntime := composemodel.ContainerRuntime{
+		Kind:     composemodel.ContainerRuntimeDocker,
+		Platform: composemodel.ContainerPlatformDockerDesktop,
+		Version:  "29.8.2",
+	}
 	desktopAPI := dockerdesktop.NewAPI(api)
 	desktopEngine := docker.NewEngine(desktopAPI)
 	podmanProfile := Profile{
-		Kind:           composemodel.ContainerRuntimePodman,
+		Runtime:        composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimePodman, Version: "6.1.4"},
 		API:            podmanAPI,
 		Engine:         podmanEngine,
 		Volumes:        podman.NewEngine(podmanEngine),
-		Version:        "6.1.4",
 		MinDaemonMajor: 0,
 		Assembler:      composespec.NewAssembler(composespec.NewPodmanStamps(info)),
 	}
@@ -67,17 +71,15 @@ func TestNew(t *testing.T) {
 		wantErr  string
 	}{
 		{
-			name:     "docker desktop answers inspects through its own API and names its platform",
-			runtime:  composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
+			name:     "docker desktop answers inspects through its own API",
+			runtime:  desktopRuntime,
 			info:     &desktopInfo,
 			endpoint: plain,
 			want: Profile{
-				Kind:           composemodel.ContainerRuntimeDocker,
-				Platform:       composemodel.ContainerPlatformDockerDesktop,
+				Runtime:        desktopRuntime,
 				API:            desktopAPI,
 				Engine:         desktopEngine,
 				Volumes:        desktopEngine,
-				Version:        "29.8.2",
 				MinDaemonMajor: dedupcopy.MinDaemonMajor,
 				Assembler:      composespec.NewAssembler(composespec.NewDockerStamps(desktopInfo)),
 			},
@@ -87,11 +89,10 @@ func TestNew(t *testing.T) {
 			runtime:  composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 			endpoint: plain,
 			want: Profile{
-				Kind:           composemodel.ContainerRuntimeDocker,
+				Runtime:        composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 				API:            api,
 				Engine:         dockerEngine,
 				Volumes:        dockerEngine,
-				Version:        "29.8.2",
 				MinDaemonMajor: dedupcopy.MinDaemonMajor,
 				Assembler:      composespec.NewAssembler(composespec.NewDockerStamps(info)),
 			},
@@ -104,11 +105,10 @@ func TestNew(t *testing.T) {
 				TLSData:      &clicontext.TLSData{},
 			},
 			want: Profile{
-				Kind:           composemodel.ContainerRuntimeDocker,
+				Runtime:        composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 				API:            api,
 				Engine:         dockerEngine,
 				Volumes:        dockerEngine,
-				Version:        "29.8.2",
 				MinDaemonMajor: dedupcopy.MinDaemonMajor,
 				Assembler:      composespec.NewAssembler(composespec.NewDockerStamps(info)),
 			},
@@ -154,11 +154,10 @@ func TestNew(t *testing.T) {
 			runtime:  composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 			endpoint: dockercontext.Endpoint{EndpointMeta: dockercontext.EndpointMeta{Host: "http://10.0.0.5:2375"}},
 			want: Profile{
-				Kind:           composemodel.ContainerRuntimeDocker,
+				Runtime:        composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 				API:            api,
 				Engine:         dockerEngine,
 				Volumes:        dockerEngine,
-				Version:        "29.8.2",
 				MinDaemonMajor: dedupcopy.MinDaemonMajor,
 				Assembler:      composespec.NewAssembler(composespec.NewDockerStamps(info)),
 			},

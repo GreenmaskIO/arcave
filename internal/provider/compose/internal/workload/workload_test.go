@@ -95,7 +95,7 @@ func TestProvider_Inspect(t *testing.T) {
 			// Arrange
 			inspector := &composetest.MockInspector{}
 			inspector.On("Introspect", mock.Anything).Return(composetest.DemoAbsentIntrospection(), nil).Once()
-			svc := newComposeWorkload(Deps{ComposeReader: inspector, DaemonVersion: tt.version, MinDaemonMajor: 25})
+			svc := newComposeWorkload(Deps{ComposeReader: inspector, Runtime: composemodel.ContainerRuntime{Version: tt.version}, MinDaemonMajor: 25})
 			recorder := &composetest.StepRecorder{}
 
 			// Act

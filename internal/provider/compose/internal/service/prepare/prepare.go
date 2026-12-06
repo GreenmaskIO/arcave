@@ -66,7 +66,7 @@ type Deps struct {
 	// outlived it and the build overwrites; empty is composeconfig.LeftoverVolumesOverwrite.
 	LeftoverVolumes composeconfig.LeftoverVolumesPolicy
 	// Runtime is what the daemon runs on; a savepoint taken on another is warned of.
-	Runtime composemodel.CaptureRuntime
+	Runtime composemodel.ContainerRuntime
 	// Concurrency caps the layers loaded at once; 0 leaves it unbounded.
 	Concurrency int
 }
@@ -80,7 +80,7 @@ type Preparer struct {
 	backendRegistry         composemodel.SnapshotBackendRegistry
 	store                   storages.Storager
 	leftoverVolumes         composeconfig.LeftoverVolumesPolicy
-	runtime                 composemodel.CaptureRuntime
+	runtime                 composemodel.ContainerRuntime
 	maxConcurrentOperations int
 }
 
