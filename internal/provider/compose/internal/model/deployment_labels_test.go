@@ -125,6 +125,51 @@ func TestNewDeploymentLabels(t *testing.T) {
 	}
 }
 
+func TestNewOriginLabels(t *testing.T) {
+	safetySnapshot := demoDeployment()
+	safetySnapshot.Savepoint.Name = ""
+	safetySnapshot.Savepoint.IsSafetySnapshot = true
+	tests := []struct {
+		name       string
+		deployment Deployment
+		want       map[string]string
+	}{
+		{
+			name:       "a savepoint a user took",
+			deployment: demoDeployment(),
+			want: map[string]string{
+				"io.arcave.origin.arcave-project": "demo",
+				"io.arcave.origin.session-id":     model.DefaultSession.String(),
+				"io.arcave.origin.session-name":   model.DefaultSessionName,
+				"io.arcave.origin.savepoint-id":   "019e843e-1650-7000-8000-000000000000",
+				"io.arcave.origin.savepoint-name": "before-migration",
+				"io.arcave.origin.created-at":     "2026-11-07T14:02:11Z",
+			},
+		},
+		{
+			name:       "a safety snapshot",
+			deployment: safetySnapshot,
+			want: map[string]string{
+				"io.arcave.origin.arcave-project": "demo",
+				"io.arcave.origin.session-id":     model.DefaultSession.String(),
+				"io.arcave.origin.session-name":   model.DefaultSessionName,
+				"io.arcave.origin.savepoint-id":   "019e843e-1650-7000-8000-000000000000",
+				"io.arcave.origin.savepoint-name": "",
+				"io.arcave.origin.created-at":     "2026-11-07T14:02:11Z",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			labels := NewOriginLabels(tt.deployment)
+
+			// Assert
+			assert.Equal(t, tt.want, labels, "every key is written, blank or not; created-at is when it was built")
+		})
+	}
+}
+
 func TestNewDeploymentLabels_SubSecond(t *testing.T) {
 	// Arrange
 	deployment := demoDeployment()

@@ -32,8 +32,9 @@ import (
 	"github.com/greenmaskio/arcave/pkg/progress"
 )
 
-// A build labels every service with the deployment, dated and with its replicas; the caller's
-// project stays unlabelled, and the one started is the one created.
+// A build labels every service with the deployment, dated and with its replicas, and the network and
+// volume it creates with the same build's origin; the caller's project stays unlabelled, and the one
+// started is the one created.
 func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 	// Arrange: no volume to restore, so only the compose calls carry the deployment.
 	target := &types.Project{
@@ -87,8 +88,12 @@ func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 	assert.Equal(t, map[string][]int{"db": {1}, "web": {1}}, stamped.ServiceReplicas)
 	assert.False(t, stamped.DeployedAt.Before(before), "dated when it is built")
 	assert.Equal(t, created.Services["db"].Labels, created.Services["web"].Labels, "every service carries the one deployment")
+	origin := composemodel.NewOriginLabels(stamped)
+	assert.Equal(t, types.Labels(origin), created.Networks["default"].Labels, "the network names the build that created it")
+	assert.Equal(t, types.Labels(origin), created.Volumes["db"].Labels, "and so does the volume")
 	assert.Equal(t, created, started, "the project started is the one created")
 	assert.Nil(t, target.Services["db"].Labels, "the target the caller holds is left unlabelled")
+	assert.Nil(t, target.Networks["default"].Labels)
 	runner.AssertExpectations(t)
 	daemon.AssertExpectations(t)
 }

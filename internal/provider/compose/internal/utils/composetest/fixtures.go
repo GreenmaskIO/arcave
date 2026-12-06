@@ -260,31 +260,51 @@ func DeployedAs(spec *types.Project, want func(composemodel.Deployment) bool) an
 				return false
 			}
 		}
-		return assert.ObjectsAreEqual(spec, WithoutDeploymentLabels(project))
+		return assert.ObjectsAreEqual(spec, WithoutBuildLabels(project))
 	})
 }
 
-// WithoutDeploymentLabels is project with the deployment labels a rollback adds taken off again.
-func WithoutDeploymentLabels(project *types.Project) *types.Project {
+// WithoutBuildLabels is project with the labels a build adds taken off again: the deployment off its
+// services, the origin off its networks and volumes.
+func WithoutBuildLabels(project *types.Project) *types.Project {
 	stripped := *project
 	stripped.Services = nil
 	if len(project.Services) > 0 {
 		stripped.Services = make(types.Services, len(project.Services))
 	}
 	for name, service := range project.Services {
-		labels := types.Labels{}
-		for key, value := range service.Labels {
-			if !strings.HasPrefix(key, composemodel.DeploymentLabelPrefix) {
-				labels[key] = value
-			}
-		}
-		if len(labels) == 0 {
-			labels = nil
-		}
-		service.Labels = labels
+		service.Labels = withoutLabelPrefix(service.Labels, composemodel.DeploymentLabelPrefix)
 		stripped.Services[name] = service
 	}
+	if project.Networks != nil {
+		stripped.Networks = make(types.Networks, len(project.Networks))
+	}
+	for key, network := range project.Networks {
+		network.Labels = withoutLabelPrefix(network.Labels, composemodel.OriginLabelPrefix)
+		stripped.Networks[key] = network
+	}
+	if project.Volumes != nil {
+		stripped.Volumes = make(types.Volumes, len(project.Volumes))
+	}
+	for key, volume := range project.Volumes {
+		volume.Labels = withoutLabelPrefix(volume.Labels, composemodel.OriginLabelPrefix)
+		stripped.Volumes[key] = volume
+	}
 	return &stripped
+}
+
+// withoutLabelPrefix is labels without the keys under prefix, nil when none is left.
+func withoutLabelPrefix(labels types.Labels, prefix string) types.Labels {
+	kept := types.Labels{}
+	for key, value := range labels {
+		if !strings.HasPrefix(key, prefix) {
+			kept[key] = value
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
 }
 
 // DemoTargetSpecBytes is a savepoint's artifact and DemoTargetSpec what it parses back to: a project
@@ -336,28 +356,33 @@ func DemoWritableLayer() composemodel.WritableLayer {
 	}
 }
 
-// MatchDeploymentOf matches target with its every service labelled with a deployment, and its
-// volumes and networks with none: their labels are in compose's config hash.
+// MatchDeploymentOf matches target with its every service labelled with a deployment, and every
+// network and volume it creates with an origin; an external one with none.
 func MatchDeploymentOf(target *types.Project) func(*types.Project) bool {
 	return func(project *types.Project) bool {
 		for _, volume := range project.Volumes {
-			if hasDeploymentLabel(volume.Labels) {
+			if hasLabelPrefix(volume.Labels, composemodel.OriginLabelPrefix) == bool(volume.External) {
 				return false
 			}
 		}
 		for _, network := range project.Networks {
-			if hasDeploymentLabel(network.Labels) {
+			if hasLabelPrefix(network.Labels, composemodel.OriginLabelPrefix) == bool(network.External) {
+				return false
+			}
+		}
+		for _, service := range project.Services {
+			if !hasLabelPrefix(service.Labels, composemodel.DeploymentLabelPrefix) {
 				return false
 			}
 		}
 		return len(project.Services) == len(target.Services) &&
-			assert.ObjectsAreEqual(target, WithoutDeploymentLabels(project))
+			assert.ObjectsAreEqual(target, WithoutBuildLabels(project))
 	}
 }
 
-func hasDeploymentLabel(labels types.Labels) bool {
+func hasLabelPrefix(labels types.Labels, prefix string) bool {
 	for key := range labels {
-		if strings.HasPrefix(key, composemodel.DeploymentLabelPrefix) {
+		if strings.HasPrefix(key, prefix) {
 			return true
 		}
 	}

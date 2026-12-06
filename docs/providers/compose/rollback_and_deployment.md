@@ -53,6 +53,13 @@ docker volume rm arcave-inflight-myapp-019e8492-…
 
 A rollback labels the containers it builds, and `status` reads what is deployed off those labels. They live in the daemon the rollback ran against: another daemon (`DOCKER_HOST`) holds none. They are plain text there, the session's and the savepoint's names included, under `encryption.enabled` too: anyone who can `docker inspect` the containers reads them.
 
+A network or named volume that a rollback, an `arcave up` or a revert creates says which build created it, in `io.arcave.origin.*` labels: the arcave project (`arcave-project`), the session by id and name (`session-id`, `session-name`), the savepoint by id and name (`savepoint-id`, `savepoint-name`), and when it was built (`created-at`). That is where the object came from, not what runs now: a named volume outlives the rollbacks after it, and so does a network [another compose project shares](#a-network-another-compose-project-shares), which keeps the labels it was created with. An external network or volume, one your own `docker compose up` created and an anonymous volume carry none. What is deployed now is the containers' labels.
+
+```bash
+docker network ls --filter label=io.arcave.origin.arcave-project=<arcave-project>
+docker volume ls --filter label=io.arcave.origin.savepoint-name=<savepoint>
+```
+
 The [inflight marker](../../internals/guarantees.md#the-interrupted-rollback-marker) an interrupted rollback leaves lives there too, as a volume: every checkout and machine with the same `project.name` sees it against that daemon, and another daemon — another `DOCKER_HOST` or docker context, another Podman user, rootless or rootful — has its own.
 
 ### A volume prune can delete the inflight marker
@@ -104,7 +111,9 @@ arcave rebuilds the project from what Docker reports, and Docker doesn't keep ev
 * Podman refuses `links:` when it creates a container (`link is not supported`), so a project declaring them does not run on it.
 * Nothing is guaranteed to work between Docker and Podman: Docker Engine, Docker Desktop, Colima and OrbStack are one side, Podman the other. arcave converts nothing and checks nothing. The spec it assembles on one carries defaults the other refuses or spells differently, so a rollback across can fail after the project has stopped, with compose's own error.
 
-Running `docker compose up` by hand after a rollback recreates the containers from your compose file, which drops the container files the rollback restored. Volume data stays, and so do the networks — on Podman, a network declaring what Podman does not store, listed above, is recreated. [`arcave status`](../../reference/cli/status.md) says which containers were recreated; once every one was, nothing on the daemon remembers the rollback, and it reports the compose project as not deployed by arcave.
+### `docker compose up` recreates every container a rollback built
+
+Running `docker compose up` by hand after a rollback recreates every container the rollback built from your compose file, a service with no restored container files too: arcave builds the containers from what Docker reports, image and engine defaults included, and compose takes those for a change to the service. The container files the rollback restored are dropped. Volume data stays, and so do the networks — on Podman, a network declaring what Podman does not store, listed above, is recreated. [`arcave status`](../../reference/cli/status.md) says which containers were recreated; once every one was, nothing on the daemon remembers the rollback, and it reports the compose project as not deployed by arcave.
 
 ### `docker compose run` recreates the services it depends on
 

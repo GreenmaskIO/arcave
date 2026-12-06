@@ -28,6 +28,8 @@ import (
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
 	"github.com/rs/zerolog"
+
+	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 )
 
 // The bounds Client falls back to when it is handed no Options at all — a direct
@@ -306,14 +308,14 @@ func stopsWithSIGKILL(signal string) bool {
 	return false
 }
 
-// withComposeLabels stamps onto a copy of the project the labels compose puts on
-// every container it creates: the library leaves that to its CLI, and without
-// them nothing finds the compose project again.
+// withComposeLabels stamps onto a copy of the project the labels compose's CLI puts on every container,
+// without which nothing finds the compose project again, and moves arcave's io.arcave.* labels out of
+// compose's config-hash on every service, network and volume compose creates.
 func withComposeLabels(project *types.Project) *types.Project {
 	stamped := *project
 	stamped.Services = make(types.Services, len(project.Services))
 	for name, service := range project.Services {
-		service.CustomLabels = types.Labels{
+		composeLabels := types.Labels{
 			api.ProjectLabel:     project.Name,
 			api.ServiceLabel:     name,
 			api.VersionLabel:     api.ComposeVersion,
@@ -321,9 +323,52 @@ func withComposeLabels(project *types.Project) *types.Project {
 			api.ConfigFilesLabel: strings.Join(project.ComposeFiles, ","),
 			api.OneoffLabel:      "False",
 		}
+		service.Labels, service.CustomLabels = splitHashedLabels(service.Labels, service.CustomLabels, composeLabels)
 		stamped.Services[name] = service
 	}
+	stamped.Networks = maps.Clone(project.Networks)
+	for key, network := range project.Networks {
+		if !network.External {
+			network.Labels, network.CustomLabels = splitHashedLabels(network.Labels, network.CustomLabels, nil)
+		}
+		stamped.Networks[key] = network
+	}
+	stamped.Volumes = maps.Clone(project.Volumes)
+	for key, volume := range project.Volumes {
+		if !volume.External {
+			volume.Labels, volume.CustomLabels = splitHashedLabels(volume.Labels, volume.CustomLabels, nil)
+		}
+		stamped.Volumes[key] = volume
+	}
 	return &stamped
+}
+
+// splitHashedLabels splits labels into the ones compose's config-hash covers and, with arcave's
+// io.arcave.* keys moved there, the custom ones it does not and merges on create; composeLabels win
+// over custom, custom over arcave's. Neither map handed in is modified.
+func splitHashedLabels(labels, custom, composeLabels types.Labels) (types.Labels, types.Labels) {
+	var (
+		hashed   = types.Labels{}
+		unhashed = types.Labels{}
+	)
+	for key, value := range labels {
+		if strings.HasPrefix(key, composemodel.SystemLabelPrefix) {
+			unhashed[key] = value
+			continue
+		}
+		hashed[key] = value
+	}
+	maps.Copy(unhashed, custom)
+	maps.Copy(unhashed, composeLabels)
+	return nilIfEmpty(hashed), nilIfEmpty(unhashed)
+}
+
+// nilIfEmpty is labels, or nil for none.
+func nilIfEmpty(labels types.Labels) types.Labels {
+	if len(labels) == 0 {
+		return nil
+	}
+	return labels
 }
 
 // waitReady waits until every container is ready: running, and healthy where a health is

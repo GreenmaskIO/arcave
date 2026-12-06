@@ -125,14 +125,14 @@ func New(deps Deps) *Deployer {
 	}
 }
 
-// Build creates the compose project from target's spec, its containers labelled with the
-// deployment, and rebuilds every replica compose cannot name on its own layer and number. It
-// returns the project as created: a labelled copy, target's own left as it is.
+// Build creates the compose project from a labelled copy of target's spec (withBuildLabels) and
+// rebuilds every replica compose cannot name on its own layer and number. It returns the project as
+// created, target's own left as it is.
 func (s *Deployer) Build(ctx context.Context, target composemodel.Target) (*types.Project, error) {
 	var (
 		recorded   = newRecordedReplicas(target.Savepoint, target.Project, target.Restored)
 		deployment = newDeployment(target.Deployment, target.Project, recorded)
-		project    = withDeploymentLabels(target.Project, composemodel.NewDeploymentLabels(deployment))
+		project    = withBuildLabels(target.Project, deployment)
 	)
 	if err := s.composeCreate(ctx, project, newRestoredVolumeNames(target.Savepoint)); err != nil {
 		return nil, err

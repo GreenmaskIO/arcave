@@ -23,6 +23,9 @@ const CaptureStampLabelPrefix = SystemLabelPrefix + "capture."
 // DeploymentLabelPrefix opens every label a rollback puts on the containers it builds.
 const DeploymentLabelPrefix = SystemLabelPrefix + "deployment."
 
+// OriginLabelPrefix opens every label a build puts on a network or named volume it creates.
+const OriginLabelPrefix = SystemLabelPrefix + "origin."
+
 // SystemLabel is a label arcave writes itself: a capture stamp on a service of a savepoint's
 // spec, or a label on an image it committed.
 type SystemLabel string
@@ -57,6 +60,17 @@ const (
 	SystemLabelDeploymentSavepointCreatedAt        SystemLabel = DeploymentLabelPrefix + "savepoint-created-at"
 	SystemLabelDeploymentSavepointIsSafetySnapshot SystemLabel = DeploymentLabelPrefix + "savepoint-is-safety-snapshot"
 	SystemLabelDeploymentServiceReplicas           SystemLabel = DeploymentLabelPrefix + "service-replicas"
+)
+
+// The labels a build puts on a network or named volume it creates: which build created it, not what
+// is deployed now — a volume and a shared network outlive the rollbacks after it.
+const (
+	SystemLabelOriginArcaveProject SystemLabel = OriginLabelPrefix + "arcave-project"
+	SystemLabelOriginSessionID     SystemLabel = OriginLabelPrefix + "session-id"
+	SystemLabelOriginSessionName   SystemLabel = OriginLabelPrefix + "session-name"
+	SystemLabelOriginSavepointID   SystemLabel = OriginLabelPrefix + "savepoint-id"
+	SystemLabelOriginSavepointName SystemLabel = OriginLabelPrefix + "savepoint-name"
+	SystemLabelOriginCreatedAt     SystemLabel = OriginLabelPrefix + "created-at"
 )
 
 // deploymentLabels are every label NewDeploymentLabels writes.

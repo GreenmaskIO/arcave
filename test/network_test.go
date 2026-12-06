@@ -72,8 +72,16 @@ networks:
     external: true
 `
 
+// originSavepointName and originArcaveProject are two of the labels a build puts on a network or
+// named volume it creates.
+const (
+	originSavepointName = "io.arcave.origin.savepoint-name"
+	originArcaveProject = "io.arcave.origin.arcave-project"
+)
+
 // A network arcave builds hashes as the user's file does, so the user's own `docker compose up`
-// keeps it: after a rollback, and after a down and an up.
+// keeps it: after a rollback, and after a down and an up. Its origin labels and those of the
+// volume an up creates stay out of the hash: compose keeps both, labels and all.
 func TestRollback_KeepsTheUserNetwork(t *testing.T) {
 	t.Parallel()
 
@@ -81,12 +89,13 @@ func TestRollback_KeepsTheUserNetwork(t *testing.T) {
 	daemon := daemontest.NewClient(t)
 	requireComposeCLI(t, minComposeCLIVersion)
 	project := "arcave-network-it-" + daemontest.RandomSuffix(t)
-	network := project + "_default"
+	network, volume := project+"_default", project+"_data"
 	dir := t.TempDir()
 	t.Cleanup(func() { daemontest.RemoveComposeProject(t, daemon, project) })
 	writeComposeFile(t, dir, fmt.Sprintf(networkSpec, project))
 	runComposeCLI(t, dir, project, "up", "-d", "--wait")
 	userHash := readNetworkLabel(t, daemon, network, api.ConfigHashLabel)
+	userVolumeHash := readVolumeLabel(t, daemon, volume, api.ConfigHashLabel)
 	projectRoot := t.TempDir()
 	runArcave(t, projectRoot, nil, "init", "--name", project)
 	writeStorageConfig(t, projectRoot, startDirectoryStorage(t).file, string(composeconfig.SnapshotBackendFullCopy))
@@ -96,6 +105,8 @@ func TestRollback_KeepsTheUserNetwork(t *testing.T) {
 	// Act
 	runArcave(t, projectRoot, noLayers, "-p", project, "rollback", "sp1")
 	rolledBack := readNetworkID(t, daemon, network)
+	rolledBackOrigin := readNetworkLabel(t, daemon, network, originSavepointName)
+	deployedSavepoint := readContainerLabel(t, daemon, project+"-db-1", "io.arcave.deployment.savepoint-name")
 	runComposeCLI(t, dir, project, "up", "-d", "--wait")
 	afterRollback := readNetworkID(t, daemon, network)
 	runArcave(t, projectRoot, noLayers, "-p", project, "down", "--force")
@@ -105,9 +116,15 @@ func TestRollback_KeepsTheUserNetwork(t *testing.T) {
 	afterUp := readNetworkID(t, daemon, network)
 
 	// Assert
+	assert.Equal(t, "sp1", deployedSavepoint, "the deployment reaches the container out of the config-hash")
+	assert.Equal(t, "sp1", rolledBackOrigin, "the network names the build that created it")
 	assert.Equal(t, rolledBack, afterRollback, "compose keeps the network a rollback built")
 	assert.Equal(t, upped, afterUp, "compose keeps the network an up built")
 	assert.Equal(t, userHash, readNetworkLabel(t, daemon, network, api.ConfigHashLabel))
+	assert.Equal(t, project, readNetworkLabel(t, daemon, network, originArcaveProject))
+	assert.Equal(t, "sp1", readVolumeLabel(t, daemon, volume, originSavepointName),
+		"the volume an up created keeps its origin past the user's own up")
+	assert.Equal(t, userVolumeHash, readVolumeLabel(t, daemon, volume, api.ConfigHashLabel))
 }
 
 // A rollback of a compose project whose network another one is on goes through: the other's
