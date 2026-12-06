@@ -413,6 +413,11 @@
       "items": [
         {
           "type": "doc",
+          "id": "release_notes/arcave_0_1_0_alpha_7",
+          "label": "arcave 0.1.0-alpha.7"
+        },
+        {
+          "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_6",
           "label": "arcave 0.1.0-alpha.6"
         },
