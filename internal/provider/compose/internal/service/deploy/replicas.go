@@ -90,7 +90,7 @@ func (s *Deployer) rebuildReplica(ctx context.Context, rebuild replicaRebuild) e
 		step.Warn(fmt.Sprintf("created as replica %d, recreated as %d", rebuild.created, replica.number))
 	}
 	identity := composemodel.ReplicaIdentity{Name: replica.containerName, Number: replica.number}
-	rebuilt, err := s.containerRebuilder.RecreateWithImage(ctx, rebuild.containerID, identity, replica.image)
+	rebuilt, err := s.daemon.RecreateWithImage(ctx, rebuild.containerID, identity, replica.image)
 	step.End(err)
 	if err != nil {
 		return fmt.Errorf("rebuild replica %d of service %s from %s: %w",

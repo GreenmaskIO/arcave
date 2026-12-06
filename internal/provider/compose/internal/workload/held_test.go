@@ -114,15 +114,15 @@ func TestHeld_Teardown(t *testing.T) {
 	now.Project.Volumes = append(now.Project.Volumes, composemodel.NamedVolume{Key: "demo_cache", Name: "demo_cache"})
 	runner := &composetest.MockComposeRunner{}
 	inspector := &composetest.MockInspector{}
-	remover := &composetest.MockVolumeRemover{}
+	daemon := &composetest.MockDaemon{}
 	mock.InOrder(
 		runner.On("Stop", mock.Anything, composetest.DemoSpec).Return([]string(nil), nil).Once(),
 		runner.On("Down", mock.Anything, composetest.DemoSpec).Return(nil).Once(),
 		runner.On("Down", mock.Anything, composetest.DemoSpec).Return(nil).Once(),
 		inspector.On("ReadResources", mock.Anything).Return(composetest.ResourcesOfVolumes(now), nil).Once(),
-		remover.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
+		daemon.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
 	)
-	svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, VolumeRemover: remover})
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, Daemon: daemon})
 	plan := svc.newCapturePlan(composemodel.Plan{Project: composetest.DemoSpec, Services: []composemodel.ServiceHold{{Service: composetest.DemoService}}}, introspection)
 	ctx := zerolog.Nop().WithContext(context.Background())
 	holding, err := plan.Hold(ctx)
@@ -137,7 +137,7 @@ func TestHeld_Teardown(t *testing.T) {
 	require.NoError(t, discardErr)
 	runner.AssertExpectations(t)
 	inspector.AssertExpectations(t)
-	remover.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 // A held project whose `compose down` fails hands back no vacant project.
@@ -178,13 +178,13 @@ func TestHeld_Teardown_CarriesTheAnonymousVolumes(t *testing.T) {
 	record := composetest.DemoRecord()
 	record.Detail.Stats = []composemodel.SnapshotStat{{Volume: anonVol, Type: composeconfig.SnapshotBackendFullCopy, Payload: "sp-payload"}}
 	runner := &composetest.MockComposeRunner{}
-	remover := &composetest.MockVolumeRemover{}
+	daemon := &composetest.MockDaemon{}
 	mock.InOrder(
 		runner.On("Stop", mock.Anything, composetest.DemoSpec).Return([]string(nil), nil).Once(),
 		runner.On("Down", mock.Anything, composetest.DemoSpec).Return(nil).Once(),
-		remover.On("RemoveVolume", mock.Anything, "9f8e7d").Return(nil).Once(),
+		daemon.On("RemoveVolume", mock.Anything, "9f8e7d").Return(nil).Once(),
 	)
-	svc := newComposeWorkload(Deps{ComposeRunner: runner, VolumeRemover: remover})
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, Daemon: daemon})
 	plan := svc.newCapturePlan(composemodel.Plan{Project: composetest.DemoSpec, Services: []composemodel.ServiceHold{{Service: "app"}}}, introspection)
 	ctx := zerolog.Nop().WithContext(context.Background())
 	holding, err := plan.Hold(ctx)
@@ -199,5 +199,5 @@ func TestHeld_Teardown_CarriesTheAnonymousVolumes(t *testing.T) {
 
 	// Assert
 	runner.AssertExpectations(t)
-	remover.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }

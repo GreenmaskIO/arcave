@@ -76,20 +76,16 @@ func resourcesOf(labels ...map[string]string) composemodel.ComposeProjectResourc
 
 // dropDoubles are what a drop test sets its expectations on.
 type dropDoubles struct {
-	reader  *composetest.MockInspector
-	downer  *composetest.MockComposeRunner
-	volumes *composetest.MockVolumeRemover
-	remover *composetest.MockProjectRemover
-	tags    *composetest.MockLayerTags
+	reader *composetest.MockInspector
+	downer *composetest.MockComposeRunner
+	daemon *composetest.MockDaemon
 }
 
 func (d dropDoubles) assert(t *testing.T) {
 	t.Helper()
 	d.reader.AssertExpectations(t)
 	d.downer.AssertExpectations(t)
-	d.volumes.AssertExpectations(t)
-	d.remover.AssertExpectations(t)
-	d.tags.AssertExpectations(t)
+	d.daemon.AssertExpectations(t)
 }
 
 // expectGone is the read back after a drop that left nothing.
@@ -106,17 +102,13 @@ func (d dropDoubles) expectDown(err error) *mock.Call {
 // with only what a drop needs, every double empty.
 func newDropWorkload(deps Deps) (*composeWorkload, dropDoubles) {
 	doubles := dropDoubles{
-		reader:  &composetest.MockInspector{},
-		downer:  &composetest.MockComposeRunner{},
-		volumes: &composetest.MockVolumeRemover{},
-		remover: &composetest.MockProjectRemover{},
-		tags:    &composetest.MockLayerTags{},
+		reader: &composetest.MockInspector{},
+		downer: &composetest.MockComposeRunner{},
+		daemon: &composetest.MockDaemon{},
 	}
 	deps.ComposeReader = doubles.reader
 	deps.ComposeRunner = doubles.downer
-	deps.VolumeRemover = doubles.volumes
-	deps.ProjectRemover = doubles.remover
-	deps.LayerTags = doubles.tags
+	deps.Daemon = doubles.daemon
 	deps.LayerOrigin = composemodel.LayerOrigin{
 		ArcaveProject:  composetest.DemoArcaveProject,
 		ComposeProject: composetest.DemoProject,
@@ -260,7 +252,7 @@ func TestSurveyed_Drop(t *testing.T) {
 		svc, doubles := newDropWorkload(Deps{})
 		surveyed := survey(t, svc, doubles, composemodel.ComposeProjectResources{Containers: []string{"demo-db-run-1"}})
 		mock.InOrder(
-			doubles.remover.On("RemoveContainer", mock.Anything, "demo-db-run-1").Return(nil).Once(),
+			doubles.daemon.On("RemoveContainer", mock.Anything, "demo-db-run-1").Return(nil).Once(),
 			doubles.expectDown(nil),
 			doubles.expectGone(),
 		)
@@ -283,9 +275,9 @@ func TestSurveyed_Drop(t *testing.T) {
 		mock.InOrder(
 			doubles.expectDown(nil),
 			doubles.reader.On("ReadResources", mock.Anything).Return(left, nil).Once(),
-			doubles.remover.On("RemoveContainer", mock.Anything, composetest.DemoContainerName(1)).Return(nil).Once(),
-			doubles.volumes.On("RemoveVolume", mock.Anything, "demo_extra").Return(nil).Once(),
-			doubles.remover.On("RemoveNetwork", mock.Anything, demoNetwork).Return(nil).Once(),
+			doubles.daemon.On("RemoveContainer", mock.Anything, composetest.DemoContainerName(1)).Return(nil).Once(),
+			doubles.daemon.On("RemoveVolume", mock.Anything, "demo_extra").Return(nil).Once(),
+			doubles.daemon.On("RemoveNetwork", mock.Anything, demoNetwork).Return(nil).Once(),
 			doubles.expectGone(),
 		)
 
@@ -306,7 +298,7 @@ func TestSurveyed_Drop(t *testing.T) {
 		mock.InOrder(
 			doubles.expectDown(nil),
 			doubles.reader.On("ReadResources", mock.Anything).Return(left, nil).Once(),
-			doubles.volumes.On("RemoveVolume", mock.Anything, composetest.DemoVolumeName).Return(busy).Once(),
+			doubles.daemon.On("RemoveVolume", mock.Anything, composetest.DemoVolumeName).Return(busy).Once(),
 			doubles.reader.On("ReadResources", mock.Anything).Return(left, nil).Once(),
 		)
 
@@ -330,7 +322,7 @@ func TestSurveyed_Drop(t *testing.T) {
 		left := composemodel.ComposeProjectResources{Networks: []string{demoNetwork}}
 		doubles.expectDown(nil)
 		doubles.reader.On("ReadResources", mock.Anything).Return(left, nil).Twice()
-		doubles.remover.On("RemoveNetwork", mock.Anything, demoNetwork).Return(inUse).Once()
+		doubles.daemon.On("RemoveNetwork", mock.Anything, demoNetwork).Return(inUse).Once()
 
 		// Act
 		dropped, err := surveyed.Drop(zerolog.Nop().WithContext(context.Background()))

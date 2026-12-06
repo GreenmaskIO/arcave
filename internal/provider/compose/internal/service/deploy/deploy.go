@@ -61,15 +61,20 @@ type composeRunner interface {
 	Start(ctx context.Context, project *types.Project, waitTimeout time.Duration) error
 }
 
-// containerResumer resumes frozen containers; one that is not paused, or is gone, is no error.
-type containerResumer interface {
+// daemon is the engine a deploy reaches past compose: it resumes containers (one not paused, or
+// gone, is no error), rebuilds a replica on another image, which compose's one image per service
+// cannot express, and finds, removes and untags, never forced, what compose's down leaves.
+type daemon interface {
 	UnpauseContainers(ctx context.Context, ids []string) error
-}
-
-// containerRebuilder recreates one built container from another image as the replica a
-// savepoint recorded, which compose's one image per service cannot express.
-type containerRebuilder interface {
 	RecreateWithImage(ctx context.Context, containerID string, as composemodel.ReplicaIdentity, imageRef string) (string, error)
+	// ReadNetworkContainers names the containers attached to a network; none for a network the
+	// daemon does not hold.
+	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
+	RemoveVolume(ctx context.Context, name string) error
+	RemoveContainer(ctx context.Context, name string) error
+	RemoveNetwork(ctx context.Context, name string) error
+	ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error)
+	RemoveImageRef(ctx context.Context, ref model.ImageRef) error
 }
 
 // composeIntrospector reads the compose project as the daemon holds it.
@@ -82,49 +87,17 @@ type resourceReader interface {
 	ReadResources(ctx context.Context) (composemodel.ComposeProjectResources, error)
 }
 
-// networkReader names the containers attached to a network; none for a network the daemon does not
-// hold.
-type networkReader interface {
-	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
-}
-
-// volumeRemover reaps the volumes a teardown orphans, or a failed build created.
-type volumeRemover interface {
-	RemoveVolume(ctx context.Context, name string) error
-}
-
-// projectRemover removes by docker name the containers and networks compose's down leaves of a
-// dropped compose project.
-type projectRemover interface {
-	RemoveContainer(ctx context.Context, name string) error
-	RemoveNetwork(ctx context.Context, name string) error
-}
-
-// layerTags lists the arcave/…:sp-<savepoint> tags the daemon holds and takes one off, never
-// forced.
-type layerTags interface {
-	ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error)
-	RemoveImageRef(ctx context.Context, ref model.ImageRef) error
-}
-
 // Deps are Deployer's collaborators.
 type Deps struct {
-	ComposeRunner      composeRunner
-	ContainerControl   containerResumer
-	ContainerRebuilder containerRebuilder
+	ComposeRunner composeRunner
+	Daemon        daemon
 	// Inspector reads the project by its label under its own step: the volumes a failed build
 	// created, what a drop takes and leaves; ComposeReader reads it whole with none, to find the
 	// containers a create built.
 	Inspector     resourceReader
 	ComposeReader composeIntrospector
-	// NetworkReader finds the containers still on a network the build would create: another
-	// compose project's.
-	NetworkReader  networkReader
-	VolumeRemover  volumeRemover
-	ProjectRemover projectRemover
-	// LayerTags are the restored layer tags a drop removes; LayerOrigin names the compose project
-	// it takes down by name and whose tags those are.
-	LayerTags   layerTags
+	// LayerOrigin names the compose project a drop takes down by name and whose layer tags it
+	// removes.
 	LayerOrigin composemodel.LayerOrigin
 	// Concurrency caps the volumes restored at once; 0 leaves it unbounded.
 	Concurrency int
@@ -133,14 +106,9 @@ type Deps struct {
 // Deployer builds and runs one compose project.
 type Deployer struct {
 	composeRunner           composeRunner
-	containerControl        containerResumer
-	containerRebuilder      containerRebuilder
+	daemon                  daemon
 	inspector               resourceReader
 	composeReader           composeIntrospector
-	networkReader           networkReader
-	volumeRemover           volumeRemover
-	projectRemover          projectRemover
-	layerTags               layerTags
 	layerOrigin             composemodel.LayerOrigin
 	maxConcurrentOperations int
 }
@@ -149,14 +117,9 @@ type Deployer struct {
 func New(deps Deps) *Deployer {
 	return &Deployer{
 		composeRunner:           deps.ComposeRunner,
-		containerControl:        deps.ContainerControl,
-		containerRebuilder:      deps.ContainerRebuilder,
+		daemon:                  deps.Daemon,
 		inspector:               deps.Inspector,
 		composeReader:           deps.ComposeReader,
-		networkReader:           deps.NetworkReader,
-		volumeRemover:           deps.VolumeRemover,
-		projectRemover:          deps.ProjectRemover,
-		layerTags:               deps.LayerTags,
 		layerOrigin:             deps.LayerOrigin,
 		maxConcurrentOperations: fanout.Limit(deps.Concurrency),
 	}
@@ -237,7 +200,7 @@ func (s *Deployer) removeOrphanedVolumes(ctx context.Context, anonymousVolumeNam
 		if !ok {
 			continue
 		}
-		if err := s.volumeRemover.RemoveVolume(ctx, name); err != nil {
+		if err := s.daemon.RemoveVolume(ctx, name); err != nil {
 			progress.Current(ctx).Warn(fmt.Sprintf("orphaned anonymous volume %s left behind: %s", name, err))
 			continue
 		}
@@ -270,7 +233,7 @@ func (s *Deployer) removeCreatedVolumes(ctx context.Context, ownedBefore map[str
 		if ownedBefore[name] {
 			continue
 		}
-		if err := s.volumeRemover.RemoveVolume(ctx, name); err != nil {
+		if err := s.daemon.RemoveVolume(ctx, name); err != nil {
 			log.Warn().Err(err).Str("volume", name).Msg("volume the failed rollback created left behind")
 			continue
 		}
@@ -320,7 +283,7 @@ func (s *Deployer) UnpauseOnEntry(ctx context.Context, introspection composemode
 	for _, name := range names {
 		step.Warn(name + " was paused: resuming it before the rollback")
 	}
-	if err := s.containerControl.UnpauseContainers(ctx, ids); err != nil {
+	if err := s.daemon.UnpauseContainers(ctx, ids); err != nil {
 		zerolog.Ctx(ctx).Warn().Err(err).Msg("cannot resume the paused containers; the rollback goes on")
 	}
 }

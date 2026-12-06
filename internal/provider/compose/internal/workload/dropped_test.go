@@ -45,7 +45,7 @@ func TestDropped_RemoveRestoredLayers(t *testing.T) {
 		dropped, err := surveyed.Drop(ctx)
 		require.NoError(t, err)
 		mock.InOrder(
-			doubles.tags.On("ListLayerImages", mock.Anything).Return([]composemodel.TaggedImage{
+			doubles.daemon.On("ListLayerImages", mock.Anything).Return([]composemodel.TaggedImage{
 				{Ref: tag("1"), Origin: origin},
 				{Ref: tag("2"), Origin: composemodel.LayerOrigin{ArcaveProject: composetest.DemoArcaveProject, ComposeProject: "other"}},
 				{Ref: tag("3"), Origin: composemodel.LayerOrigin{ArcaveProject: "blog", ComposeProject: composetest.DemoProject}},
@@ -53,10 +53,10 @@ func TestDropped_RemoveRestoredLayers(t *testing.T) {
 				{Ref: tag("5"), Origin: origin},
 				{Ref: tag("6"), Origin: origin},
 			}, nil).Once(),
-			doubles.tags.On("RemoveImageRef", mock.Anything, tag("1")).Return(nil).Once(),
-			doubles.tags.On("RemoveImageRef", mock.Anything, tag("5")).
+			doubles.daemon.On("RemoveImageRef", mock.Anything, tag("1")).Return(nil).Once(),
+			doubles.daemon.On("RemoveImageRef", mock.Anything, tag("5")).
 				Return(fmt.Errorf("remove image reference: %w", composemodel.ErrImageRefNotFound)).Once(),
-			doubles.tags.On("RemoveImageRef", mock.Anything, tag("6")).
+			doubles.daemon.On("RemoveImageRef", mock.Anything, tag("6")).
 				Return(errors.New("image is used by container c0ffee")).Once(),
 		)
 
@@ -77,7 +77,7 @@ func TestDropped_RemoveRestoredLayers(t *testing.T) {
 		ctx := zerolog.Nop().WithContext(context.Background())
 		dropped, err := surveyed.Drop(ctx)
 		require.NoError(t, err)
-		doubles.tags.On("ListLayerImages", mock.Anything).Return(nil, errors.New("daemon gone")).Once()
+		doubles.daemon.On("ListLayerImages", mock.Anything).Return(nil, errors.New("daemon gone")).Once()
 
 		// Act
 		removed, notices := dropped.RemoveRestoredLayers(ctx)

@@ -56,9 +56,9 @@ func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 		runner.On("Start", mock.Anything, mock.MatchedBy(composetest.MatchDeploymentOf(target)), time.Minute).
 			Run(func(args mock.Arguments) { started = args.Get(1).(*types.Project) }).Return(nil).Once(),
 	)
-	networks := &composetest.MockNetworkReader{}
-	networks.On("ReadNetworkContainers", mock.Anything, "demo_default").Return([]string{}, nil).Once()
-	svc := newComposeWorkload(Deps{ComposeRunner: runner, NetworkReader: networks})
+	daemon := &composetest.MockDaemon{}
+	daemon.On("ReadNetworkContainers", mock.Anything, "demo_default").Return([]string{}, nil).Once()
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, Daemon: daemon})
 	vacant := vacantWorkload{service: svc}
 	prepared := preparedSavepoint{Target: composemodel.Target{Savepoint: savepoint, Project: target, Deployment: deployment}}
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -90,7 +90,7 @@ func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 	assert.Equal(t, created, started, "the project started is the one created")
 	assert.Nil(t, target.Services["db"].Labels, "the target the caller holds is left unlabelled")
 	runner.AssertExpectations(t)
-	networks.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 // A scaled service is created on its first replica's layer, then its second replica is rebuilt
@@ -109,16 +109,16 @@ func TestVacant_Build_RebuildsDivergentReplicasBeforeTheRestore(t *testing.T) {
 	backend := composetest.NewMockBackend(composetest.DemoVolume())
 	runner := &composetest.MockComposeRunner{}
 	inspector := &composetest.MockInspector{}
-	rebuilder := &composetest.MockContainerRebuilder{}
+	daemon := &composetest.MockDaemon{}
 	target := matchRetargetedImage(composetest.DemoService, composetest.DemoRestoredTag(1))
 	mock.InOrder(
 		runner.On("Create", mock.Anything, target, demoRestoredVolumes).Return(nil).Once(),
 		inspector.On("Introspect", mock.Anything).Return(composetest.DemoScaledIntrospection(), nil).Once(),
-		rebuilder.On("RecreateWithImage", mock.Anything, composetest.DemoSecondContainerID,
+		daemon.On("RecreateWithImage", mock.Anything, composetest.DemoSecondContainerID,
 			composemodel.ReplicaIdentity{Name: composetest.DemoContainerName(2), Number: 2}, composetest.DemoRestoredTag(2)).Return("rebuilt", nil).Once(),
 		backend.On("Restore", mock.Anything, newRestoreOf(record)).Return(nil).Once(),
 	)
-	svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, ContainerRebuilder: rebuilder})
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, Daemon: daemon})
 	vacant := vacantWorkload{service: svc}
 	prepared := preparedSavepoint{Target: composemodel.Target{
 		Savepoint:  record,
@@ -138,7 +138,7 @@ func TestVacant_Build_RebuildsDivergentReplicasBeforeTheRestore(t *testing.T) {
 	require.NoError(t, err)
 	runner.AssertExpectations(t)
 	inspector.AssertExpectations(t)
-	rebuilder.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 	backend.AssertExpectations(t)
 }
 
@@ -200,13 +200,13 @@ func TestVacant_Discard(t *testing.T) {
 			now.Project.Volumes = append(now.Project.Volumes, composemodel.NamedVolume{Key: "demo_cache", Name: "demo_cache"})
 			runner := &composetest.MockComposeRunner{}
 			inspector := &composetest.MockInspector{}
-			remover := &composetest.MockVolumeRemover{}
+			daemon := &composetest.MockDaemon{}
 			mock.InOrder(
 				runner.On("Down", mock.Anything, composetest.DemoTargetSpec).Return(tt.downErr).Once(),
 				inspector.On("ReadResources", mock.Anything).Return(composetest.ResourcesOfVolumes(now), nil).Once(),
-				remover.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
+				daemon.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
 			)
-			svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, VolumeRemover: remover})
+			svc := newComposeWorkload(Deps{ComposeRunner: runner, ComposeReader: inspector, Daemon: daemon})
 			vacant := vacantWorkload{service: svc, ownedBefore: map[string]bool{"demo_db": true}, downProject: composetest.DemoTargetSpec}
 
 			// Act
@@ -221,7 +221,7 @@ func TestVacant_Discard(t *testing.T) {
 			}
 			runner.AssertExpectations(t)
 			inspector.AssertExpectations(t)
-			remover.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 		})
 	}
 }

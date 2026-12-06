@@ -92,45 +92,9 @@ type composeRunner interface {
 	Create(ctx context.Context, project *types.Project, restoredVolumes []string) error
 }
 
-// networkReader names the containers attached to a network; none for a network the daemon does not
-// hold.
-type networkReader interface {
-	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
-}
-
-// volumeRemover reaps the volumes a teardown orphans, or a failed build created.
-type volumeRemover interface {
-	RemoveVolume(ctx context.Context, name string) error
-}
-
-// projectRemover removes by docker name the containers and networks compose's down leaves of a
-// dropped compose project.
-type projectRemover interface {
-	RemoveContainer(ctx context.Context, name string) error
-	RemoveNetwork(ctx context.Context, name string) error
-}
-
-// layerTags lists the arcave/…:sp-<savepoint> tags the daemon holds and takes one off, never
-// forced.
-type layerTags interface {
-	ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error)
-	RemoveImageRef(ctx context.Context, ref model.ImageRef) error
-}
-
-// containerRebuilder recreates one built container from another image as the replica a
-// savepoint recorded, which compose's one image per service cannot express.
-type containerRebuilder interface {
-	RecreateWithImage(ctx context.Context, containerID string, as composemodel.ReplicaIdentity, imageRef string) (string, error)
-}
-
-// imageLookup tells whether the daemon holds an image under a reference.
-type imageLookup interface {
-	ImageRefExists(ctx context.Context, ref string) (bool, error)
-}
-
-// containerControl freezes containers for a capture and resumes them after, and runs the hooks in
-// them.
-type containerControl interface {
+// daemon is the engine a workload reaches past compose: it freezes and resumes containers, runs
+// the hooks in them, tells whether it holds an image, and serves what a deploy asks.
+type daemon interface {
 	PauseContainers(ctx context.Context, ids []string) error
 	// UnpauseContainers resumes whichever of the containers is paused; one that is not, or is
 	// gone, is no error.
@@ -141,29 +105,26 @@ type containerControl interface {
 	// ExecInContainer runs spec in the container and waits for it to exit; a container not
 	// running is composemodel.ErrContainerNotRunning.
 	ExecInContainer(ctx context.Context, id string, spec composemodel.ExecSpec) (composemodel.ExecResult, error)
+	ImageRefExists(ctx context.Context, ref string) (bool, error)
+	RecreateWithImage(ctx context.Context, containerID string, as composemodel.ReplicaIdentity, imageRef string) (string, error)
+	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
+	RemoveVolume(ctx context.Context, name string) error
+	RemoveContainer(ctx context.Context, name string) error
+	RemoveNetwork(ctx context.Context, name string) error
+	ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error)
+	RemoveImageRef(ctx context.Context, ref model.ImageRef) error
 }
 
 // Deps are the collaborators of a compose project's workload.
 type Deps struct {
-	SavepointRepo savepointRepository
-	ComposeReader composeIntrospector
-	ImageBackend  imageBackend
-	ComposeRunner composeRunner
-	// ContainerControl pauses the services captured with composeconfig.CaptureModePause, resumes a
-	// replica found frozen, and runs the hooks.
-	ContainerControl containerControl
-	// NetworkReader finds the containers still on a network a build would create: another compose
-	// project's.
-	NetworkReader networkReader
-	VolumeRemover volumeRemover
-	// ProjectRemover removes by docker name what compose's down leaves of a dropped compose
-	// project.
-	ProjectRemover     projectRemover
-	ContainerRebuilder containerRebuilder
-	ImageLookup        imageLookup
-	ProjectAssembler   projectAssembler
-	SpecCodec          specCodec
-	BackendRegistry    composemodel.SnapshotBackendRegistry
+	SavepointRepo    savepointRepository
+	ComposeReader    composeIntrospector
+	ImageBackend     imageBackend
+	ComposeRunner    composeRunner
+	Daemon           daemon
+	ProjectAssembler projectAssembler
+	SpecCodec        specCodec
+	BackendRegistry  composemodel.SnapshotBackendRegistry
 	// CaptureDefaults are the backends a unit no arcave.* label names is captured by.
 	CaptureDefaults capturepolicy.CaptureDefaults
 	// LeftoverVolumes is what preparing a savepoint over an absent compose project does with a
@@ -175,9 +136,8 @@ type Deps struct {
 	MinDaemonMajor int
 	// Store is the compose project's store.
 	Store storages.Storager
-	// LayerTags are the restored layer tags a drop removes; LayerOrigin names the compose project
-	// it takes down by name and whose tags those are.
-	LayerTags   layerTags
+	// LayerOrigin names the compose project a drop takes down by name and whose layer tags it
+	// removes.
 	LayerOrigin composemodel.LayerOrigin
 	// Concurrency caps how many units one fan-out works at once; 0 leaves it unbounded.
 	Concurrency int
@@ -192,9 +152,9 @@ type composeWorkload struct {
 	preparer      *prepare.Preparer
 	deployer      *deploy.Deployer
 	capturer      *capture.Capturer
-	// composeRunner and containerControl hold a project still for a capture and release it.
-	composeRunner    composeRunner
-	containerControl containerControl
+	// composeRunner and daemon hold a project still for a capture and release it.
+	composeRunner composeRunner
+	daemon        daemon
 }
 
 // New builds the workload of one compose project from deps.
@@ -223,32 +183,27 @@ func newComposeWorkload(deps Deps) *composeWorkload {
 			SpecReader:      deps.SavepointRepo,
 			SpecParser:      deps.SpecCodec,
 			LayerRestorer:   deps.ImageBackend,
-			ImageLookup:     deps.ImageLookup,
+			ImageLookup:     deps.Daemon,
 			BackendRegistry: deps.BackendRegistry,
 			Store:           deps.Store,
 			LeftoverVolumes: deps.LeftoverVolumes,
 			Concurrency:     deps.Concurrency,
 		}),
 		deployer: deploy.New(deploy.Deps{
-			ComposeRunner:      deps.ComposeRunner,
-			ContainerControl:   deps.ContainerControl,
-			ContainerRebuilder: deps.ContainerRebuilder,
-			Inspector:          inspector,
-			ComposeReader:      deps.ComposeReader,
-			NetworkReader:      deps.NetworkReader,
-			VolumeRemover:      deps.VolumeRemover,
-			ProjectRemover:     deps.ProjectRemover,
-			LayerTags:          deps.LayerTags,
-			LayerOrigin:        deps.LayerOrigin,
-			Concurrency:        deps.Concurrency,
+			ComposeRunner: deps.ComposeRunner,
+			Daemon:        deps.Daemon,
+			Inspector:     inspector,
+			ComposeReader: deps.ComposeReader,
+			LayerOrigin:   deps.LayerOrigin,
+			Concurrency:   deps.Concurrency,
 		}),
 		capturer: capture.New(capture.Deps{
 			SavepointRepo: deps.SavepointRepo,
 			ImageBackend:  deps.ImageBackend,
 			Concurrency:   deps.Concurrency,
 		}),
-		composeRunner:    deps.ComposeRunner,
-		containerControl: deps.ContainerControl,
+		composeRunner: deps.ComposeRunner,
+		daemon:        deps.Daemon,
 	}
 }
 

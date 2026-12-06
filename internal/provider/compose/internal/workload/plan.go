@@ -74,7 +74,7 @@ func (s *composeWorkload) hold(ctx context.Context, plan composemodel.Plan) (_ h
 	ctx, step := progress.Begin(ctx, progress.Step{Kind: kindSavepointHold})
 	defer func() { step.End(err) }()
 
-	return hold.NewTriggersByMode(s.composeRunner, s.containerControl, plan, 0).BeforeCapture(ctx)
+	return hold.NewTriggersByMode(s.composeRunner, s.daemon, plan, 0).BeforeCapture(ctx)
 }
 
 // release brings back the project plan holds, waiting waitTimeout on its health checks, and runs
@@ -83,5 +83,5 @@ func (s *composeWorkload) release(revertCtx context.Context, plan composemodel.P
 	revertCtx, step := progress.Begin(revertCtx, progress.Step{Kind: kindSavepointRelease})
 	defer func() { step.End(err) }()
 
-	return hold.NewTriggersByMode(s.composeRunner, s.containerControl, plan, waitTimeout).AfterCapture(revertCtx)
+	return hold.NewTriggersByMode(s.composeRunner, s.daemon, plan, waitTimeout).AfterCapture(revertCtx)
 }

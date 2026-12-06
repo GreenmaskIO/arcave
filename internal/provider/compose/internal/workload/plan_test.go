@@ -80,12 +80,12 @@ func TestCapturePlan_Hold(t *testing.T) {
 func TestCapturePlan_Hold_CarriesFailedHooks(t *testing.T) {
 	// Arrange
 	runner := &composetest.MockComposeRunner{}
-	control := &composetest.MockContainerControl{}
-	pre := control.On("ExecInContainer", mock.Anything, composetest.DemoContainerID, composemodel.ExecSpec{Cmd: []string{"pre"}}).
+	daemon := &composetest.MockDaemon{}
+	pre := daemon.On("ExecInContainer", mock.Anything, composetest.DemoContainerID, composemodel.ExecSpec{Cmd: []string{"pre"}}).
 		Return(composemodel.ExecResult{ExitCode: 3}, nil).Once()
 	stop := runner.On("Stop", mock.Anything, composetest.DemoSpec).Return([]string{"c1"}, nil).Once()
 	mock.InOrder(pre, stop)
-	svc := newComposeWorkload(Deps{ComposeRunner: runner, ContainerControl: control})
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, Daemon: daemon})
 	plan := composemodel.Plan{Project: composetest.DemoSpec, Services: []composemodel.ServiceHold{{
 		Service: composetest.DemoService,
 		Mode:    composeconfig.CaptureModeStop,
@@ -108,7 +108,7 @@ func TestCapturePlan_Hold_CarriesFailedHooks(t *testing.T) {
 	require.Len(t, outcome.FailedHooks, 1)
 	assert.Equal(t, "exit 3", outcome.FailedHooks[0].Error)
 	runner.AssertExpectations(t)
-	control.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 // Release starts the whole project under a savepoint.release step.
@@ -186,28 +186,28 @@ func TestCapturePlan_HoldCaptureRelease(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &composetest.MockComposeRunner{}
-			control := &composetest.MockContainerControl{}
+			daemon := &composetest.MockDaemon{}
 			repo := &composetest.MockSavepointRepo{}
 			calls := []*mock.Call{
 				runner.On("StopServices", mock.Anything, composetest.DemoSpec, []string{"db"}).Return(nil, nil).Once(),
-				control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(tt.pauseErr).Once(),
+				daemon.On("PauseContainers", mock.Anything, []string{"web1"}).Return(tt.pauseErr).Once(),
 			}
 			if tt.pauseErr == nil {
 				calls = append(calls, repo.On("SaveSpec", mock.Anything, mock.MatchedBy(func(id model.SavepointID) bool { return id.Validate() == nil }), composetest.DemoSpecBytes).
 					Return(tt.specErr).Once())
 			}
 			calls = append(calls,
-				control.On("UnpauseContainers", mock.Anything, []string{"worker1"}).Return(nil).Once(),
-				control.On("UnpauseContainers", mock.Anything, []string{"web1", "web2"}).Return(nil).Once(),
-				control.On("AwaitHealthProbes", mock.Anything, []string{"web1", "web2", "worker1"}).Return(nil).Once(),
+				daemon.On("UnpauseContainers", mock.Anything, []string{"worker1"}).Return(nil).Once(),
+				daemon.On("UnpauseContainers", mock.Anything, []string{"web1", "web2"}).Return(nil).Once(),
+				daemon.On("AwaitHealthProbes", mock.Anything, []string{"web1", "web2", "worker1"}).Return(nil).Once(),
 				runner.On("Start", mock.Anything, composetest.DemoSpec, time.Minute).Return(nil).Once(),
 			)
 			mock.InOrder(calls...)
 			svc := newComposeWorkload(Deps{
-				SavepointRepo:    repo,
-				ComposeRunner:    runner,
-				ContainerControl: control,
-				Store:            composetest.NewDirStore(t),
+				SavepointRepo: repo,
+				ComposeRunner: runner,
+				Daemon:        daemon,
+				Store:         composetest.NewDirStore(t),
 			})
 			plan := svc.newCapturePlan(composemodel.Plan{
 				Project:  composetest.DemoSpec,
@@ -235,7 +235,7 @@ func TestCapturePlan_HoldCaptureRelease(t *testing.T) {
 			}
 			assert.NoError(t, releaseErr)
 			runner.AssertExpectations(t)
-			control.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 			repo.AssertExpectations(t)
 		})
 	}
