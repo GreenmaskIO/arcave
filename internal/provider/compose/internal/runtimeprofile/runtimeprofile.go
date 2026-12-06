@@ -40,6 +40,8 @@ import (
 type Profile struct {
 	// Kind is the engine.
 	Kind composemodel.ContainerRuntimeKind
+	// Platform is what the engine runs inside.
+	Platform composemodel.ContainerPlatform
 	// API is the daemon's Docker API, answering as Docker would; introspection and Engine read through it.
 	API client.APIClient
 	// Engine is what a workflow reaches the daemon through, but for a volume's stream.
@@ -69,6 +71,7 @@ func Read(ctx context.Context, api client.APIClient, endpoint dockercontext.Endp
 func New(
 	runtime composemodel.ContainerRuntime, info system.Info, api client.APIClient, endpoint dockercontext.Endpoint,
 ) (Profile, error) {
+	platform := composemodel.NewContainerPlatform(info)
 	switch runtime.Kind {
 	case composemodel.ContainerRuntimePodman:
 		if isHTTPHost(endpoint.Host) {
@@ -82,6 +85,7 @@ func New(
 		engine := docker.NewEngine(podmanAPI)
 		return Profile{
 			Kind:           runtime.Kind,
+			Platform:       platform,
 			API:            podmanAPI,
 			Engine:         engine,
 			Volumes:        podman.NewEngine(engine),
@@ -90,12 +94,13 @@ func New(
 			Assembler:      composespec.NewAssembler(composespec.NewPodmanStamps(info)),
 		}, nil
 	default:
-		if composemodel.IsDockerDesktop(info) {
+		if platform == composemodel.ContainerPlatformDockerDesktop {
 			api = dockerdesktop.NewAPI(api)
 		}
 		engine := docker.NewEngine(api)
 		return Profile{
 			Kind:           runtime.Kind,
+			Platform:       platform,
 			API:            api,
 			Engine:         engine,
 			Volumes:        engine,

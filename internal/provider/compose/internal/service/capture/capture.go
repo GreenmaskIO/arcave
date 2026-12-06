@@ -95,6 +95,7 @@ func (s *Capturer) Capture(
 				WritableLayers: stored.writableLayers,
 				Spec:           &composemodel.SpecRef{Format: composemodel.SpecFormatComposeYAML},
 				NotCovered:     notCovered,
+				Runtime:        s.runtime,
 			},
 		},
 	}, nil

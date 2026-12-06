@@ -137,7 +137,14 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 		return savepoint.Header.ID == req.ID
 	})).Return(nil).Once()
 	mock.InOrder(spec, commit)
-	svc := New(Deps{SavepointRepo: repo})
+	runtime := composemodel.CaptureRuntime{
+		Kind:     composemodel.ContainerRuntimeDocker,
+		Platform: composemodel.ContainerPlatformDockerDesktop,
+	}
+	svc := New(Deps{
+		SavepointRepo: repo,
+		Runtime:       runtime,
+	})
 
 	// Act
 	savepoint, err := captureAndCommit(composetest.NewTestContext(), svc, composemodel.Plan{Spec: demoSpecBytes}, nil, req)
@@ -151,6 +158,7 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 	assert.Equal(t, req.TakenBefore, savepoint.Header.TakenBeforeRollbackTo)
 	assert.Equal(t, req.Parent, savepoint.Header.Parent)
 	assert.Equal(t, &composemodel.SpecRef{Format: composemodel.SpecFormatComposeYAML}, savepoint.Detail.Spec)
+	assert.Equal(t, runtime, savepoint.Detail.Runtime)
 	repo.AssertExpectations(t)
 }
 

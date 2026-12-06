@@ -335,5 +335,9 @@ func openWorkload(
 		Store:            store,
 		LayerOrigin:      origin,
 		Concurrency:      cfg.Concurrency,
+		Runtime: composemodel.CaptureRuntime{
+			Kind:     profile.Kind,
+			Platform: profile.Platform,
+		},
 	}), nil
 }

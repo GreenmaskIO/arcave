@@ -130,6 +130,8 @@ type Deps struct {
 	// LeftoverVolumes is what preparing a savepoint over an absent compose project does with a
 	// volume that outlived it and the build overwrites; empty is composeconfig.LeftoverVolumesOverwrite.
 	LeftoverVolumes composeconfig.LeftoverVolumesPolicy
+	// Runtime is what the daemon runs on: a capture records it, a prepare compares a savepoint's with it.
+	Runtime composemodel.CaptureRuntime
 	// DaemonVersion is the version the engine reports; Inspect judges it.
 	DaemonVersion string
 	// MinDaemonMajor is the oldest major of that engine a workflow runs on; 0 requires none.
@@ -187,6 +189,7 @@ func newComposeWorkload(deps Deps) *composeWorkload {
 			BackendRegistry: deps.BackendRegistry,
 			Store:           deps.Store,
 			LeftoverVolumes: deps.LeftoverVolumes,
+			Runtime:         deps.Runtime,
 			Concurrency:     deps.Concurrency,
 		}),
 		deployer: deploy.New(deploy.Deps{
@@ -200,6 +203,7 @@ func newComposeWorkload(deps Deps) *composeWorkload {
 		capturer: capture.New(capture.Deps{
 			SavepointRepo: deps.SavepointRepo,
 			ImageBackend:  deps.ImageBackend,
+			Runtime:       deps.Runtime,
 			Concurrency:   deps.Concurrency,
 		}),
 		composeRunner: deps.ComposeRunner,

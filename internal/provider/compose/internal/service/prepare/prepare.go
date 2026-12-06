@@ -30,6 +30,7 @@ import (
 	composeconfig "github.com/greenmaskio/arcave/internal/provider/compose/config"
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/volumebackend"
+	"github.com/greenmaskio/arcave/pkg/progress"
 )
 
 // specReader reads a savepoint's spec artifact by id.
@@ -64,6 +65,8 @@ type Deps struct {
 	// LeftoverVolumes is what preparing over an absent compose project does with a volume that
 	// outlived it and the build overwrites; empty is composeconfig.LeftoverVolumesOverwrite.
 	LeftoverVolumes composeconfig.LeftoverVolumesPolicy
+	// Runtime is what the daemon runs on; a savepoint taken on another is warned of.
+	Runtime composemodel.CaptureRuntime
 	// Concurrency caps the layers loaded at once; 0 leaves it unbounded.
 	Concurrency int
 }
@@ -77,6 +80,7 @@ type Preparer struct {
 	backendRegistry         composemodel.SnapshotBackendRegistry
 	store                   storages.Storager
 	leftoverVolumes         composeconfig.LeftoverVolumesPolicy
+	runtime                 composemodel.CaptureRuntime
 	maxConcurrentOperations int
 }
 
@@ -90,12 +94,14 @@ func New(deps Deps) *Preparer {
 		backendRegistry:         deps.BackendRegistry,
 		store:                   deps.Store,
 		leftoverVolumes:         deps.LeftoverVolumes,
+		runtime:                 deps.Runtime,
 		maxConcurrentOperations: fanout.Limit(deps.Concurrency),
 	}
 }
 
 // Prepare builds the savepoint's backends, loads its spec and layers into the daemon and
-// points the spec at them. It writes nothing a rollback restores into.
+// points the spec at them, and warns of a savepoint taken on another runtime. It writes nothing a
+// rollback restores into.
 func (s *Preparer) Prepare(
 	ctx context.Context, savepoint composemodel.Savepoint, deployment model.SavepointDeployment, overwritten []string,
 ) (composemodel.Target, error) {
@@ -119,6 +125,10 @@ func (s *Preparer) Prepare(
 	if err := s.requireImages(ctx, project, restored); err != nil {
 		return composemodel.Target{}, err
 	}
+	notices := composemodel.NewRuntimeChangedNotices(savepoint.Detail.Runtime, s.runtime)
+	for _, notice := range notices {
+		progress.Current(ctx).WarnInResult(notice.Message)
+	}
 	return composemodel.Target{
 		Savepoint:   savepoint,
 		Project:     retargetImages(project, restored),
@@ -126,6 +136,7 @@ func (s *Preparer) Prepare(
 		Backends:    backends,
 		Deployment:  deployment,
 		Overwritten: overwritten,
+		Notices:     notices,
 	}, nil
 }
 

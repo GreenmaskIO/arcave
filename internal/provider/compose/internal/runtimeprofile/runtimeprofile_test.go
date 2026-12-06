@@ -67,12 +67,13 @@ func TestNew(t *testing.T) {
 		wantErr  string
 	}{
 		{
-			name:     "docker desktop answers inspects through its own API",
+			name:     "docker desktop answers inspects through its own API and names its platform",
 			runtime:  composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker, Version: "29.8.2"},
 			info:     &desktopInfo,
 			endpoint: plain,
 			want: Profile{
 				Kind:           composemodel.ContainerRuntimeDocker,
+				Platform:       composemodel.ContainerPlatformDockerDesktop,
 				API:            desktopAPI,
 				Engine:         desktopEngine,
 				Volumes:        desktopEngine,

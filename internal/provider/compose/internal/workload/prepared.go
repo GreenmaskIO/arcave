@@ -46,7 +46,7 @@ func newPreparedSavepoint(target composemodel.Target, undeclared []string) (prep
 	return preparedSavepoint{
 		Target: target,
 		summary: provider.PreparedSummary{
-			Restored:    composemodel.NewRestoreSummary(detail, target.Overwritten, undeclared),
+			Restored:    composemodel.NewRestoreSummary(detail, target.Notices, target.Overwritten, undeclared),
 			Detail:      encoded,
 			Overwritten: target.Overwritten,
 			Warnings:    composemodel.NewLeftoverVolumeNotices(target.Overwritten),

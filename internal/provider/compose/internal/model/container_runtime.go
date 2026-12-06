@@ -15,7 +15,11 @@
 package model
 
 import (
+	"fmt"
+
 	"github.com/moby/moby/api/types/system"
+
+	"github.com/greenmaskio/arcave/internal/model"
 )
 
 // podmanEngine is the component Podman's `docker version` names itself by.
@@ -31,6 +35,14 @@ const (
 	ContainerRuntimeDocker ContainerRuntimeKind = "docker"
 	ContainerRuntimePodman ContainerRuntimeKind = "podman"
 )
+
+// ContainerPlatform is what an engine runs inside, when arcave tells it apart; empty is a host of its own.
+type ContainerPlatform string
+
+const ContainerPlatformDockerDesktop ContainerPlatform = "docker-desktop"
+
+// NoticeCodeRuntimeChanged is a savepoint built on another engine or platform than it was taken on.
+const NoticeCodeRuntimeChanged model.NoticeCode = "runtime-changed"
 
 // ContainerRuntime is the engine a daemon answers as.
 type ContainerRuntime struct {
@@ -58,4 +70,43 @@ func NewContainerRuntime(version string, components []system.ComponentVersion) C
 // VM of its own, which is no engine kind of its own.
 func IsDockerDesktop(info system.Info) bool {
 	return info.OperatingSystem == dockerDesktopOperatingSystem
+}
+
+// NewContainerPlatform names the platform a `docker info` answer describes.
+func NewContainerPlatform(info system.Info) ContainerPlatform {
+	if IsDockerDesktop(info) {
+		return ContainerPlatformDockerDesktop
+	}
+	return ""
+}
+
+// CaptureRuntime is the engine and platform a savepoint is taken on. Its json tags are the record's.
+type CaptureRuntime struct {
+	Kind     ContainerRuntimeKind `json:"kind"`
+	Platform ContainerPlatform    `json:"platform,omitempty"`
+}
+
+// String names the runtime as a user knows it.
+func (m CaptureRuntime) String() string {
+	switch {
+	case m.Platform == ContainerPlatformDockerDesktop:
+		return "Docker Desktop"
+	case m.Kind == ContainerRuntimePodman:
+		return "Podman"
+	default:
+		return "Docker Engine"
+	}
+}
+
+// NewRuntimeChangedNotices say that a savepoint taken on one runtime is built on another; none
+// when both are the same.
+func NewRuntimeChangedNotices(taken, current CaptureRuntime) []model.Notice {
+	if taken == current {
+		return nil
+	}
+	return []model.Notice{{
+		Code:    NoticeCodeRuntimeChanged,
+		Message: fmt.Sprintf("the savepoint was taken on %s and is built on %s", taken, current),
+		Hint:    "bind mount paths and engine defaults may differ between them",
+	}}
 }

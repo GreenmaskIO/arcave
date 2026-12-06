@@ -61,6 +61,8 @@ type SavepointDetail struct {
 	Spec *SpecRef `json:"spec,omitempty"`
 	// NotCovered is what this savepoint does not hold; nil when it holds everything.
 	NotCovered *NotCovered `json:"not_covered,omitempty"`
+	// Runtime is what the savepoint was taken on.
+	Runtime CaptureRuntime `json:"runtime"`
 }
 
 // NewSavepointRecord is the record m is stored as: the header naming the provider, the body

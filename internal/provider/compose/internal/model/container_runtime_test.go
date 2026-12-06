@@ -19,6 +19,8 @@ import (
 
 	"github.com/moby/moby/api/types/system"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/greenmaskio/arcave/internal/model"
 )
 
 func TestNewContainerRuntime(t *testing.T) {
@@ -84,6 +86,72 @@ func TestIsDockerDesktop(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
 			got := IsDockerDesktop(tt.info)
+
+			// Assert
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestNewContainerPlatform(t *testing.T) {
+	tests := []struct {
+		name string
+		info system.Info
+		want ContainerPlatform
+	}{
+		{name: "Docker Desktop", info: system.Info{OperatingSystem: "Docker Desktop"}, want: ContainerPlatformDockerDesktop},
+		{name: "a Linux host's Docker", info: system.Info{OperatingSystem: "Ubuntu 24.04.1 LTS"}},
+		{name: "a Podman machine", info: system.Info{OperatingSystem: "fedora"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := NewContainerPlatform(tt.info)
+
+			// Assert
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestNewRuntimeChangedNotices(t *testing.T) {
+	var (
+		desktop = CaptureRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop}
+		engine  = CaptureRuntime{Kind: ContainerRuntimeDocker}
+		podman  = CaptureRuntime{Kind: ContainerRuntimePodman}
+	)
+	tests := []struct {
+		name    string
+		taken   CaptureRuntime
+		current CaptureRuntime
+		want    []model.Notice
+	}{
+		{name: "the same runtime", taken: desktop, current: desktop},
+		{
+			name:    "another platform",
+			taken:   desktop,
+			current: engine,
+			want: []model.Notice{{
+				Code:    NoticeCodeRuntimeChanged,
+				Message: "the savepoint was taken on Docker Desktop and is built on Docker Engine",
+				Hint:    "bind mount paths and engine defaults may differ between them",
+			}},
+		},
+		{
+			name:    "another engine",
+			taken:   podman,
+			current: engine,
+			want: []model.Notice{{
+				Code:    NoticeCodeRuntimeChanged,
+				Message: "the savepoint was taken on Podman and is built on Docker Engine",
+				Hint:    "bind mount paths and engine defaults may differ between them",
+			}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := NewRuntimeChangedNotices(tt.taken, tt.current)
 
 			// Assert
 			assert.Equal(t, tt.want, got)

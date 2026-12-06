@@ -87,6 +87,8 @@ A rollback that succeeded and could not write [the head marker](internals.md#the
 
 A named volume of the compose project that the savepoint neither declares nor holds — one added since it was taken — is kept with its data, and `restored.notices` names it with the code `volume-undeclared`: see [A volume added since the savepoint stays](rollback_and_deployment.md#a-volume-added-since-the-savepoint-stays).
 
+A savepoint taken on another runtime than the one it is rolled back on — Docker Desktop, Docker Engine or Podman — is warned of before anything is stopped, and `restored.notices` says it with the code `runtime-changed`, naming both: bind mount paths and engine defaults may differ between them. The rollback goes ahead.
+
 | Field | Meaning |
 |---|---|
 | `detail.volumes` | One entry per volume written back, as the savepoint recorded it. `type` is `named`, `bind` or `anon`, with the matching block. |
