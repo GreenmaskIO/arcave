@@ -82,6 +82,17 @@ func (s *Service) putInflightMarker(ctx context.Context, phase model.InflightPha
 	return s.inflightMarker.Put(ctx, s.newInflightMarker(phase, targetID, safety))
 }
 
+// putFirstInflightMarker writes a workflow's first marker on a revertContext: an interrupt landing
+// mid-write would leave a marker the daemon took while the call reports it failed, and no path
+// before the first destructive step clears one.
+func (s *Service) putFirstInflightMarker(
+	ctx context.Context, phase model.InflightPhase, targetID, safety model.SavepointID,
+) error {
+	ctx, cancel := revertContext(ctx)
+	defer cancel()
+	return s.putInflightMarker(ctx, phase, targetID, safety)
+}
+
 // newInflightMarker is the marker of the rollback restoring targetID, in phase.
 func (s *Service) newInflightMarker(phase model.InflightPhase, targetID, safety model.SavepointID) model.InflightMarker {
 	return model.InflightMarker{
