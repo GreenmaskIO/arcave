@@ -18,8 +18,9 @@ import (
 	"github.com/greenmaskio/arcave/internal/model"
 )
 
-// ResolveUpstream is the image c's compose file named: its own, its layer's labels on an arcave tag,
-// or a restored image under c's SystemLabelBaseImageRef; ok is false when none applies.
+// ResolveUpstream is the image c's compose file named: its own image, spelled as Docker does,
+// or its layer's labels on an arcave tag. ok is false for a layer carrying no labels or a
+// container with no config.
 func ResolveUpstream(res IntrospectionResult, c Container) (id ImageDigestID, ref string, ok bool) {
 	if c.Inspect.Config == nil {
 		return "", "", false
@@ -29,10 +30,7 @@ func ResolveUpstream(res IntrospectionResult, c Container) (id ImageDigestID, re
 	if !IsRestoredLayerTag(name) {
 		return c.ImageID(), string(name), true
 	}
-	if id, ref, ok := labelledUpstream(res, c.ImageID()); ok {
-		return id, ref, true
-	}
-	return restoredUpstream(res, c)
+	return labelledUpstream(res, c.ImageID())
 }
 
 // labelledUpstream is the upstream a committed layer's labels name. Only the id
@@ -48,18 +46,4 @@ func labelledUpstream(res IntrospectionResult, layerID ImageDigestID) (ImageDige
 		return "", "", false
 	}
 	return id, labels[string(SystemLabelBaseImageRef)], true
-}
-
-// restoredUpstream is c's own image when it is no layer — its labels name no base — and c names
-// the reference it was restored for.
-func restoredUpstream(res IntrospectionResult, c Container) (ImageDigestID, string, bool) {
-	inspect, ok := res.Images[c.ImageID()]
-	if !ok || (inspect.Config != nil && inspect.Config.Labels[string(SystemLabelBaseImageID)] != "") {
-		return "", "", false
-	}
-	ref := model.ImageRef(c.Inspect.Config.Labels[string(SystemLabelBaseImageRef)]).Familiar()
-	if ref == "" {
-		return "", "", false
-	}
-	return c.ImageID(), string(ref), true
 }

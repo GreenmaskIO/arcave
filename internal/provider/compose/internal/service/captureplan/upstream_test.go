@@ -182,15 +182,12 @@ func TestWarnOnComposeImageMismatch(t *testing.T) {
 }
 
 // Podman tags an image docker.io/library/…: the refs keep Docker's spelling, the one the
-// container's own already carries named once, and the tag a rollback put on it none.
+// container's own already carries named once.
 func TestNewImageCaptures_PodmanRepoTags(t *testing.T) {
 	// Arrange
 	introspection := composetest.DemoIntrospectionWithContainers()
 	upstream := introspection.Images[composetest.DemoUpstreamID]
-	upstream.RepoTags = []string{
-		"docker.io/library/" + composetest.DemoBaseImage, "registry:5000/mirror/postgres:16",
-		"docker.io/arcave/demo-db-postgres-16:sp-019e843e-1650-7000-8000-000000000000",
-	}
+	upstream.RepoTags = []string{"docker.io/library/" + composetest.DemoBaseImage, "registry:5000/mirror/postgres:16"}
 	introspection.Images[composetest.DemoUpstreamID] = upstream
 	containers := []composemodel.ContainerRef{
 		{Service: composetest.DemoService, Replica: 1, UpstreamImageID: composetest.DemoUpstreamID, UpstreamImageRef: composetest.DemoBaseImage},

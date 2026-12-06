@@ -234,17 +234,16 @@ func newImageCaptures(introspection composemodel.IntrospectionResult, containers
 }
 
 // newImageRefs is the container's own ref, then every tag of its image not already named,
-// each spelled as Docker does: Podman prefixes docker.io/. The arcave/…:sp- tag a rollback put on
-// it is no name of it.
+// each spelled as Docker does: Podman prefixes docker.io/.
 func newImageRefs(containerRef string, repoTags []string) []string {
 	var refs []string
 	if containerRef != "" {
 		refs = []string{containerRef}
 	}
 	for _, repoTag := range repoTags {
-		tag := model.ImageRef(repoTag).Familiar()
-		if !slices.Contains(refs, string(tag)) && !composemodel.IsRestoredLayerTag(tag) {
-			refs = append(refs, string(tag))
+		tag := string(model.ImageRef(repoTag).Familiar())
+		if !slices.Contains(refs, tag) {
+			refs = append(refs, tag)
 		}
 	}
 	return refs

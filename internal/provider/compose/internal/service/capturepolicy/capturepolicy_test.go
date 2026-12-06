@@ -105,16 +105,6 @@ func TestResolve(t *testing.T) {
 			wantDB:   defaultImages(),
 		},
 		{
-			name:     "an image restore label decides nothing a capture takes",
-			app:      map[string]string{string(composemodel.CaptureLabelImageRestore): "savepoint"},
-			db:       map[string]string{string(composemodel.CaptureLabelImageRestore): "current"},
-			wantBind: byConfig(composeconfig.SnapshotBackendFullCopy),
-			wantAnon: byConfig(composeconfig.SnapshotBackendFullCopy),
-			wantData: byConfig(composeconfig.SnapshotBackendFullCopy),
-			wantApp:  defaultImages(),
-			wantDB:   defaultImages(),
-		},
-		{
 			name: "a service left out takes its layer, upstream and own mounts, and a volume only it mounts",
 			app:  map[string]string{string(composemodel.CaptureLabelCapture): "false"},
 			db:   map[string]string{string(composemodel.CaptureLabelCapture): "false"},
@@ -277,8 +267,6 @@ func TestResolve_Refuses(t *testing.T) {
 			string(composemodel.CaptureLabelMountsCDC): "/app", string(composemodel.CaptureLabelMountsFullCopy): "/app"}, wantMsg: "listed for both"},
 		{name: "an unknown capture mode", app: map[string]string{string(composemodel.CaptureLabelCaptureMode): "freeze"},
 			wantMsg: `arcave.capture.mode="freeze" on service app: want stop, pause or live`},
-		{name: "an unknown image restore", app: map[string]string{string(composemodel.CaptureLabelImageRestore): "latest"},
-			wantMsg: `arcave.image.restore="latest" on service app: want current or savepoint`},
 		{name: "a target both included and excluded", app: map[string]string{
 			string(composemodel.CaptureLabelMountsInclude): "/app", string(composemodel.CaptureLabelMountsExclude): "/app"}, wantMsg: "also in arcave.mounts.exclude"},
 	}

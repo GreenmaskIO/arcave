@@ -81,15 +81,15 @@ func TestRollback_OverAContainerARebuildLeftBehind(t *testing.T) {
 	assert.Equal(t, "v1", env.readBuild(t))
 }
 
-// arcave.image.restore: savepoint puts back the build the savepoint recorded, on an arcave tag, the
-// user's own tag left on the rebuild; the next savepoint names the image by the user's tag.
-func TestRollback_PutsTheSavepointsBuildBack(t *testing.T) {
+// A service whose writable layer is left out keeps the rebuild over a rollback: the data goes back,
+// the code stays.
+func TestRollback_KeepsTheRebuildOfAServiceWithoutItsLayer(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
 	daemon := daemontest.NewClient(t)
 	requireComposeCLI(t, minComposeCLIVersion)
-	env := newBuiltImageEnv(t, daemon, `arcave.writable-layer.capture: "false", arcave.image.restore: savepoint`)
+	env := newBuiltImageEnv(t, daemon, `arcave.writable-layer.capture: "false"`)
 	env.build(t, "v1", "up", "-d", "--wait")
 	runArcave(t, env.projectRoot, nil, "-p", env.project, "savepoint", "create", "before")
 	env.build(t, "v2", "up", "-d", "--wait")
@@ -99,13 +99,7 @@ func TestRollback_PutsTheSavepointsBuildBack(t *testing.T) {
 	runArcave(t, env.projectRoot, nil, "-p", env.project, "rollback", "before")
 
 	// Assert
-	assert.Equal(t, "v1", env.readBuild(t))
-	assert.NotEqual(t, env.tagImage(t), env.containerImage(t), "the user's tag stays on the rebuild")
-	next := detailOf(t, decode[model.Savepoint](t, runArcave(t, env.projectRoot, nil, "-p", env.project, "savepoint", "create", "next")))
-	require.Len(t, next.Images, 1)
-	assert.Equal(t, []string{env.project + "-app:dev"}, next.Images[0].Refs)
-	assert.True(t, next.Images[0].Stored, "the image is in the store")
-	assert.True(t, next.NotCovered == nil || len(next.NotCovered.UnresolvedImages) == 0, "the image is named")
+	assert.Equal(t, "v2", env.readBuild(t))
 }
 
 // builtImageEnv is a compose project built from a Dockerfile, and the arcave project over it.
@@ -164,13 +158,4 @@ func (e *builtImageEnv) containerImage(t *testing.T) string {
 	inspect, err := e.daemon.ContainerInspect(t.Context(), e.project+"-app-1", client.ContainerInspectOptions{})
 	require.NoError(t, err)
 	return inspect.Container.Image
-}
-
-// tagImage is the id of the image the user's tag names.
-func (e *builtImageEnv) tagImage(t *testing.T) string {
-	t.Helper()
-
-	inspect, err := e.daemon.ImageInspect(t.Context(), e.project+"-app:dev")
-	require.NoError(t, err)
-	return inspect.ID
 }

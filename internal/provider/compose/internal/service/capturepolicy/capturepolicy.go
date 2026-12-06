@@ -40,7 +40,7 @@ var (
 		composemodel.CaptureLabelCapture, composemodel.CaptureLabelVolumeBackend, composemodel.CaptureLabelMountsExclude,
 		composemodel.CaptureLabelMountsInclude, composemodel.CaptureLabelMountsFullCopy, composemodel.CaptureLabelMountsCDC,
 		composemodel.CaptureLabelWritableLayerCapture, composemodel.CaptureLabelWritableLayerBackend, composemodel.CaptureLabelImageCapture,
-		composemodel.CaptureLabelImageRestore, composemodel.CaptureLabelCaptureMode,
+		composemodel.CaptureLabelCaptureMode,
 		composemodel.CaptureLabelHookPreCapture, composemodel.CaptureLabelHookPreCaptureUser,
 		composemodel.CaptureLabelHookPreCaptureTimeout, composemodel.CaptureLabelHookPreCaptureOnError,
 		composemodel.CaptureLabelHookPostCapture, composemodel.CaptureLabelHookPostCaptureUser,
@@ -261,12 +261,6 @@ func parseServiceLabels(
 				where, composemodel.CaptureLabelCaptureMode, value, "want stop, pause or live")
 		}
 		labels.mode = &mode
-	}
-	if value, ok := raw[string(composemodel.CaptureLabelImageRestore)]; ok {
-		if _, ok := composemodel.ParseImageRestore(value); !ok {
-			return serviceLabels{}, newInvalidLabelError(
-				where, composemodel.CaptureLabelImageRestore, value, "want current or savepoint")
-		}
 	}
 	if labels.preCapture, err = parseHookLabels(raw, composemodel.HookPhasePreCapture, where); err != nil {
 		return serviceLabels{}, err

@@ -329,47 +329,6 @@ func TestEngine_ImageExists(t *testing.T) {
 	}
 }
 
-func TestEngine_ImageRefID(t *testing.T) {
-	const imageID = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	hardErr := errors.New("daemon closed")
-
-	tests := []struct {
-		name       string
-		inspected  string
-		inspectErr error
-		want       composemodel.ImageDigestID
-		wantFound  bool
-		wantErr    error
-	}{
-		{name: "the ref names an image", inspected: imageID, want: imageID, wantFound: true},
-		{name: "the ref names none", inspectErr: cerrdefs.ErrNotFound},
-		{name: "the daemon cannot say", inspectErr: hardErr, wantErr: hardErr},
-		{name: "the daemon reports no id", inspected: "abc", wantErr: composemodel.ErrInvalidDigestID},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			api := &mockAPI{}
-			api.On("ImageInspect", mock.Anything, "app:dev").
-				Return(image.InspectResponse{ID: tt.inspected}, tt.inspectErr).Once()
-			e := &Engine{api: api}
-
-			// Act
-			got, found, err := e.ImageRefID(context.Background(), "app:dev")
-
-			// Assert
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-			} else {
-				require.NoError(t, err)
-			}
-			assert.Equal(t, tt.want, got)
-			assert.Equal(t, tt.wantFound, found)
-			api.AssertExpectations(t)
-		})
-	}
-}
-
 // trackedBody reports whether the load response was read to the end and closed.
 type trackedBody struct {
 	io.ReadCloser

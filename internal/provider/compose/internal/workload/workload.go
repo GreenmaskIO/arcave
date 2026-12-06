@@ -107,8 +107,6 @@ type daemon interface {
 	// running is composemodel.ErrContainerNotRunning.
 	ExecInContainer(ctx context.Context, id string, spec composemodel.ExecSpec) (composemodel.ExecResult, error)
 	ImageRefExists(ctx context.Context, ref string) (bool, error)
-	ImageRefID(ctx context.Context, ref string) (composemodel.ImageDigestID, bool, error)
-	TagImage(ctx context.Context, imageID composemodel.ImageDigestID, ref string) error
 	RecreateWithImage(ctx context.Context, containerID string, as composemodel.ReplicaIdentity, imageRef string) (string, error)
 	ReadNetworkContainers(ctx context.Context, name string) ([]string, error)
 	RemoveVolume(ctx context.Context, name string) error
@@ -187,8 +185,8 @@ func newComposeWorkload(deps Deps) *composeWorkload {
 		preparer: prepare.New(prepare.Deps{
 			SpecReader:      deps.SavepointRepo,
 			SpecParser:      deps.SpecCodec,
-			ImageRestorer:   deps.ImageBackend,
-			ImageEngine:     deps.Daemon,
+			LayerRestorer:   deps.ImageBackend,
+			ImageLookup:     deps.Daemon,
 			BackendRegistry: deps.BackendRegistry,
 			Store:           deps.Store,
 			LeftoverVolumes: deps.LeftoverVolumes,

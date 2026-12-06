@@ -71,7 +71,7 @@ func (s *Preparer) restoreWritableLayers(
 
 			started := time.Now()
 			log.Debug().Msg("writable layer restore started")
-			image, err := s.imageRestorer.RestoreWritableLayer(opCtx, composemodel.WritableLayerRestoreRequest{
+			image, err := s.layerRestorer.RestoreWritableLayer(opCtx, composemodel.WritableLayerRestoreRequest{
 				SnapshotID: savepoint.Header.ID,
 				Layer:      capture,
 				Tag:        restoredLayerTag(composeProject, savepoint.Header.ID, capture),
@@ -105,7 +105,7 @@ func (s *Preparer) requireImages(ctx context.Context, project *types.Project, re
 			slices.ContainsFunc(restored, func(r composemodel.WritableLayerRestoreResult) bool { return r.Service == name }) {
 			continue
 		}
-		present, err := s.imageEngine.ImageRefExists(ctx, svc.Image)
+		present, err := s.imageLookup.ImageRefExists(ctx, svc.Image)
 		if err != nil {
 			return err
 		}
@@ -146,35 +146,28 @@ func retargetImages(project *types.Project, restored []composemodel.WritableLaye
 // repository carries the identity and the tag the savepoint, so `docker images`
 // reads as one row per savepoint under a row per replica.
 func restoredLayerTag(composeProject string, snapshotID model.SavepointID, capture composemodel.WritableLayer) string {
-	identity := joinSegments(refSegment(composeProject), refSegment(capture.Service), strconv.Itoa(capture.Replica))
-	return restoredImageRepository(capture.UpstreamImageRef, identity) + ":" + composemodel.RestoredLayerTagPrefix + snapshotID.String()
+	return restoredImageRepository(composeProject, capture) + ":" + composemodel.RestoredLayerTagPrefix + snapshotID.String()
 }
 
-// restoredImageTag names one service's image a rollback put back from the savepoint:
-// arcave/<project>-<service>_image-<image>:sp-<savepoint id>. refSegment leaves no underscore, so
-// no layer's tag can take the same name.
-func restoredImageTag(composeProject string, snapshotID model.SavepointID, service, imageRef string) string {
-	identity := joinSegments(refSegment(composeProject), refSegment(service)) + "_image"
-	return restoredImageRepository(imageRef, identity) + ":" + composemodel.RestoredLayerTagPrefix + snapshotID.String()
-}
+// restoredImageRepository builds the repository half and keeps it addressable: the
+// base image is the one segment carrying no identity, so it is what gets cut when
+// the name would pass docker's cap, and the replica is still named without it.
+func restoredImageRepository(composeProject string, capture composemodel.WritableLayer) string {
+	identity := composemodel.RestoredLayerTagNamespace + "/" +
+		joinSegments(refSegment(composeProject), refSegment(capture.Service), strconv.Itoa(capture.Replica))
 
-// restoredImageRepository builds the repository half out of the identity segments and the base
-// image; the base image, carrying no identity, is what gets cut past docker's length cap.
-func restoredImageRepository(baseRef, identity string) string {
-	repository := composemodel.RestoredLayerTagNamespace + "/" + identity
-
-	base := refSegment(baseRef)
-	room := maxRepositoryPath - len(repository) - 1
+	base := refSegment(capture.UpstreamImageRef)
+	room := maxRepositoryPath - len(identity) - 1
 	if base == "" || room <= 0 {
-		return repository
+		return identity
 	}
 	if len(base) > room {
 		base = strings.TrimRight(base[:room], "-")
 	}
 	if base == "" {
-		return repository
+		return identity
 	}
-	return repository + "-" + base
+	return identity + "-" + base
 }
 
 // joinSegments joins on the one separator refSegment leaves behind and drops the

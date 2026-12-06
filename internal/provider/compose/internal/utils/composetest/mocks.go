@@ -109,15 +109,6 @@ func (m *MockDaemon) ImageRefExists(ctx context.Context, ref string) (bool, erro
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockDaemon) ImageRefID(ctx context.Context, ref string) (composemodel.ImageDigestID, bool, error) {
-	args := m.Called(ctx, ref)
-	return args.Get(0).(composemodel.ImageDigestID), args.Bool(1), args.Error(2)
-}
-
-func (m *MockDaemon) TagImage(ctx context.Context, imageID composemodel.ImageDigestID, ref string) error {
-	return m.Called(ctx, imageID, ref).Error(0)
-}
-
 func (m *MockDaemon) ReadNetworkContainers(ctx context.Context, name string) ([]string, error) {
 	args := m.Called(ctx, name)
 	return args.Get(0).([]string), args.Error(1)

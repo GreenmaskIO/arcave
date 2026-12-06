@@ -23,7 +23,6 @@ On a **service** (`services.<name>.labels`):
 | `arcave.writable-layer.capture` | `true` / `false` | The writable layers of the service's containers. |
 | `arcave.writable-layer.backend` | `dedupcopy` / `fullcopy` | How those layers are stored; see [`writable_layers`](configuration.md#writable_layers). |
 | `arcave.image.capture` | `true` / `false` | The bytes of the image the service's `image:` names. |
-| `arcave.image.restore` | `current` / `savepoint` | The build a rollback puts a service on when the savepoint holds no writable layer of it: what its `image:` names then (`current`, the default), or the image the savepoint recorded (`savepoint`); see [A service you rebuild](what_a_savepoint_holds.md#a-service-you-rebuild). It decides nothing a savepoint captures. |
 | `arcave.capture.mode` | `stop` / `pause` / `live` | How the service is held still while a savepoint captures it; see [Capture modes](capture_modes.md). |
 | `arcave.hook.pre-capture` | a command | Run in each running replica before the service is held still; see [Hooks](hooks.md#preparing-the-application). |
 | `arcave.hook.post-capture` | a command | Run in each replica once the project is back. |
@@ -57,7 +56,7 @@ A named volume several services mount is left out if any of them excludes its ta
 
 ## Where the labels are read
 
-arcave reads the running compose project, not your compose file: a service's labels come from its first container, a named volume's from the volume as Docker created it. A changed service label takes effect once `docker compose up` has recreated the containers. A rollback reads `arcave.image.restore` from the savepoint, as the label stood when it was taken. Docker cannot relabel an existing volume, so for a named volume that already exists, put `arcave.mounts.exclude` on the service mounting it instead.
+arcave reads the running compose project, not your compose file: a service's labels come from its first container, a named volume's from the volume as Docker created it. A changed service label takes effect once `docker compose up` has recreated the containers. Docker cannot relabel an existing volume, so for a named volume that already exists, put `arcave.mounts.exclude` on the service mounting it instead.
 
 ## Examples
 
@@ -134,7 +133,7 @@ Everything a savepoint did not capture is listed in the record's `detail.not_cov
 A rollback puts back what the savepoint holds, whatever the labels say now:
 
 - **An excluded anonymous volume comes back empty**, because the rollback rebuilds the container and nothing is restored into it. An excluded named volume or bind keeps whatever it holds at the time of the rollback.
-- **A container whose layer was not captured** is rebuilt from its service's image, without the changes it made to its own filesystem: the image its tag names at the time of the rollback, unless `arcave.image.restore: savepoint`.
+- **A container whose layer was not captured** is rebuilt from its service's image, without the changes it made to its own filesystem.
 - **A service whose image was not captured** needs the image in the daemon or a registry that serves it. An image no registry holds — one built locally — and the daemon no longer has is refused before anything is stopped.
 
 Each savepoint's recorded spec carries `io.arcave.capture.*` labels stating what arcave decided for every unit and why; they are arcave's own and are never read as policy.

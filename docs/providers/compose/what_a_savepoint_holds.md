@@ -57,7 +57,7 @@ A label arcave cannot read fails `savepoint create` before anything is stopped. 
 
 **A container still on the old build.** On Docker's containerd image store, the old image is gone from Docker once the tag moves, while the container keeps running on it. `savepoint create` and `rollback` load it back from the store when an earlier savepoint of the session stored it, and capture as usual. When none did, the container's writable layer can't be committed: the savepoint leaves it out, lists it in `detail.not_covered.writable_layers` with the reason `image_gone` and warns, and a rollback to that savepoint creates the container fresh from what the tag names then.
 
-**Which build a rollback puts back.** A service whose writable layer the savepoint holds comes back on that layer, so on the build the savepoint was taken on. A service without one — `arcave.writable-layer.capture: "false"` — is built on what its `image:` names at the time of the rollback: the data goes back, the code stays. Label it `arcave.image.restore: savepoint` to build it on the image the savepoint recorded instead. When the tag names another build, the rollback loads that image from the store and runs the container on `arcave/<project>-<service>_image-<image>:sp-<savepoint-id>`; your own tag stays on your new build, and your next `docker compose up` goes back to it. The label is read from the savepoint, as the compose file said when it was taken.
+**Which build a rollback puts back.** A service whose writable layer the savepoint holds comes back on that layer, so on the build the savepoint was taken on. A service without one — `arcave.writable-layer.capture: "false"` — is built on what its `image:` names at the time of the rollback: the data goes back, the code stays.
 
 ## Limits
 
@@ -71,12 +71,8 @@ A label arcave cannot read fails `savepoint create` before anything is stopped. 
 
 [Capture labels](capture_labels.md) and the config's [`capture`](configuration.md#capture) section can leave volumes, container files and images out of a savepoint. A rollback can't put back what was left out: an excluded anonymous volume comes back empty, and an excluded named volume or bind keeps what it holds at the time. The savepoint lists what it left out in `detail.not_covered`, and [`arcave status`](../../reference/cli/status.md) of its deployment says what the rollback did not put back.
 
-A service whose container files were left out is rebuilt from what its `image:` names at the time of the rollback, so that image must be in Docker or in a registry; under `arcave.image.restore: savepoint`, the image the savepoint recorded must be in Docker or in the store. If it is not, the rollback is refused before anything stops.
+A service whose container files were left out is rebuilt from what its `image:` names at the time of the rollback, so that image must be in Docker or in a registry. If it is in neither, the rollback is refused before anything stops.
 
 ### A savepoint taken while a container runs on a dropped build
 
 When the image a container runs on is gone from Docker and no savepoint of the session stored it, the savepoint holds no writable layer of that container, and it can't tell the settings your compose file declared from the ones the old build carried: the old build's `ENV`, `CMD` and `ENTRYPOINT` are recorded as declared, and `arcave.*` labels the old build's Dockerfile set (`LABEL`) do not apply to that capture. A rollback to that savepoint puts them on whatever build the tag names then. Take a savepoint before you rebuild, or run `docker compose up -d` after the build so the container runs on it.
-
-### The tag of a restored image stays after `down` and gc
-
-The `arcave/…:sp-<savepoint-id>` tag a rollback puts on an image under `arcave.image.restore: savepoint` names no arcave project, so `arcave down` and `arcave gc` leave it, one per savepoint rolled back to: gc counts it as unattributed. `docker rmi` removes it once no container uses it; the store still holds the image.
