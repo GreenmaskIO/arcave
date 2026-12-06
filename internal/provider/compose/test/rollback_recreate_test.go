@@ -154,7 +154,7 @@ func TestRollback_RebuiltReplicaKeepsItsMountsAndLogSize(t *testing.T) {
 func (e *imageRollbackEnv) storedMounts(t *testing.T, containerID string) []libpod.Mount {
 	t.Helper()
 
-	runtime, err := dockerclient.ReadRuntime(e.ctx, e.daemon)
+	runtime, _, err := dockerclient.ReadRuntime(e.ctx, e.daemon)
 	require.NoError(t, err)
 	if runtime.Kind != composemodel.ContainerRuntimePodman {
 		return nil

@@ -31,15 +31,14 @@ type RestoreDetail struct {
 	WritableLayers []WritableLayerRestoreResult `json:"writable_layers,omitempty"`
 }
 
-// NewRestoreSummary sums detail up: volumes always, layers when it restores any, and its notices,
-// the leftover volumes it overwrites first, then the undeclared ones it keeps.
-func NewRestoreSummary(detail RestoreDetail, leftover, undeclared []string) model.RestoreSummary {
+// NewRestoreSummary sums detail up: volumes always, layers when it restores any, and its notices:
+// what preparing warned of, the leftover volumes it overwrites, then the undeclared ones it keeps.
+func NewRestoreSummary(detail RestoreDetail, prepared []model.Notice, leftover, undeclared []string) model.RestoreSummary {
 	units := []model.UnitTotal{{Kind: model.UnitKindVolumes, Count: len(detail.Volumes)}}
 	if len(detail.WritableLayers) > 0 {
 		units = append(units, model.UnitTotal{Kind: model.UnitKindLayers, Count: len(detail.WritableLayers)})
 	}
-	notices := NewLeftoverVolumeNotices(leftover)
-	notices = append(notices, newUndeclaredVolumeNotices(undeclared)...)
+	notices := slices.Concat(prepared, NewLeftoverVolumeNotices(leftover), newUndeclaredVolumeNotices(undeclared))
 	if len(detail.WritableLayers) > 0 {
 		notices = append(notices, model.Notice{
 			Message: "the containers run on the savepoint's writable layers",

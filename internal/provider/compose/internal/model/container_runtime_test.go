@@ -19,6 +19,8 @@ import (
 
 	"github.com/moby/moby/api/types/system"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/greenmaskio/arcave/internal/model"
 )
 
 func TestNewContainerRuntime(t *testing.T) {
@@ -26,8 +28,15 @@ func TestNewContainerRuntime(t *testing.T) {
 		name       string
 		version    string
 		components []system.ComponentVersion
+		info       system.Info
 		want       ContainerRuntime
 	}{
+		{
+			name:    "Docker Desktop, by its info",
+			version: "29.8.2",
+			info:    system.Info{OperatingSystem: "Docker Desktop"},
+			want:    ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "29.8.2"},
+		},
 		{
 			name:    "Docker",
 			version: "29.8.2",
@@ -61,7 +70,7 @@ func TestNewContainerRuntime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NewContainerRuntime(tt.version, tt.components)
+			got := NewContainerRuntime(tt.version, tt.components, tt.info)
 
 			// Assert
 			assert.Equal(t, tt.want, got)
@@ -84,6 +93,53 @@ func TestIsDockerDesktop(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
 			got := IsDockerDesktop(tt.info)
+
+			// Assert
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestNewRuntimeChangedNotices(t *testing.T) {
+	var (
+		desktop  = ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "29.8.2"}
+		upgraded = ContainerRuntime{Kind: ContainerRuntimeDocker, Platform: ContainerPlatformDockerDesktop, Version: "30.0.0"}
+		engine   = ContainerRuntime{Kind: ContainerRuntimeDocker, Version: "29.8.2"}
+		podman   = ContainerRuntime{Kind: ContainerRuntimePodman, Version: "6.1.4"}
+	)
+	tests := []struct {
+		name    string
+		taken   ContainerRuntime
+		current ContainerRuntime
+		want    []model.Notice
+	}{
+		{name: "the same runtime", taken: desktop, current: desktop},
+		{name: "another version of the same runtime", taken: desktop, current: upgraded},
+		{
+			name:    "another platform",
+			taken:   desktop,
+			current: engine,
+			want: []model.Notice{{
+				Code:    NoticeCodeRuntimeChanged,
+				Message: "the savepoint was taken on Docker Desktop and is built on Docker Engine",
+				Hint:    "bind mount paths and engine defaults may differ between them",
+			}},
+		},
+		{
+			name:    "another engine",
+			taken:   podman,
+			current: engine,
+			want: []model.Notice{{
+				Code:    NoticeCodeRuntimeChanged,
+				Message: "the savepoint was taken on Podman and is built on Docker Engine",
+				Hint:    "bind mount paths and engine defaults may differ between them",
+			}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := NewRuntimeChangedNotices(tt.taken, tt.current)
 
 			// Assert
 			assert.Equal(t, tt.want, got)

@@ -15,7 +15,11 @@
 package model
 
 import (
+	"fmt"
+
 	"github.com/moby/moby/api/types/system"
+
+	"github.com/greenmaskio/arcave/internal/model"
 )
 
 // podmanEngine is the component Podman's `docker version` names itself by.
@@ -32,25 +36,54 @@ const (
 	ContainerRuntimePodman ContainerRuntimeKind = "podman"
 )
 
-// ContainerRuntime is the engine a daemon answers as.
+// ContainerPlatform is what an engine runs inside, when arcave tells it apart; empty is a host of its own.
+type ContainerPlatform string
+
+const ContainerPlatformDockerDesktop ContainerPlatform = "docker-desktop"
+
+// NoticeCodeRuntimeChanged is a savepoint built on another engine or platform than it was taken on.
+const NoticeCodeRuntimeChanged model.NoticeCode = "runtime-changed"
+
+// ContainerRuntime is the engine a daemon answers as and what it runs inside. Its json tags are
+// a savepoint record's.
 type ContainerRuntime struct {
-	Kind ContainerRuntimeKind
+	Kind     ContainerRuntimeKind `json:"kind"`
+	Platform ContainerPlatform    `json:"platform,omitempty"`
 	// Version is the daemon's version as `docker version` reports it.
-	Version string
+	Version string `json:"version"`
 }
 
-// NewContainerRuntime names the engine a `docker version` answer describes: Podman when
-// a component names itself so, Docker otherwise.
-func NewContainerRuntime(version string, components []system.ComponentVersion) ContainerRuntime {
-	kind := ContainerRuntimeDocker
+// NewContainerRuntime names the engine a `docker version` answer describes — Podman when a
+// component names itself so, Docker otherwise — and the platform its `docker info` does.
+func NewContainerRuntime(version string, components []system.ComponentVersion, info system.Info) ContainerRuntime {
+	var (
+		kind     = ContainerRuntimeDocker
+		platform ContainerPlatform
+	)
 	for _, component := range components {
 		if component.Name == podmanEngine {
 			kind = ContainerRuntimePodman
 		}
 	}
+	if IsDockerDesktop(info) {
+		platform = ContainerPlatformDockerDesktop
+	}
 	return ContainerRuntime{
-		Kind:    kind,
-		Version: version,
+		Kind:     kind,
+		Platform: platform,
+		Version:  version,
+	}
+}
+
+// String names the runtime as a user knows it.
+func (m ContainerRuntime) String() string {
+	switch {
+	case m.Platform == ContainerPlatformDockerDesktop:
+		return "Docker Desktop"
+	case m.Kind == ContainerRuntimePodman:
+		return "Podman"
+	default:
+		return "Docker Engine"
 	}
 }
 
@@ -58,4 +91,17 @@ func NewContainerRuntime(version string, components []system.ComponentVersion) C
 // VM of its own, which is no engine kind of its own.
 func IsDockerDesktop(info system.Info) bool {
 	return info.OperatingSystem == dockerDesktopOperatingSystem
+}
+
+// NewRuntimeChangedNotices say that a savepoint taken on one engine or platform is built on
+// another, whatever their versions; none when both are the same.
+func NewRuntimeChangedNotices(taken, current ContainerRuntime) []model.Notice {
+	if taken.Kind == current.Kind && taken.Platform == current.Platform {
+		return nil
+	}
+	return []model.Notice{{
+		Code:    NoticeCodeRuntimeChanged,
+		Message: fmt.Sprintf("the savepoint was taken on %s and is built on %s", taken, current),
+		Hint:    "bind mount paths and engine defaults may differ between them",
+	}}
 }

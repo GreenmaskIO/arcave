@@ -51,7 +51,7 @@ func newLibpodClient(t *testing.T, api *client.Client, version string) *libpod.C
 // isPodman reports whether api's daemon is Podman.
 func isPodman(t *testing.T, api *client.Client) bool {
 	t.Helper()
-	runtime, err := dockerclient.ReadRuntime(context.Background(), api)
+	runtime, _, err := dockerclient.ReadRuntime(context.Background(), api)
 	require.NoError(t, err)
 	return runtime.Kind == composemodel.ContainerRuntimePodman
 }

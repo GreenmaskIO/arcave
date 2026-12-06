@@ -38,16 +38,14 @@ import (
 
 // Profile is everything that differs by the engine behind the daemon.
 type Profile struct {
-	// Kind is the engine.
-	Kind composemodel.ContainerRuntimeKind
+	// Runtime is the engine and what it runs inside; MinDaemonMajor judges its version.
+	Runtime composemodel.ContainerRuntime
 	// API is the daemon's Docker API, answering as Docker would; introspection and Engine read through it.
 	API client.APIClient
 	// Engine is what a workflow reaches the daemon through, but for a volume's stream.
 	Engine *docker.Engine
 	// Volumes is how a volume leaves the daemon: Engine itself, or Podman's export over it.
 	Volumes fullcopy.VolumeStreamer
-	// Version is the version the engine reports; MinDaemonMajor judges it.
-	Version string
 	// MinDaemonMajor is the oldest version of the engine a workflow runs on; 0 requires none.
 	MinDaemonMajor int
 	// Assembler leaves out of a spec what the engine stamps by itself.
@@ -57,7 +55,7 @@ type Profile struct {
 // Read asks the daemon api answers for which engine it is and chooses the profile for it; endpoint
 // is where api reaches it.
 func Read(ctx context.Context, api client.APIClient, endpoint dockercontext.Endpoint) (Profile, error) {
-	runtime, info, err := readEngine(ctx, api)
+	runtime, info, err := docker.ReadRuntime(ctx, api)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -81,42 +79,27 @@ func New(
 		podmanAPI := podman.NewAPI(api, libpodClient)
 		engine := docker.NewEngine(podmanAPI)
 		return Profile{
-			Kind:           runtime.Kind,
+			Runtime:        runtime,
 			API:            podmanAPI,
 			Engine:         engine,
 			Volumes:        podman.NewEngine(engine),
-			Version:        runtime.Version,
 			MinDaemonMajor: 0,
 			Assembler:      composespec.NewAssembler(composespec.NewPodmanStamps(info)),
 		}, nil
 	default:
-		if composemodel.IsDockerDesktop(info) {
+		if runtime.Platform == composemodel.ContainerPlatformDockerDesktop {
 			api = dockerdesktop.NewAPI(api)
 		}
 		engine := docker.NewEngine(api)
 		return Profile{
-			Kind:           runtime.Kind,
+			Runtime:        runtime,
 			API:            api,
 			Engine:         engine,
 			Volumes:        engine,
-			Version:        runtime.Version,
 			MinDaemonMajor: dedupcopy.MinDaemonMajor,
 			Assembler:      composespec.NewAssembler(composespec.NewDockerStamps(info)),
 		}, nil
 	}
-}
-
-// readEngine asks the daemon which engine it is and what `docker info` says of it.
-func readEngine(ctx context.Context, api client.APIClient) (composemodel.ContainerRuntime, system.Info, error) {
-	runtime, err := docker.ReadRuntime(ctx, api)
-	if err != nil {
-		return composemodel.ContainerRuntime{}, system.Info{}, err
-	}
-	info, err := api.Info(ctx, client.InfoOptions{})
-	if err != nil {
-		return composemodel.ContainerRuntime{}, system.Info{}, fmt.Errorf("read the daemon info: %w", err)
-	}
-	return runtime, info.Info, nil
 }
 
 // isHTTPHost reports whether host, which only a context can spell so, names http or https.

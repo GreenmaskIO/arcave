@@ -29,6 +29,12 @@ import (
 type fakeVersionReader struct {
 	version client.ServerVersionResult
 	err     error
+	info    system.Info
+	infoErr error
+}
+
+func (f fakeVersionReader) Info(context.Context, client.InfoOptions) (client.SystemInfoResult, error) {
+	return client.SystemInfoResult{Info: f.info}, f.infoErr
 }
 
 func (f fakeVersionReader) ServerVersion(context.Context, client.ServerVersionOptions) (client.ServerVersionResult, error) {
@@ -41,23 +47,36 @@ func TestReadRuntime(t *testing.T) {
 		Version:    "6.1.4",
 		Components: []system.ComponentVersion{{Name: "Podman Engine", Version: "6.1.4"}},
 	}
+	desktop := system.Info{OperatingSystem: "Docker Desktop"}
 	tests := []struct {
-		name    string
-		reader  fakeVersionReader
-		want    composemodel.ContainerRuntime
-		wantErr error
+		name     string
+		reader   fakeVersionReader
+		want     composemodel.ContainerRuntime
+		wantInfo system.Info
+		wantErr  error
 	}{
 		{
 			name:   "the daemon's answer, named",
 			reader: fakeVersionReader{version: podman},
 			want:   composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimePodman, Version: "6.1.4"},
 		},
+		{
+			name:   "Docker Desktop, by its info",
+			reader: fakeVersionReader{version: client.ServerVersionResult{Version: "29.8.2"}, info: desktop},
+			want: composemodel.ContainerRuntime{
+				Kind:     composemodel.ContainerRuntimeDocker,
+				Platform: composemodel.ContainerPlatformDockerDesktop,
+				Version:  "29.8.2",
+			},
+			wantInfo: desktop,
+		},
 		{name: "a daemon that does not answer", reader: fakeVersionReader{err: unreachable}, wantErr: unreachable},
+		{name: "a daemon that gives no info", reader: fakeVersionReader{version: podman, infoErr: unreachable}, wantErr: unreachable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := ReadRuntime(context.Background(), tt.reader)
+			got, info, err := ReadRuntime(context.Background(), tt.reader)
 
 			// Assert
 			if tt.wantErr != nil {
@@ -66,6 +85,7 @@ func TestReadRuntime(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantInfo, info)
 		})
 	}
 }

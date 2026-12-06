@@ -23,16 +23,18 @@ import (
 	"github.com/greenmaskio/arcave/internal/model"
 )
 
-// Volumes are counted always and layers when restored; the leftover volumes are said first, the
-// writable layers' hint after.
+// Volumes are counted always and layers when restored; what preparing warned of is said first, the
+// leftover volumes next, the writable layers' hint last.
 func TestNewRestoreSummary(t *testing.T) {
 	layersHint := model.Notice{
 		Message: "the containers run on the savepoint's writable layers",
 		Hint:    "`docker compose up` of your compose file recreates them on its images and drops those layers",
 	}
+	runtimeChanged := model.Notice{Code: NoticeCodeRuntimeChanged, Message: "the savepoint was taken on Podman"}
 	tests := []struct {
 		name       string
 		detail     RestoreDetail
+		prepared   []model.Notice
 		leftover   []string
 		undeclared []string
 		want       model.RestoreSummary
@@ -71,11 +73,20 @@ func TestNewRestoreSummary(t *testing.T) {
 					layersHint),
 			},
 		},
+		{
+			name:     "what preparing warned of, then the leftover volumes",
+			prepared: []model.Notice{runtimeChanged},
+			leftover: []string{"shop_pgdata"},
+			want: model.RestoreSummary{
+				Units:   []model.UnitTotal{{Kind: model.UnitKindVolumes}},
+				Notices: append([]model.Notice{runtimeChanged}, NewLeftoverVolumeNotices([]string{"shop_pgdata"})...),
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NewRestoreSummary(tt.detail, tt.leftover, tt.undeclared)
+			got := NewRestoreSummary(tt.detail, tt.prepared, tt.leftover, tt.undeclared)
 
 			// Assert
 			assert.Equal(t, tt.want, got)

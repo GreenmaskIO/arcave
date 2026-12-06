@@ -354,7 +354,7 @@ func TestSurveyed_Drop(t *testing.T) {
 // A daemon the build cannot run on refuses the prepare, before anything is loaded.
 func TestSurveyed_PrepareSavepoint_RefusesAnOldDaemon(t *testing.T) {
 	// Arrange: the repository carries no expectation, so a load fails the test.
-	svc, doubles := newDropWorkload(Deps{DaemonVersion: "24.0.7", MinDaemonMajor: 25})
+	svc, doubles := newDropWorkload(Deps{Runtime: composemodel.ContainerRuntime{Version: "24.0.7"}, MinDaemonMajor: 25})
 	surveyed := survey(t, svc, doubles, resourcesOf(map[string]string{}))
 
 	// Act

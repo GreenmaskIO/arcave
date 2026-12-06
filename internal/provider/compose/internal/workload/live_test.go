@@ -204,6 +204,52 @@ func TestLive_PrepareSavepoint_UndeclaredVolume(t *testing.T) {
 	codec.AssertExpectations(t)
 }
 
+// A savepoint taken on another runtime is warned of before the build, and its result says so.
+func TestLive_PrepareSavepoint_RuntimeChanged(t *testing.T) {
+	// Arrange
+	record := composetest.DemoRecord()
+	record.Detail.Runtime = composemodel.ContainerRuntime{
+		Kind:     composemodel.ContainerRuntimeDocker,
+		Platform: composemodel.ContainerPlatformDockerDesktop,
+	}
+	repo := &composetest.MockSavepointRepo{}
+	read := expectRecordRead(repo, record)
+	store := composetest.NewDirStore(t)
+	registry := &composetest.MockRegistry{}
+	codec := &composetest.MockCodec{}
+	mock.InOrder(
+		read,
+		registry.On("New", composetest.MatchSpec(store, "volume-named-demo_db")).Return(composetest.NewMockBackend(composetest.DemoVolume()), nil).Once(),
+		repo.On("LoadSpec", mock.Anything, record.Header.ID).Return(composetest.DemoTargetSpecBytes, nil).Once(),
+		codec.On("Parse", mock.Anything, composetest.DemoTargetSpecBytes).Return(composetest.DemoTargetSpec, nil).Once(),
+	)
+	current := composemodel.ContainerRuntime{Kind: composemodel.ContainerRuntimeDocker}
+	svc := newComposeWorkload(Deps{
+		SavepointRepo:   repo,
+		SpecCodec:       codec,
+		BackendRegistry: registry,
+		Daemon:          &composetest.MockDaemon{},
+		Store:           store,
+		Runtime:         current,
+	})
+	live := liveWorkload{service: svc, introspection: composetest.DemoIntrospection()}
+	recorder := &composetest.WarnedRecorder{}
+	want := composemodel.NewRuntimeChangedNotices(record.Detail.Runtime, current)
+	require.Len(t, want, 1)
+
+	// Act
+	prepared, err := live.PrepareSavepoint(composetest.NewProgressContext(recorder), record.Header.ID, provider.PrepareOptions{})
+
+	// Assert
+	require.NoError(t, err)
+	assert.Equal(t, want, prepared.Summary().Restored.Notices)
+	assert.Equal(t, []string{want[0].Message}, recorder.Msgs)
+	assert.Equal(t, []bool{true}, recorder.InResult)
+	repo.AssertExpectations(t)
+	registry.AssertExpectations(t)
+	codec.AssertExpectations(t)
+}
+
 // Over an absent compose project a leftover volume the savepoint restores into is refused under the
 // refusing policy, else named as overwritten; a recovery is never refused.
 func TestLive_PrepareSavepoint_LeftoverVolumes(t *testing.T) {
