@@ -130,7 +130,7 @@ func (s *Service) rollbackColdStart(
 	}
 
 	// No safety snapshot of its own: the marker tells the user how to recover.
-	if err := s.putInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
+	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
 		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
 	}
 
@@ -178,7 +178,7 @@ func (s *Service) rollbackWithoutSnapshot(
 	}
 	progress.Current(ctx).WarnInResult(noSafetySnapshotWarning)
 
-	if err := s.putInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
+	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
 		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
 	}
 
@@ -272,7 +272,7 @@ func (s *Service) snapshotAndMark(
 		return nil, model.Savepoint{}, newInterruptedError(ctx)
 	}
 	// The marker is written before the first destructive step, and `compose down` is one.
-	if err := s.putInflightMarker(ctx, model.InflightRecreating, savepoint.ID, safetySnapshot.ID); err != nil {
+	if err := s.putFirstInflightMarker(ctx, model.InflightRecreating, savepoint.ID, safetySnapshot.ID); err != nil {
 		return nil, model.Savepoint{}, fmt.Errorf("recording the inflight marker: %w", err)
 	}
 	return held, safetySnapshot, nil

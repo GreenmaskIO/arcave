@@ -136,7 +136,7 @@ func (s *Service) upOver(
 	}
 
 	// No safety snapshot of its own: the marker tells the user how to recover.
-	if err := s.putInflightMarker(ctx, newFirstMarkerPhase(false), savepoint.ID, ""); err != nil {
+	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(false), savepoint.ID, ""); err != nil {
 		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
 	}
 
