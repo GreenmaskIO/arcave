@@ -15,8 +15,10 @@
 package storefactory
 
 import (
+	"bytes"
 	"context"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +52,7 @@ func directoryStorage(path string) config.Storage {
 // the configured path varying.
 func newComposeProjectStore(t *testing.T, cfg config.Storage, projectRoot string) (storages.Storager, error) {
 	t.Helper()
-	return New(t.Context(), cfg, projectRoot, testArcaveProject, model.DefaultSession, testComposeProject)
+	return New(t.Context(), cfg, projectRoot, slog.New(slog.DiscardHandler), testArcaveProject, model.DefaultSession, testComposeProject)
 }
 
 // layout is the path below the configured one that every store is rooted at.
@@ -194,7 +196,7 @@ func TestNew(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				// Act
-				store, err := New(t.Context(), directoryStorage("snaps"), t.TempDir(), tt.arcaveProject, tt.session, tt.composeProject)
+				store, err := New(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler), tt.arcaveProject, tt.session, tt.composeProject)
 
 				// Assert
 				require.ErrorContains(t, err, tt.wantMsg)
@@ -237,7 +239,7 @@ func TestRoot_UnreachableStorage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			store, err := Root(t.Context(), tt.cfg, t.TempDir())
+			store, err := Root(t.Context(), tt.cfg, t.TempDir(), slog.New(slog.DiscardHandler))
 
 			// Assert
 			require.ErrorContains(t, err, tt.wantMsg)
@@ -246,11 +248,28 @@ func TestRoot_UnreachableStorage(t *testing.T) {
 	}
 }
 
+func TestRoot_LogsThroughTheLogger(t *testing.T) {
+	// Arrange
+	buf := &bytes.Buffer{}
+	logger := slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	cfg := config.Storage{Type: config.StorageTypeS3, S3: &config.S3Storage{
+		Endpoint: "http://127.0.0.1:1", Bucket: "savepoints", Region: "us-east-1",
+		AccessKeyID: "key", SecretAccessKey: "secret", MaxRetries: 1,
+	}}
+
+	// Act
+	_, err := Root(t.Context(), cfg, t.TempDir(), logger)
+
+	// Assert
+	require.Error(t, err)
+	assert.Contains(t, buf.String(), "s3 storage bucket")
+}
+
 func TestDescent(t *testing.T) {
 	t.Run("each step descends one segment and the chain equals New", func(t *testing.T) {
 		// Arrange
 		root := t.TempDir()
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root)
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root, slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 
 		// Act
@@ -275,7 +294,7 @@ func TestDescent(t *testing.T) {
 
 	t.Run("each step gates its own segment", func(t *testing.T) {
 		// Arrange
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir())
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 
 		// Act
@@ -297,7 +316,7 @@ func TestComposeProjects(t *testing.T) {
 		// Arrange
 		ctx := context.Background()
 		root := t.TempDir()
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root)
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root, slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)
@@ -317,7 +336,7 @@ func TestComposeProjects(t *testing.T) {
 
 	t.Run("a session holding nothing yet lists empty", func(t *testing.T) {
 		// Arrange
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir())
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 		sessionStore, err := Session(rootStore, model.DefaultSession)
 		require.NoError(t, err)
@@ -335,7 +354,7 @@ func TestSessionLock(t *testing.T) {
 	t.Run("the lock lies beside the session's tree", func(t *testing.T) {
 		// Arrange
 		root := t.TempDir()
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root)
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), root, slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)
@@ -352,7 +371,7 @@ func TestSessionLock(t *testing.T) {
 
 	t.Run("the nil session is refused", func(t *testing.T) {
 		// Arrange
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir())
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 
 		// Act
@@ -377,7 +396,7 @@ func TestArcaveProjectHoldsData(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir())
+			rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 			require.NoError(t, err)
 			arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 			require.NoError(t, err)
@@ -396,7 +415,7 @@ func TestArcaveProjectHoldsData(t *testing.T) {
 
 	t.Run("descending to the session lock writes nothing", func(t *testing.T) {
 		// Arrange
-		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir())
+		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)

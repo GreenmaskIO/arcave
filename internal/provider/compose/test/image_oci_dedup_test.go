@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func newOCIDedupEnv(t *testing.T) *ociDedupEnv {
 	composeProjectStore, err := storefactory.New(t.Context(), config.Storage{
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
-	}, projectRoot, model.ArcaveProjectName(arcaveProject), model.DefaultSession, model.DockerComposeProjectName(project))
+	}, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), model.DefaultSession, model.DockerComposeProjectName(project))
 	require.NoError(t, err)
 
 	blobStore, err := composeProjectStore.SubStorage(sharedBlobPrefix, true)

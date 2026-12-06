@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path"
@@ -343,7 +344,7 @@ func startSSHStorage(t *testing.T) storageTarget {
 	}}
 	// The port accepts connections before sshd serves on it; a real ping is the signal.
 	require.Eventually(t, func() bool {
-		root, err := storefactory.Root(ctx, storage, t.TempDir())
+		root, err := storefactory.Root(ctx, storage, t.TempDir(), slog.New(slog.DiscardHandler))
 		if err != nil {
 			return false
 		}
@@ -409,7 +410,7 @@ func assertRecord(
 	t.Helper()
 
 	ctx := context.Background()
-	root, err := storefactory.Root(ctx, storage, t.TempDir())
+	root, err := storefactory.Root(ctx, storage, t.TempDir(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	defer func() { _ = root.Close() }()
 	key := path.Join("projects", arcaveProject, "sessions", session.String(),
@@ -440,7 +441,7 @@ func assertRecordEncrypted(
 	t.Helper()
 
 	ctx := context.Background()
-	root, err := storefactory.Root(ctx, storage, t.TempDir())
+	root, err := storefactory.Root(ctx, storage, t.TempDir(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	defer func() { _ = root.Close() }()
 	key := path.Join("projects", arcaveProject, "sessions", model.DefaultSession.String(),
