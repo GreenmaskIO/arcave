@@ -18,6 +18,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +79,7 @@ func newSessionEnv(t *testing.T) *sessionEnv {
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
 	}
-	root, err := storefactory.Root(t.Context(), storage, projectRoot)
+	root, err := storefactory.Root(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = root.Close() })
 	arcaveProject := sessionArcaveProject + "-" + daemontest.RandomSuffix(t)
@@ -356,11 +357,11 @@ func (e *sessionEnv) in(t *testing.T, session model.SessionID) *imageRollbackEnv
 		WaitTimeout: 90 * time.Second, StopTimeout: 5 * time.Second, Prompter: prompter,
 	})
 
-	root, err := storefactory.Root(t.Context(), e.storage, e.projectRoot)
+	root, err := storefactory.Root(t.Context(), e.storage, e.projectRoot, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(e.arcaveProject))
 	require.NoError(t, err)
-	store, err := storefactory.New(t.Context(), e.storage, e.projectRoot, model.ArcaveProjectName(e.arcaveProject), session,
+	store, err := storefactory.New(t.Context(), e.storage, e.projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(e.arcaveProject), session,
 		model.DockerComposeProjectName(e.project))
 	require.NoError(t, err)
 

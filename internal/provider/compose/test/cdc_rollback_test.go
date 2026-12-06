@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -385,7 +386,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 	// session — savepoints, a rollback's undo and the cdc repositories alike. The
 	// arcave project is named apart from the compose project, so an assertion on the tree shows
 	// both levels rather than one name standing in for two.
-	composeProjectStore, err := storefactory.New(t.Context(), e.storageCfg, e.projectRoot, model.ArcaveProjectName(e.arcaveProject), session, cdcProject)
+	composeProjectStore, err := storefactory.New(t.Context(), e.storageCfg, e.projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(e.arcaveProject), session, cdcProject)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, composeProjectStore.Close()) })
 
@@ -458,7 +459,7 @@ func newCaptureDefaults(volumeBackend composeconfig.SnapshotBackendKind) capture
 func (e *cdcEnv) arcaveProjectStore(t *testing.T) storages.Storager {
 	t.Helper()
 
-	root, err := storefactory.Root(t.Context(), e.storageCfg, e.projectRoot)
+	root, err := storefactory.Root(t.Context(), e.storageCfg, e.projectRoot, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, root.Close()) })
 	store, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(e.arcaveProject))

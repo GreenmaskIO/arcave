@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 
 	"filippo.io/age"
@@ -339,15 +340,18 @@ type openedArcaveProject struct {
 func openArcaveProjectStore(
 	ctx context.Context, cfg config.Config, projectPath string, opened *utils.Closers,
 ) (openedArcaveProject, error) {
-	root, err := storefactory.Root(ctx, cfg.Storage, projectPath)
+	storeLogger := utils.NewSlogLogger(*log.Ctx(ctx))
+	root, err := storefactory.Root(ctx, cfg.Storage, projectPath, storeLogger)
 	if err != nil {
 		return openedArcaveProject{}, fmt.Errorf("initialise store root: %w", err)
 	}
 	opened.Add("store root", root)
-	return openArcaveProject(ctx, cfg, root)
+	return openArcaveProject(ctx, cfg, root, storeLogger)
 }
 
-func openArcaveProject(ctx context.Context, cfg config.Config, root storages.Storager) (openedArcaveProject, error) {
+func openArcaveProject(
+	ctx context.Context, cfg config.Config, root storages.Storager, storeLogger *slog.Logger,
+) (openedArcaveProject, error) {
 	var (
 		plain    storages.Storager
 		store    storages.Storager
@@ -374,7 +378,7 @@ func openArcaveProject(ctx context.Context, cfg config.Config, root storages.Sto
 	if err = storekey.RequireEncrypted(ctx, markers, contents, identity); err != nil {
 		return openedArcaveProject{}, newStoreKeyError(err)
 	}
-	if store, err = storefactory.Encrypt(plain, identity); err != nil {
+	if store, err = storefactory.Encrypt(plain, identity, storeLogger); err != nil {
 		return openedArcaveProject{}, err
 	}
 	return openedArcaveProject{

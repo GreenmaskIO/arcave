@@ -17,6 +17,7 @@ package test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -275,7 +276,7 @@ func (e *sessionEnv) newGarbageCollector(
 ) *gc.GarbageCollector {
 	t.Helper()
 
-	root, err := storefactory.Root(t.Context(), e.storage, e.projectRoot)
+	root, err := storefactory.Root(t.Context(), e.storage, e.projectRoot, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = root.Close() })
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(e.arcaveProject))
@@ -321,7 +322,7 @@ func TestGC_DryRun_ForgetsTheSnapshotsOfADeadSavepoint(t *testing.T) {
 	before, err := env.composeProjectStore.List(env.ctx, cdc.NamespaceRepos)
 	require.NoError(t, err)
 
-	root, err := storefactory.Root(t.Context(), env.storageCfg, env.projectRoot)
+	root, err := storefactory.Root(t.Context(), env.storageCfg, env.projectRoot, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = root.Close() })
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(env.arcaveProject))

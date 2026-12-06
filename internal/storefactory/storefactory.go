@@ -24,6 +24,7 @@ package storefactory
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path"
 	"path/filepath"
 	"slices"
@@ -70,6 +71,7 @@ func New(
 	ctx context.Context,
 	cfg config.Storage,
 	projectRoot string,
+	logger *slog.Logger,
 	arcaveProject model.ArcaveProjectName,
 	session model.SessionID,
 	composeProject model.DockerComposeProjectName,
@@ -84,7 +86,7 @@ func New(
 		return nil, fmt.Errorf("validate compose project name: %w", err)
 	}
 
-	root, err := Root(ctx, cfg, projectRoot)
+	root, err := Root(ctx, cfg, projectRoot, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -103,12 +105,12 @@ func New(
 // refused credential fails here rather than halfway through a capture. A relative
 // directory path resolves against projectRoot and is created on first use; an
 // absolute one must already exist, so a typo fails.
-func Root(ctx context.Context, cfg config.Storage, projectRoot string) (storages.Storager, error) {
+func Root(ctx context.Context, cfg config.Storage, projectRoot string, logger *slog.Logger) (storages.Storager, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("validate config: %w", err)
 	}
 
-	store, err := openRoot(ctx, cfg, projectRoot)
+	store, err := openRoot(ctx, cfg, projectRoot, logger)
 	if err != nil {
 		return nil, fmt.Errorf("open %s storage: %w", cfg.Type, err)
 	}
@@ -121,23 +123,25 @@ func Root(ctx context.Context, cfg config.Storage, projectRoot string) (storages
 	return store, nil
 }
 
-func openRoot(ctx context.Context, cfg config.Storage, projectRoot string) (storages.Storager, error) {
+func openRoot(
+	ctx context.Context, cfg config.Storage, projectRoot string, logger *slog.Logger,
+) (storages.Storager, error) {
 	switch cfg.Type {
 	case config.StorageTypeDirectory:
-		return openDirectory(*cfg.Directory, projectRoot)
+		return openDirectory(*cfg.Directory, projectRoot, logger)
 	case config.StorageTypeS3:
-		return openS3(ctx, *cfg.S3)
+		return openS3(ctx, *cfg.S3, logger)
 	case config.StorageTypeAzure:
-		return openAzure(ctx, *cfg.Azure)
+		return openAzure(ctx, *cfg.Azure, logger)
 	case config.StorageTypeSSH:
-		return openSSH(ctx, *cfg.SSH)
+		return openSSH(ctx, *cfg.SSH, logger)
 	default:
 		// Unreachable: cfg.Validate rejects every other tag.
 		return nil, fmt.Errorf("unsupported storage.type %q", cfg.Type)
 	}
 }
 
-func openDirectory(cfg config.DirectoryStorage, projectRoot string) (storages.Storager, error) {
+func openDirectory(cfg config.DirectoryStorage, projectRoot string, logger *slog.Logger) (storages.Storager, error) {
 	rootPath, prefix := projectRoot, path.Join(filepath.ToSlash(cfg.Path), namespaceStore)
 	if filepath.IsAbs(cfg.Path) {
 		rootPath, prefix = cfg.Path, namespaceStore
@@ -145,10 +149,10 @@ func openDirectory(cfg config.DirectoryStorage, projectRoot string) (storages.St
 	return directory.NewStorage(directory.Config{
 		RootPath: rootPath,
 		Prefix:   prefix,
-	}, directory.WithCreatePrefix())
+	}, directory.WithCreatePrefix(), directory.WithLogger(logger))
 }
 
-func openS3(ctx context.Context, cfg config.S3Storage) (storages.Storager, error) {
+func openS3(ctx context.Context, cfg config.S3Storage, logger *slog.Logger) (storages.Storager, error) {
 	s3Cfg := s3.DefaultConfig()
 	s3Cfg.Endpoint = cfg.Endpoint
 	s3Cfg.Bucket = cfg.Bucket
@@ -178,10 +182,10 @@ func openS3(ctx context.Context, cfg config.S3Storage) (storages.Storager, error
 	s3Cfg.SSE = cfg.SSE
 	s3Cfg.KMSKeyARN = cfg.KMSKeyARN
 	s3Cfg.BucketKeyEnabled = cfg.BucketKeyEnabled
-	return s3.New(ctx, s3Cfg)
+	return s3.New(ctx, s3Cfg, s3.WithLogger(logger))
 }
 
-func openAzure(ctx context.Context, cfg config.AzureStorage) (storages.Storager, error) {
+func openAzure(ctx context.Context, cfg config.AzureStorage, logger *slog.Logger) (storages.Storager, error) {
 	azureCfg := azure.DefaultConfig()
 	azureCfg.Container = cfg.Container
 	azureCfg.StorageAccount = cfg.StorageAccount
@@ -200,10 +204,10 @@ func openAzure(ctx context.Context, cfg config.AzureStorage) (storages.Storager,
 	if err := azureCfg.Validate(); err != nil {
 		return nil, fmt.Errorf("validate azure config: %w", err)
 	}
-	return azure.New(ctx, azureCfg)
+	return azure.New(ctx, azureCfg, azure.WithLogger(logger))
 }
 
-func openSSH(ctx context.Context, cfg config.SSHStorage) (storages.Storager, error) {
+func openSSH(ctx context.Context, cfg config.SSHStorage, logger *slog.Logger) (storages.Storager, error) {
 	sshCfg := ssh.DefaultConfig()
 	sshCfg.Host = cfg.Host
 	if cfg.Port != 0 {
@@ -225,7 +229,7 @@ func openSSH(ctx context.Context, cfg config.SSHStorage) (storages.Storager, err
 	warnHostKeyOnce.Do(func() {
 		log.Ctx(ctx).Warn().Str("host", cfg.Host).Msg("ssh storage does not verify the server's host key")
 	})
-	return ssh.New(sshCfg)
+	return ssh.New(sshCfg, ssh.WithLogger(logger))
 }
 
 // ArcaveProject descends from the root store to projects/<name>.
@@ -247,8 +251,10 @@ func ArcaveProjectHoldsData(ctx context.Context, arcaveProjectStore storages.Nav
 }
 
 // Encrypt wraps an arcave project store so that every object below it is an age file to identity.
-func Encrypt(arcaveProjectStore storages.Storager, identity *age.X25519Identity) (storages.Storager, error) {
-	store, err := encrypted.New(arcaveProjectStore, identity)
+func Encrypt(
+	arcaveProjectStore storages.Storager, identity *age.X25519Identity, logger *slog.Logger,
+) (storages.Storager, error) {
+	store, err := encrypted.New(arcaveProjectStore, identity, encrypted.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("encrypt arcave project store: %w", err)
 	}
