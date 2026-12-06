@@ -111,6 +111,7 @@ arcave savepoint create before-migration --description "before the v2 schema" --
 | `description` | The `--description` given, or `""`. |
 | `labels` | Marks the record carries; omitted on a savepoint this command takes. |
 | `taken_before_rollback_to` | A safety snapshot's alone; omitted on a savepoint this command takes. |
+| `parent` | The savepoint the environment stood at when this one was taken: `{session: {id, name}, id, name}`. Omitted when nothing said: see [the savepoint record](../output.md#the-savepoint-record). |
 | `created_at` | When it was captured, RFC 3339 with nanoseconds. |
 | `provider` | The provider that took it: `compose`. |
 | `summary` | `units` counts what was captured by kind — `size_bytes` what the savepoint holds, `stored_bytes` what it added to the store. `notices` say what the savepoint does not hold, the severe first: the summary's `Warnings`. **Read them before relying on the savepoint.** |

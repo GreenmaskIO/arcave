@@ -131,7 +131,7 @@ arcave down --format json
 | `cleared_inflight` | The interrupted-rollback marker a forced down cleared: `phase`, `session`, `compose_project`, `target` (the savepoint being restored), `safety` (its safety snapshot, empty when it took none), `at`. Omitted when it cleared none. |
 | `discarded` | What the daemon held of the compose project, as read before the drop, by Docker name: `containers`, `volumes`, `networks`, each `[]` when there was nothing. An anonymous volume goes with its container and is not listed. |
 | `removed_tags` | The `arcave/…:sp-<savepoint-id>` tags of the compose project's restored layers that came off, whichever session restored them; `[]` when there were none. |
-| `notices` | What `down` left behind and why, each a `message`, an optional `hint`, and `severe: true` on the ones that put data at risk: a network something else still uses, a tag that would not come off, the safety snapshot of a cleared marker. Omitted when there are none. |
+| `notices` | What `down` left behind and why, each a `message`, an optional `hint`, and `severe: true` on the ones that put data at risk: a network something else still uses, a tag that would not come off, the safety snapshot of a cleared marker, a [head marker](../../providers/compose/internals.md#the-head-marker) that would not clear (`code` `head-marker-not-cleared`). Omitted when there are none. |
 
 ## Errors
 

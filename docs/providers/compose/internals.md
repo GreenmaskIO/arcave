@@ -66,6 +66,44 @@ The [`cdc` backend](configuration.md#snapshot) keeps one restic repository per v
 
 [Encryption](../../concepts/storage.md#encryption-hides-contents-not-shape) does not hide volume object ids (`volume-named-myapp_pgdata`), image digests and restic pack names, nor the images in the Docker daemon — a writable layer holding a secret is encrypted in the store, not in the daemon. Restic's repositories go through the same layer; restic's own password stays the fixed one it has on a plain store.
 
+## The head marker
+
+arcave remembers which savepoint a compose project's environment stands at in a **head marker** on the daemon: an empty `local` volume named `arcave-head-<compose project>-<uuid>`, whose `io.arcave.head.*` labels spell it out. It carries no compose label, so compose never sees it, and it holds no data.
+
+| Label | Value |
+|---|---|
+| `arcave-project`, `compose-project` | Whose marker it is, and of which compose project. |
+| `session-id`, `session-name`, `savepoint-id`, `savepoint-name` | Where the environment stands. |
+| `operation` | What brought it there: `create`, `rollback`, `up` or `revert` (a failed rollback put its safety snapshot back). |
+| `at` | When the marker was written. |
+| `description` | What the volume is, for whoever finds it in `docker volume ls`. |
+
+One marker stands per compose project. A `savepoint create` writes it once the savepoint is committed. A rollback and an `up` clear it before they replace anything and write it again over what they built; a rollback that failed and could not put its safety snapshot back leaves none. `arcave down` clears it.
+
+The marker never fails a command. One that cannot be read, cleared or written is a warning, and a notice in the result of a rollback, an `up` or a `down`: the savepoint, the rollback or the down goes through, and only a parent is lost.
+
+The marker is where a savepoint's [`parent`](../../reference/output.md#the-savepoint-record) comes from, and the only place: with no marker on the daemon the savepoint has none, whatever the containers' labels name. A marker another arcave project wrote names no parent here.
+
+Three places on the daemon answer three questions:
+
+| Where | What it says |
+|---|---|
+| `io.arcave.deployment.*` on a container | Which savepoint the containers were built from. |
+| `io.arcave.origin.*` on a network or named volume | Which build created it. |
+| The head marker | Which savepoint the environment stands at now. |
+
+arcave compares the marker with nothing. Whatever you do to the environment yourself — recreate a container, add or remove a volume, `docker compose down -v` and up again — the marker stands, and the next savepoint names it as its parent: that is the environment's history, and only arcave's own rollback, `up` and `down` move or clear the marker.
+
+### Removing the head marker loses a link, not data
+
+`docker volume prune -a`, `podman volume prune -a` and `podman system prune --volumes` delete the marker's volume, as a `docker volume rm` does. Nothing breaks: savepoints, rollbacks and data do not depend on it. The next savepoint is recorded without a parent, and becomes the head itself. A marker whose labels do not read is warned of and counts as none; the next `savepoint create`, rollback or `up` replaces it.
+
+### What the head marker does not catch
+
+- An arcave that died between committing a savepoint and writing the marker, or could not write it, leaves the earlier marker: the next savepoint names that one as its parent, skipping the savepoint in between.
+- An arcave build older than the head marker rolls back without moving it. Run one arcave version against a daemon.
+- A compose project taken down with `docker compose down` keeps its marker, an empty volume. `arcave down` removes it, as `docker volume rm` does.
+
 ## What gc looks at
 
 gc looks for six kinds of data: `safety-snapshots`, which is arcave's — see [What gc looks at](../../concepts/garbage_collection.md#what-gc-looks-at) — and the five below. A savepoint's record is the root that keeps data alive; the data is what hangs off it.
@@ -183,7 +221,6 @@ A target is relative to the compose project's directory in the store. A `restore
         "not_run": 0
       }
     },
-    …,
     {
       "data_kind": "image-layers",
       "collector": "oci-blobs",

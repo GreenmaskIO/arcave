@@ -125,6 +125,11 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 		Description: "before the migration",
 		Labels:      map[string]string{"team": "core"},
 		TakenBefore: &model.SavepointRef{ID: "019e843e-1650-7000-8000-000000000000", Name: "v1"},
+		Parent: &model.SavepointParent{
+			Session: model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			ID:      "019e843e-1650-7000-8000-000000000002",
+			Name:    "v2",
+		},
 	}
 	repo := &composetest.MockSavepointRepo{}
 	spec := expectSpecCommit(repo)
@@ -144,6 +149,7 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 	assert.Equal(t, req.Description, savepoint.Header.Description)
 	assert.Equal(t, req.Labels, savepoint.Header.Labels)
 	assert.Equal(t, req.TakenBefore, savepoint.Header.TakenBeforeRollbackTo)
+	assert.Equal(t, req.Parent, savepoint.Header.Parent)
 	assert.Equal(t, &composemodel.SpecRef{Format: composemodel.SpecFormatComposeYAML}, savepoint.Detail.Spec)
 	repo.AssertExpectations(t)
 }

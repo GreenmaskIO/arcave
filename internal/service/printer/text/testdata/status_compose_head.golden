@@ -1,0 +1,6 @@
+myapp · running · not deployed by arcave
+  session    baseline
+  head       savepoint before-migration (01a188c4-1650-7000-8000-000000000001) · create, 2026-11-07 17:09 (5m ago)
+
+SERVICE  REPLICAS  STATE    UP      PORTS
+db       1         running  3h 11m  127.0.0.1:5432→5432/tcp

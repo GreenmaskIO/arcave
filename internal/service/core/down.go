@@ -31,6 +31,11 @@ import (
 const clearedSafetySnapshotNotice = "the inflight marker of an interrupted rollback was cleared; " +
 	"its safety snapshot %s is the last copy of the state before that rollback, and a gc may now retire it"
 
+// headMarkerClearer clears the head marker of an environment a down has taken off the daemon.
+type headMarkerClearer interface {
+	Clear(ctx context.Context) error
+}
+
 // DownDeps are DownService's collaborators: a down reads the daemon and the inflight marker, and
 // writes nothing to the store, so it takes neither a session lock nor a write admission.
 type DownDeps struct {
@@ -38,6 +43,8 @@ type DownDeps struct {
 	// ComposeProjectLocker holds ComposeProject's lock on its daemon for the whole down.
 	ComposeProjectLocker model.ComposeProjectLocker
 	Inflight             inflightMarkers
+	// Head is the marker of the savepoint the environment stands at; a down clears it.
+	Head headMarkerClearer
 	// Sessions names Session in the result.
 	Sessions sessionLookup
 	// Session is the session the down runs in; zero means model.DefaultSession.
@@ -53,6 +60,7 @@ type DownService struct {
 	projectLocker        projectLocker
 	composeProjectLocker model.ComposeProjectLocker
 	inflightMarker       inflightMarkers
+	headMarker           headMarkerClearer
 	sessions             sessionLookup
 	session              model.SessionID
 	arcaveProject        model.ArcaveProjectName
@@ -65,6 +73,7 @@ func NewDownService(deps DownDeps) *DownService {
 		projectLocker:        deps.ProjectLocker,
 		composeProjectLocker: deps.ComposeProjectLocker,
 		inflightMarker:       deps.Inflight,
+		headMarker:           deps.Head,
 		sessions:             deps.Sessions,
 		session:              cmp.Or(deps.Session, model.DefaultSession),
 		arcaveProject:        deps.ArcaveProject,
@@ -126,6 +135,7 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 	if err != nil {
 		return model.DownResult{}, err
 	}
+	headNotices := s.clearHeadMarker(cleanupCtx)
 	networkNotices := dropped.Notices()
 	for _, notice := range networkNotices {
 		progress.Current(cleanupCtx).WarnInResult(notice.Message)
@@ -139,7 +149,7 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 		ClearedInflight: marker,
 		Discarded:       surveyed.Resources(),
 		RemovedTags:     removedTags,
-		Notices:         slices.Concat(networkNotices, markerNotices, tagNotices),
+		Notices:         slices.Concat(networkNotices, markerNotices, headNotices, tagNotices),
 	}, nil
 }
 
@@ -175,4 +185,19 @@ func (s *DownService) clearMarker(ctx context.Context, marker *model.InflightMar
 	notice := fmt.Sprintf(clearedSafetySnapshotNotice, marker.Safety)
 	progress.Current(ctx).WarnInResult(notice)
 	return []model.Notice{{Message: notice, Severe: true}}, nil
+}
+
+// clearHeadMarker clears the head marker, any arcave project's, of an environment that is gone; a
+// failure is the result's notice, never the down's.
+func (s *DownService) clearHeadMarker(ctx context.Context) []model.Notice {
+	err := s.headMarker.Clear(ctx)
+	if err == nil {
+		return nil
+	}
+	message := fmt.Sprintf("the head marker was not cleared, so a savepoint of a compose project of this name may record a stale parent: %s", err)
+	progress.Current(ctx).WarnInResult(message)
+	return []model.Notice{{
+		Code:    model.NoticeCodeHeadMarkerNotCleared,
+		Message: message,
+	}}
 }

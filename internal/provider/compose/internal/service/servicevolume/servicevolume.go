@@ -99,6 +99,31 @@ func (m Volume) ParseCreatedAt() (time.Time, error) {
 	return createdAt, nil
 }
 
+// FindNewest reads every volume's labels with parse and returns the newest record: by the time
+// parse reads, then by the volume's name. found is false for no volume; labels that do not read
+// are an error naming their volume.
+func FindNewest[T any](
+	kind Kind, volumes []Volume, parse func(labels map[string]string) (T, time.Time, error),
+) (newest T, found bool, err error) {
+	var (
+		newestAt   time.Time
+		newestName string
+	)
+	for _, v := range volumes {
+		parsed, at, err := parse(v.Labels)
+		if err != nil {
+			var zero T
+			return zero, false, kind.NewUnreadableError(v.Name, err)
+		}
+		if newestName == "" || at.After(newestAt) || at.Equal(newestAt) && v.Name > newestName {
+			newest = parsed
+			newestAt = at
+			newestName = v.Name
+		}
+	}
+	return newest, newestName != "", nil
+}
+
 // Store is the service volumes of one kind under one key on one daemon; it sees and removes no
 // other volume.
 type Store struct {

@@ -41,6 +41,7 @@ const (
 	StatusUnreadableStore          StatusUnreadableSource = "store"
 	StatusUnreadableSession        StatusUnreadableSource = "session"
 	StatusUnreadableInflightMarker StatusUnreadableSource = "inflight-marker"
+	StatusUnreadableHeadMarker     StatusUnreadableSource = "head-marker"
 )
 
 // StatusRequest carries what Status needs.
@@ -64,6 +65,8 @@ type ComposeProjectStatus struct {
 	// RollbackInFlight is the inflight marker of this compose project: a rollback running, or
 	// interrupted, which a status does not tell apart.
 	RollbackInFlight *RollbackInFlight `json:"rollback_in_flight"`
+	// Head is the savepoint this arcave project's head marker names; nil for none.
+	Head *HeadStatus `json:"head"`
 	// Unreadable is what could not be read; any makes the status partial.
 	Unreadable []StatusUnreadable `json:"unreadable"`
 	// Notices are arcave's and the provider's, the severe first.
@@ -124,6 +127,14 @@ type RollbackInFlight struct {
 	At      time.Time     `json:"at"`
 	// Recover is the savepoint a rollback to recovers.
 	Recover SavepointID `json:"recover"`
+}
+
+// HeadStatus is a compose project's head marker as a status reports it.
+type HeadStatus struct {
+	Session   SessionRef    `json:"session"`
+	Savepoint SavepointRef  `json:"savepoint"`
+	Operation HeadOperation `json:"operation"`
+	At        time.Time     `json:"at"`
 }
 
 // StatusUnreadable is one thing a status could not read, and why.

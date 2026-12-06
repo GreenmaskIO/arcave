@@ -35,6 +35,12 @@ One word sums the environment up. `rollback-pending` is arcave's; every other wo
 
 An unhealthy compose project is not an error: `status` exits `0` whatever the state, and `1` only when it could not read something.
 
+## The head and the deployment
+
+Two fields answer two questions. `deployment` says what the containers were built from: a rollback or an `up` stamps it on them, and nothing changes it until they are rebuilt. `head` says which savepoint the environment stands at: the one last taken of it, or last built into it. The next savepoint records it as its `parent`.
+
+They differ, and rightly so, after a `savepoint create` over a rolled-back environment: `deployment` still names the rollback's target, `head` the new savepoint. Over an environment your own `docker compose up` built there is no `deployment` at all, and `head` is there from the first savepoint on. On a terminal the head has a line of its own only when it names another savepoint than the deployment does.
+
 ## What the warnings say
 
 A warning states what is so, and ends with its code in brackets; the JSON carries the code as `code`. The code is stable, the wording is not: a script or an agent acts on the code. The codes below are arcave's own; the compose provider's are in [Warning codes](../../providers/compose/output.md#warning-codes). What to do about each is below, and on [the troubleshooting page](../troubleshooting.md#what-status-warns-of).
@@ -43,6 +49,7 @@ A warning states what is so, and ends with its code in brackets; the JSON carrie
 |---|---|---|
 | `rollback-pending` | The inflight marker stands: a rollback is running, or was interrupted. | Once no arcave command is running, recover as [the troubleshooting page](../interrupted_rollback.md#an-interrupted-rollback) says; `rollback_in_flight.recover` is the savepoint a rollback to recovers it. A rollback started while the other is still at work is refused, so trying is safe. |
 | `store-unreadable` | The store could not be read; the result shows the daemon alone and the command exits `1`. | Check `storage` and `encryption.key`. |
+| `head-marker-unreadable` | The head marker's volume on the daemon does not read; `head` is `null` and the command exits `1`. A `savepoint create` and a rollback warn of it and go through, the savepoint recorded without its parent. | Nothing: the next `savepoint create`, rollback or `up` replaces the volume. `docker volume rm` of the volume the message names does it now; it holds no data. |
 | `session-unresolved` | The session could not be resolved: the current session (`.arcave/current_session`) names a session removed since, or the sessions could not be listed. The message names the `--session` given, else the current session. | For a removed session, `arcave session unset`, or `arcave session set <session>`; for a listing that failed, as `store-unreadable`. |
 | `inflight-marker-unreadable` | The inflight marker could not be read, so a rollback in progress or interrupted may go unseen; the command exits `1`. | Run `status` again; if it persists, check the daemon. |
 | `deployed-savepoint-gone` | The deployed savepoint, or its whole session, was removed since — by `savepoint remove`, `session remove`, or a gc retiring a safety snapshot: no rollback can return to it. | `arcave savepoint create` keeps what runs now. |
@@ -101,6 +108,12 @@ arcave status -p myapp --format json
     "record": "found"
   },
   "rollback_in_flight": null,
+  "head": {
+    "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+    "savepoint": { "id": "019e843e-1650-7000-8000-000000000000", "name": "before-migration" },
+    "operation": "rollback",
+    "at": "2026-11-07T14:02:13Z"
+  },
   "unreadable": [],
   "notices": [ { "code": "replica-recreated", "message": "web-2 was recreated outside arcave 34m ago …" } ],
   "detail": { … }
@@ -144,7 +157,8 @@ myapp · absent
 | `deployment.savepoint` | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |
 | `deployment.record` | Whether the deployed savepoint's session still holds it: `found`, `missing` (the savepoint or its session removed since) or `unreadable`. Absent when `arcave_project` is not the one the config names, whose store is not read. |
 | `rollback_in_flight` | The inflight marker: `phase`, `session`, `target`, `safety` (left out when the rollback took none), `at`, and `recover`, the savepoint a rollback to recovers. `null` when none stands. |
-| `unreadable` | What could not be read, each `{source, error}`, `source` being `store`, `session` or `inflight-marker`. Not empty exactly when the command exits `1` with a result. |
+| `head` | The savepoint the environment stands at, as [the head marker](../../providers/compose/internals.md#the-head-marker) of this arcave project names it: `session` (`{id, name}`), `savepoint` (`{id, name}`), `operation` — what brought it there: `create`, `rollback`, `up` or `revert` — and `at`. `null` when no marker stands or another arcave project wrote it. See [The head and the deployment](#the-head-and-the-deployment). |
+| `unreadable` | What could not be read, each `{source, error}`, `source` being `store`, `session`, `inflight-marker` or `head-marker`. Not empty exactly when the command exits `1` with a result. |
 | `notices` | The warnings, each `{code, message, severe}`, the severe first. Act on `code`, never on `message`, whose wording may change. A status notice carries no `hint`. |
 | `detail` | The provider's own body; the compose provider's is in [`status`](../../providers/compose/output.md#status). |
 

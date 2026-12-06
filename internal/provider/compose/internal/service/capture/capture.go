@@ -87,6 +87,7 @@ func (s *Capturer) Capture(
 				Labels:                req.Labels,
 				CreatedAt:             createdAt,
 				TakenBeforeRollbackTo: req.TakenBefore,
+				Parent:                req.Parent,
 			},
 			Detail: composemodel.SavepointDetail{
 				Stats:          stored.stats,

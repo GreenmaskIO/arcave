@@ -47,6 +47,7 @@ returns, as structured content:
     "record": "found"
   },
   "rollback_in_flight": null,
+  "head": null,
   "unreadable": [],
   "notices": [
     { "code": "replica-recreated", "message": "web-2 was recreated outside arcave 34m ago …" }
@@ -66,7 +67,8 @@ returns, as structured content:
 | `deployment.savepoint` | object | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |
 | `deployment.record` | string | Whether the deployed savepoint's session still holds it: `found`, `missing` (the savepoint or its session removed since) or `unreadable`. Absent when `arcave_project` is another arcave project's, whose store is not read. |
 | `rollback_in_flight` | object or null | The inflight marker: `phase`, `session`, `target`, `safety` (omitted when the rollback took none), `at`, and `recover`, the savepoint a rollback to recovers. A running rollback and an interrupted one look the same. `null` when none stands. |
-| `unreadable` | array | What could not be read, each `{source, error}`, `source` being `store`, `session` or `inflight-marker`. The daemon's part of the result is whole either way. |
+| `head` | object or null | The savepoint the environment stands at, as the head marker of this arcave project names it: `session`, `savepoint` (each `{id, name}`), `operation` (`create`, `rollback`, `up` or `revert`) and `at`. The next savepoint records it as its `parent`. `deployment` says what the containers were built from, which a savepoint taken since does not change. `null` when no marker stands or another arcave project wrote it. |
+| `unreadable` | array | What could not be read, each `{source, error}`, `source` being `store`, `session`, `inflight-marker` or `head-marker`. The daemon's part of the result is whole either way. |
 | `notices` | array | What is wrong, the severe first, each `{code, message, severe}`. Act on `code`, which is stable; the wording of `message` may change. A status notice carries no `hint`. The codes are below. |
 | `detail` | object | The provider's own body; the compose provider's (`source`, `replaced`, `services` with replicas, states, health and ports) is in [`status`](../../providers/compose/output.md#status). |
 

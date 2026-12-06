@@ -66,7 +66,7 @@ func TestService_ListSavepoints(t *testing.T) {
 				ArcaveProject:        demoArcaveProject,
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},
-				Savepoints:           repo, Inflight: &fakeInflight{},
+				Savepoints:           repo, Inflight: &fakeInflight{}, Head: &fakeHead{},
 			})
 
 			// Act
@@ -99,7 +99,7 @@ func TestService_RemoveSavepoints(t *testing.T) {
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		WriteAdmission:       fakeWriteAdmission{},
 		Savepoints:           repo, ProjectLocker: locker,
-		Inflight: &fakeInflight{},
+		Inflight: &fakeInflight{}, Head: &fakeHead{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
@@ -159,7 +159,7 @@ func TestService_RemoveSavepoints_SafetySnapshotVisibility(t *testing.T) {
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},
 				Savepoints:           repo, ProjectLocker: nil,
-				Inflight: &fakeInflight{},
+				Inflight: &fakeInflight{}, Head: &fakeHead{},
 			})
 
 			// Act
@@ -190,7 +190,7 @@ func TestService_RemoveSavepoints_DeleteFailureNamesTheOrphan(t *testing.T) {
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		WriteAdmission:       fakeWriteAdmission{},
 		Savepoints:           repo, ProjectLocker: locker,
-		Inflight: &fakeInflight{},
+		Inflight: &fakeInflight{}, Head: &fakeHead{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
@@ -217,7 +217,7 @@ func TestService_RemoveSavepoints_DryRun(t *testing.T) {
 		SessionLocker:        fakeSessionLocker{},
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		Savepoints:           repo, ProjectLocker: locker,
-		Inflight: &fakeInflight{},
+		Inflight: &fakeInflight{}, Head: &fakeHead{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
@@ -437,7 +437,7 @@ func TestService_parseRetentionCutoffs(t *testing.T) {
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},
 				Savepoints:           nil, ProjectLocker: nil,
-				Inflight: &fakeInflight{},
+				Inflight: &fakeInflight{}, Head: &fakeHead{},
 			})
 			now := time.Now()
 

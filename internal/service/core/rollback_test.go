@@ -59,6 +59,7 @@ func newStagedServiceOnDaemon(
 		ComposeProjectLocker: composeProjectLocker,
 		Workload:             &stages.workload,
 		Inflight:             inflight,
+		Head:                 stages.headMarkers(),
 		ArcaveProject:        demoArcaveProject,
 		ComposeProject:       demoProject,
 	})
@@ -95,14 +96,19 @@ func newRecoveredMarker(id model.SavepointID, phase model.InflightPhase, toSafet
 	return marker
 }
 
-// warnRecorder keeps every warning the result repeats.
+// warnRecorder keeps every warning: those the result repeats, and the rest.
 type warnRecorder struct {
 	inResult []string
+	warned   []string
 }
 
 func (r *warnRecorder) Render(evt progress.Event) {
-	if evt.Status == progress.StatusWarned && evt.InResult {
+	switch {
+	case evt.Status != progress.StatusWarned:
+	case evt.InResult:
 		r.inResult = append(r.inResult, evt.Msg)
+	default:
+		r.warned = append(r.warned, evt.Msg)
 	}
 }
 
@@ -598,7 +604,7 @@ func TestService_takeSafetySnapshot(t *testing.T) {
 			mock.InOrder(calls...)
 
 			// Act
-			held, got, err := svc.takeSafetySnapshot(context.Background(), grantedLock, tt.savepoint, &stages.plan)
+			held, got, err := svc.takeSafetySnapshot(context.Background(), grantedLock, tt.savepoint, &stages.plan, nil)
 
 			// Assert
 			require.NoError(t, id.Validate(), "the heartbeat lands in a savepoint's tree")

@@ -75,6 +75,50 @@ func TestPrinter_Print_Status(t *testing.T) {
 			},
 		},
 		{
+			name: "status_compose_head",
+			status: model.ComposeProjectStatus{
+				ComposeProject: "myapp",
+				CheckedAt:      checkedAt,
+				State:          "running",
+				Session:        &baseline,
+				Head: &model.HeadStatus{
+					Session:   baseline,
+					Savepoint: model.SavepointRef{ID: savepointID, Name: "before-migration"},
+					Operation: model.HeadOperationCreate,
+					At:        checkedAt.Add(-5 * time.Minute),
+				},
+				Detail: fakeDetail{table: model.Table{Columns: statusColumns, Rows: [][]string{
+					{"db", "1", "running", "3h 11m", "127.0.0.1:5432→5432/tcp"},
+				}}},
+			},
+		},
+		{
+			name: "status_head_past_the_deployment",
+			status: func() model.ComposeProjectStatus {
+				status := newRunningStatus()
+				status.Head = &model.HeadStatus{
+					Session:   baseline,
+					Savepoint: model.SavepointRef{ID: safetyID},
+					Operation: model.HeadOperationCreate,
+					At:        checkedAt.Add(-5 * time.Minute),
+				}
+				return status
+			}(),
+		},
+		{
+			name: "status_head_at_the_deployment",
+			status: func() model.ComposeProjectStatus {
+				status := newRunningStatus()
+				status.Head = &model.HeadStatus{
+					Session:   baseline,
+					Savepoint: model.SavepointRef{ID: savepointID, Name: "before-migration"},
+					Operation: model.HeadOperationRollback,
+					At:        deployedAt,
+				}
+				return status
+			}(),
+		},
+		{
 			name: "status_absent",
 			status: model.ComposeProjectStatus{
 				ComposeProject: "myapp",

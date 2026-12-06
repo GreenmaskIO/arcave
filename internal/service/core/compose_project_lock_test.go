@@ -57,10 +57,10 @@ func TestDownService_Down_UnderTheComposeProjectLock(t *testing.T) {
 	svc := NewDownService(DownDeps{
 		ProjectLocker:        locker,
 		ComposeProjectLocker: composeProjectLocker,
-		Inflight:             inflight,
-		ArcaveProject:        demoArcaveProject,
-		ComposeProject:       demoProject,
-		Workload:             &stages.workload,
+		Inflight:             inflight, Head: &fakeHead{},
+		ArcaveProject:  demoArcaveProject,
+		ComposeProject: demoProject,
+		Workload:       &stages.workload,
 	})
 
 	// Act

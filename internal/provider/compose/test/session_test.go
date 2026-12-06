@@ -372,6 +372,7 @@ func (e *sessionEnv) in(t *testing.T, session model.SessionID) *imageRollbackEnv
 		WriteAdmission:       newPlainAdmission(arcaveProjectStore),
 		ProjectLocker:        lock.New(e.projectRoot),
 		Inflight:             openInflightMarkers(t, e.arcaveProject, e.project),
+		Head:                 openHeadMarkers(t, e.project),
 		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, e.project, composelock.DefaultTiming),
 		Session:              session,
 		ComposeProject:       model.DockerComposeProjectName(e.project),

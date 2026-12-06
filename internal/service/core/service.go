@@ -49,6 +49,14 @@ type inflightMarkers interface {
 	Clear(ctx context.Context) error
 }
 
+// headMarkers is the head marker's seam: the savepoint the environment stands at, cleared before
+// its state is replaced and written once it is consistent again.
+type headMarkers interface {
+	Get(ctx context.Context) (marker model.HeadMarker, found bool, err error)
+	Put(ctx context.Context, marker model.HeadMarker) error
+	Clear(ctx context.Context) error
+}
+
 // Deps are Service's collaborators. A struct rather than a parameter list: the
 // seams have no natural order, so a new one could silently swap with an existing one.
 type Deps struct {
@@ -66,6 +74,8 @@ type Deps struct {
 	Workload provider.Workload
 	// Inflight is the marker an interrupted rollback leaves on the daemon.
 	Inflight inflightMarkers
+	// Head is the marker of the savepoint the environment stands at, on the daemon.
+	Head headMarkers
 	// ArcaveProject is the arcave project the workload belongs to, which a rollback's deployment
 	// labels name.
 	ArcaveProject model.ArcaveProjectName
@@ -93,6 +103,7 @@ type Service struct {
 	composeProjectLocker model.ComposeProjectLocker
 	workload             provider.Workload
 	inflightMarker       inflightMarkers
+	headMarker           headMarkers
 	arcaveProject        model.ArcaveProjectName
 	store                storages.Navigator
 	runnerInfo           heartbeat.RunnerInfo
@@ -114,6 +125,7 @@ func New(deps Deps) *Service {
 		composeProjectLocker: deps.ComposeProjectLocker,
 		workload:             deps.Workload,
 		inflightMarker:       deps.Inflight,
+		headMarker:           deps.Head,
 		arcaveProject:        deps.ArcaveProject,
 		store:                deps.Store,
 		runnerInfo:           deps.RunnerInfo,

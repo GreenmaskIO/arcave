@@ -58,6 +58,21 @@ var (
 func TestService_Status(t *testing.T) {
 	now := time.Now().UTC()
 	baselineDeployment := newStatusDeployment(statusDeployed, model.DefaultSessionRecord)
+	statusHead := model.HeadMarker{
+		ArcaveProject: demoArcaveProject,
+		Session: model.SessionRef{
+			ID:   model.DefaultSession,
+			Name: model.DefaultSessionName,
+		},
+		Savepoint: model.SavepointRef{
+			ID:   "019e843e-1650-7000-8000-000000000009",
+			Name: "later",
+		},
+		Operation: model.HeadOperationCreate,
+		At:        time.Date(2026, 6, 12, 12, 0, 0, 0, time.UTC),
+	}
+	otherArcaveProjectHead := statusHead
+	otherArcaveProjectHead.ArcaveProject = "another-arcave"
 	featDeployment := newStatusDeployment(statusDeployed, statusFeat)
 	otherProjectDeployment := newStatusDeployment(statusDeployed, statusFeat)
 	otherProjectDeployment.ArcaveProject = "other-checkout"
@@ -86,7 +101,10 @@ func TestService_Status(t *testing.T) {
 		sessionOpenErr error
 		// markerErr is the inflight marker's read failing.
 		markerErr error
-		storeErr  error
+		// head is the head marker standing, nil for none; headErr its read failing.
+		head     *model.HeadMarker
+		headErr  error
+		storeErr error
 		// sessionsErr and savepointsErr fail every read of sessions, of savepoints.
 		sessionsErr   error
 		savepointsErr error
@@ -448,6 +466,46 @@ func TestService_Status(t *testing.T) {
 			},
 		},
 		{
+			name:       "the arcave project's head marker is the head, beside the deployment",
+			deployment: &baselineDeployment,
+			stored:     []model.Savepoint{statusDeployed},
+			wantRecord: &statusDeployed,
+			head:       &statusHead,
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				assert.Equal(t, &model.HeadStatus{
+					Session:   statusHead.Session,
+					Savepoint: statusHead.Savepoint,
+					Operation: model.HeadOperationCreate,
+					At:        statusHead.At,
+				}, status.Head)
+				require.NotNil(t, status.Deployment)
+				assert.Equal(t, statusDeployed.ID, status.Deployment.Savepoint.ID)
+				assert.Empty(t, status.Unreadable)
+			},
+		},
+		{
+			name: "another arcave project's head marker is not this one's head",
+			head: &otherArcaveProjectHead,
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				assert.Nil(t, status.Head)
+				assert.Empty(t, status.Unreadable)
+			},
+		},
+		{
+			name:    "a head marker that cannot be read is partial",
+			headErr: errors.New("reading the head marker volume arcave-head-demo-x: io.arcave.head.at: blank"),
+			wantErr: model.ErrStatusPartial,
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				assert.Nil(t, status.Head)
+				assert.Equal(t, []model.StatusUnreadable{{
+					Source: model.StatusUnreadableHeadMarker,
+					Error:  "reading the head marker volume arcave-head-demo-x: io.arcave.head.at: blank",
+				}}, status.Unreadable)
+				require.NotEmpty(t, status.Notices)
+				assert.Equal(t, model.NoticeCodeHeadMarkerUnreadable, status.Notices[0].Code)
+			},
+		},
+		{
 			name:       "a marker that cannot be read is partial",
 			deployment: &baselineDeployment,
 			stored:     []model.Savepoint{statusDeployed},
@@ -487,9 +545,16 @@ func TestService_Status(t *testing.T) {
 			} else {
 				marker.On("Get", mock.Anything).Return(nil, false, tt.markerErr).Once()
 			}
+			head := &mockHead{}
+			if tt.head != nil {
+				head.On("Get", mock.Anything).Return(*tt.head, true, nil).Once()
+			} else {
+				head.On("Get", mock.Anything).Return(nil, false, tt.headErr).Once()
+			}
 			svc := New(Deps{
 				Observer: observer,
 				Inflight: marker,
+				Head:     head,
 				Current:  &fakePointer{id: tt.pointer, err: tt.pointerErr},
 				OpenArcaveProjectStore: func(context.Context) (storages.Storager, error) {
 					if tt.storeErr != nil {
@@ -531,6 +596,7 @@ func TestService_Status(t *testing.T) {
 			observer.AssertExpectations(t)
 			observed.AssertExpectations(t)
 			marker.AssertExpectations(t)
+			head.AssertExpectations(t)
 		})
 	}
 }
@@ -545,6 +611,8 @@ func TestService_Status_ReadsTheDeploymentThenTheRecordThenReports(t *testing.T)
 	savepoints := &mockSavepoints{}
 	marker := &mockInflight{}
 	marker.On("Get", mock.Anything).Return(nil, false, nil).Once()
+	head := &mockHead{}
+	head.On("Get", mock.Anything).Return(nil, false, nil).Once()
 	mock.InOrder(
 		observer.On("Observe", mock.Anything).Return(observed, nil).Once(),
 		observed.On("Deployment").Return(&deployment).Once(),
@@ -554,6 +622,7 @@ func TestService_Status_ReadsTheDeploymentThenTheRecordThenReports(t *testing.T)
 	svc := New(Deps{
 		Observer:               observer,
 		Inflight:               marker,
+		Head:                   head,
 		Current:                &fakePointer{},
 		OpenArcaveProjectStore: func(context.Context) (storages.Storager, error) { return store, nil },
 		NewSessionReader:       func(store storages.Storager) SessionReader { return sessionrepo.New(store) },
@@ -577,6 +646,7 @@ func TestService_Status_ReadsTheDeploymentThenTheRecordThenReports(t *testing.T)
 	observed.AssertExpectations(t)
 	savepoints.AssertExpectations(t)
 	marker.AssertExpectations(t)
+	head.AssertExpectations(t)
 }
 
 func TestService_Status_ADaemonThatCannotBeReadFailsIt(t *testing.T) {

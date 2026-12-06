@@ -31,6 +31,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/greenmaskio/arcave/internal/model"
 	composeconfig "github.com/greenmaskio/arcave/internal/provider/compose/config"
 	"github.com/greenmaskio/arcave/internal/utils/testutils/daemontest"
 	"github.com/greenmaskio/arcave/pkg/progress"
@@ -137,6 +138,59 @@ func TestRollback_RecreatesOnlyARestoredVolume(t *testing.T) {
 	assert.Equal(t, "a", busybox(t, daemon, data, "cat /data/marker"))
 	assert.Equal(t, "b", readVolumeLabel(t, daemon, kept, "test.variant"), "the volume not restored is kept")
 	assert.Equal(t, "b", busybox(t, daemon, kept, "cat /data/marker"))
+}
+
+// undeclaredVolumeSpec is one service on a named volume; with extra, on a second one too.
+const undeclaredVolumeSpec = `
+name: %[1]s
+services:
+  app:
+    image: ` + daemontest.BusyboxImage + `
+    command: ["sleep", "infinity"]
+    stop_signal: SIGKILL
+    volumes: [%[2]s]
+volumes:
+  data: {}
+  extra: {}
+`
+
+// A volume added since the savepoint is not the savepoint's: a rollback keeps it with its data and
+// says so in its result, and a rollback to a savepoint that holds it says nothing.
+func TestRollback_NamesAVolumeTheSavepointDoesNotDeclare(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	daemon := daemontest.NewClient(t)
+	requireComposeCLI(t, minComposeCLIVersion)
+	project := "arcave-undeclared-it-" + daemontest.RandomSuffix(t)
+	extra := project + "_extra"
+	dir := t.TempDir()
+	t.Cleanup(func() { daemontest.RemoveComposeProject(t, daemon, project) })
+	writeComposeFile(t, dir, fmt.Sprintf(undeclaredVolumeSpec, project, `"data:/data"`))
+	runComposeCLI(t, dir, project, "up", "-d", "--wait")
+	projectRoot := t.TempDir()
+	runArcave(t, projectRoot, nil, "init", "--name", project)
+	writeStorageConfig(t, projectRoot, startDirectoryStorage(t).file, string(composeconfig.SnapshotBackendFullCopy))
+	noLayers := []string{"ARCAVE_CAPTURE_WRITABLE_LAYERS=false"}
+	runArcave(t, projectRoot, noLayers, "-p", project, "savepoint", "create", "before")
+	writeComposeFile(t, dir, fmt.Sprintf(undeclaredVolumeSpec, project, `"data:/data", "extra:/extra"`))
+	runComposeCLI(t, dir, project, "up", "-d", "--wait")
+	busybox(t, daemon, extra, "printf kept > /data/marker")
+	runArcave(t, projectRoot, noLayers, "-p", project, "savepoint", "create", "after")
+
+	// Act
+	shrunk := decode[model.RollbackResult](t, runArcave(t, projectRoot, noLayers, "-p", project, "rollback", "before"))
+	keptData := busybox(t, daemon, extra, "cat /data/marker")
+	grown := decode[model.RollbackResult](t, runArcave(t, projectRoot, noLayers, "-p", project, "rollback", "after"))
+
+	// Assert
+	assert.Equal(t, []model.Notice{{
+		Code:    "volume-undeclared",
+		Message: "volume " + extra + " is not part of the savepoint and was kept with its data: the next savepoint captures it",
+		Hint:    "`docker volume rm " + extra + "` removes it",
+	}}, shrunk.Restored.Notices)
+	assert.Equal(t, "kept", keptData, "the volume the savepoint does not declare keeps its data")
+	assert.Empty(t, grown.Restored.Notices, "a savepoint that holds every volume keeps none aside")
 }
 
 // progressEvents are the resources a --progress json stream warned of, by the kind of the step

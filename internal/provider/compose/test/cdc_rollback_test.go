@@ -415,6 +415,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 		WriteAdmission:       newPlainAdmission(e.arcaveProjectStore(t)),
 		ProjectLocker:        lock.New(e.projectRoot),
 		Inflight:             e.inflight,
+		Head:                 openHeadMarkers(t, cdcProject),
 		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, cdcProject, composelock.DefaultTiming),
 		Session:              session,
 		ComposeProject:       cdcProject,

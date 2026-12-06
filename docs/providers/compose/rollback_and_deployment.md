@@ -127,6 +127,10 @@ arcave reads the running project, and a network the compose project once created
 
 When a rollback fails after building the project and arcave puts the previous state back, the anonymous volumes of the containers it built and then removed stay in Docker. They hold nothing the project needs; remove them by name with `docker volume rm`.
 
+### A volume added since the savepoint stays
+
+A rollback removes the containers and networks the savepoint does not declare, and never a volume. A named volume of the compose project that was added after the savepoint was taken stays in Docker with its data, mounted by nothing. The rollback's result names each one in a `volume-undeclared` notice, on a terminal, in the JSON and in the MCP tool's answer alike. The next savepoint captures it, so it travels on from savepoint to savepoint until you remove it with `docker volume rm`. An [`arcave down`](../../reference/cli/down.md) removes it with the rest.
+
 ### A rollback without a safety snapshot goes by the savepoint's spec
 
 `--no-safety-snapshot` reads nothing of the live project, so `compose down` knows only what the savepoint recorded. Containers go whatever the spec says, but a network the live project declares and the savepoint doesn't stays in Docker, and the next savepoint records it. A service is stopped within the savepoint's `stop_grace_period`, not the live one. Remove such a network with `docker network rm`.

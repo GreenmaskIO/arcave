@@ -135,6 +135,10 @@ func openSavepointService(
 	if err != nil {
 		return nil, err
 	}
+	headMarkers, err := openComposeHeadMarkers(cfg, composeProject, opened)
+	if err != nil {
+		return nil, err
+	}
 	composeProjectLocker, err := openComposeProjectLocker(cfg, composeProject, scope.sessionID, opened)
 	if err != nil {
 		return nil, err
@@ -151,6 +155,7 @@ func openSavepointService(
 		ComposeProjectLocker: composeProjectLocker,
 		Workload:             workload,
 		Inflight:             inflightMarkers,
+		Head:                 headMarkers,
 		ArcaveProject:        model.ArcaveProjectName(cfg.Project.Name),
 		Session:              scope.sessionID,
 		ComposeProject:       composeProject,
@@ -184,6 +189,10 @@ func openDownService(
 	if err != nil {
 		return nil, err
 	}
+	headMarkers, err := openComposeHeadMarkers(cfg, composeProject, opened)
+	if err != nil {
+		return nil, err
+	}
 	composeProjectLocker, err := openComposeProjectLocker(cfg, composeProject, scope.sessionID, opened)
 	if err != nil {
 		return nil, err
@@ -192,6 +201,7 @@ func openDownService(
 		ProjectLocker:        scope.projectLocker,
 		ComposeProjectLocker: composeProjectLocker,
 		Inflight:             inflightMarkers,
+		Head:                 headMarkers,
 		Sessions:             scope.sessions,
 		Session:              scope.sessionID,
 		ArcaveProject:        model.ArcaveProjectName(cfg.Project.Name),
@@ -237,9 +247,14 @@ func openStatusService(
 	if err != nil {
 		return nil, err
 	}
+	headMarkers, err := openComposeHeadMarkers(cfg, composeProject, opened)
+	if err != nil {
+		return nil, err
+	}
 	return status.New(status.Deps{
 		Observer: observer,
 		Inflight: inflightMarkers,
+		Head:     headMarkers,
 		Current:  currentsession.New(projectPath),
 		OpenArcaveProjectStore: func(ctx context.Context) (storages.Storager, error) {
 			arcaveProject, err := openArcaveProjectStore(ctx, cfg, projectPath, opened)

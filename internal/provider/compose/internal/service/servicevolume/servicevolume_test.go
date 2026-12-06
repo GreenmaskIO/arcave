@@ -312,6 +312,87 @@ func TestVolume_ParseCreatedAt(t *testing.T) {
 	}
 }
 
+// The newest record stands: by the time its labels read as, then by the later volume name; labels
+// that do not read are an error naming their volume.
+func TestFindNewest(t *testing.T) {
+	kind := Kind{Name: "head", Noun: "head marker"}
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	newVolume := func(name string, at time.Time) Volume {
+		return Volume{Name: name, Labels: map[string]string{"at": at.Format(time.RFC3339)}}
+	}
+	parse := func(labels map[string]string) (string, time.Time, error) {
+		parsed, err := time.Parse(time.RFC3339, labels["at"])
+		return labels["at"], parsed, err
+	}
+	tests := []struct {
+		name      string
+		volumes   []Volume
+		want      string
+		wantFound bool
+		wantErr   string
+	}{
+		{name: "no volume"},
+		{
+			name:      "the later time, listed first",
+			volumes:   []Volume{newVolume("b", at.Add(time.Second)), newVolume("c", at)},
+			want:      at.Add(time.Second).Format(time.RFC3339),
+			wantFound: true,
+		},
+		{
+			name:      "the later time, listed last",
+			volumes:   []Volume{newVolume("c", at), newVolume("b", at.Add(time.Second))},
+			want:      at.Add(time.Second).Format(time.RFC3339),
+			wantFound: true,
+		},
+		{
+			name:    "labels that do not read",
+			volumes: []Volume{newVolume("a", at), {Name: "broken", Labels: map[string]string{"at": "yesterday"}}},
+			wantErr: "reading the head marker volume broken (docker volume rm broken forgets it): ",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			newest, found, err := FindNewest(kind, tt.volumes, parse)
+
+			// Assert
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.want, newest)
+			assert.Equal(t, tt.wantFound, found)
+		})
+	}
+}
+
+// At one time the later volume name stands, whichever is listed first.
+func TestFindNewest_OneTime(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	parse := func(labels map[string]string) (string, time.Time, error) { return labels["name"], at, nil }
+	a := Volume{Name: "a", Labels: map[string]string{"name": "a"}}
+	b := Volume{Name: "b", Labels: map[string]string{"name": "b"}}
+	tests := []struct {
+		name    string
+		volumes []Volume
+	}{
+		{name: "listed first", volumes: []Volume{b, a}},
+		{name: "listed last", volumes: []Volume{a, b}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			newest, found, err := FindNewest(Kind{}, tt.volumes, parse)
+
+			// Assert
+			require.NoError(t, err)
+			assert.True(t, found)
+			assert.Equal(t, "b", newest)
+		})
+	}
+}
+
 // A replacement creates its volume first, then removes the ones under the key that stood before
 // it, never its own; what fails after the creation is its error.
 func TestStore_Replace(t *testing.T) {

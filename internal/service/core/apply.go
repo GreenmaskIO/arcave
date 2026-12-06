@@ -17,6 +17,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -218,14 +219,21 @@ func (s *Service) cleanUpRollback(ctx context.Context, restored provider.Restore
 	}
 }
 
-// newRollbackResult reports a rollback to savepoint that built prepared, and the safety snapshot
-// that undoes it.
+// newRollbackResult reports a rollback to savepoint that built prepared, the safety snapshot that
+// undoes it, and core's own notices after the provider's.
 func newRollbackResult(
-	savepoint model.Savepoint, prepared provider.PreparedSummary, safetySnapshot model.SavepointID, leftover []string,
+	savepoint model.Savepoint,
+	prepared provider.PreparedSummary,
+	safetySnapshot model.SavepointID,
+	leftover []string,
+	notices []model.Notice,
 ) model.RollbackResult {
 	return model.RollbackResult{
-		RolledBackTo:    savepoint,
-		Restored:        prepared.Restored,
+		RolledBackTo: savepoint,
+		Restored: model.RestoreSummary{
+			Units:   prepared.Restored.Units,
+			Notices: slices.Concat(prepared.Restored.Notices, notices),
+		},
 		Detail:          prepared.Detail,
 		SafetySnapshot:  safetySnapshot,
 		LeftoverVolumes: leftover,

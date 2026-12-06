@@ -272,6 +272,7 @@ func newRecreateEnv(t *testing.T) *recreateEnv {
 		WriteAdmission:       newPlainAdmission(store),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		Head:                 openHeadMarkers(t, project),
 		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
 		Workload:             openComposeWorkload(t, store, arcaveProject, project),
 	})

@@ -142,6 +142,7 @@ Each element of the JSON array:
 | `description` | Its description, or `""`. |
 | `labels` | Marks the record carries; `arcave-safety-snapshot: "true"` on a safety snapshot. Omitted when there are none. |
 | `taken_before_rollback_to` | A safety snapshot's alone: `{id, name}` of the savepoint the rollback it was taken before went to. Omitted on any other savepoint. |
+| `parent` | The savepoint the environment stood at when this one was taken: `{session: {id, name}, id, name}`. Omitted when nothing said: see [the savepoint record](../output.md#the-savepoint-record). |
 | `created_at` | When it was captured, RFC 3339 with nanoseconds. |
 | `provider` | The provider that took it: `compose`. |
 | `summary` | `units` counts what it holds by kind, `size_bytes` and what it added to the store, `stored_bytes`; `notices` say what it does not hold — the terminal's `NOT COVERED` is their count. |
