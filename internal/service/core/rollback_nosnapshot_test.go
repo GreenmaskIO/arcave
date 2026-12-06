@@ -83,7 +83,6 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 				getStanding,
 				stages.expectInspect(nil),
 				stages.expectPrepare(record.ID, demoPrepareOptions(record, recovering), nil),
-				head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
 				head.On("Clear", mock.Anything).Return(nil).Once(),
 				inflight.On("Put", mock.Anything, isInflightMarkerOf(record.ID, tt.wantPhase, tt.wantSafety)).Return(nil).Once(),
 				stages.expectLiveTeardown(nil),
@@ -94,7 +93,7 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 				stages.target.expectStart(60*time.Second, nil),
 				stages.target.expectReap(),
 				inflight.On("Clear", mock.Anything).Return(nil).Once(),
-				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record, tt.wantSafety)).Return(nil).Once(),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record)).Return(nil).Once(),
 			)
 			svc := newStagedService(t, stages, savepoints, locker, inflight)
 			recorder := &warnRecorder{}
@@ -234,7 +233,6 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 				getStanding,
 				stages.expectInspect(nil),
 				stages.expectPrepare(record.ID, demoPrepareOptions(record, recovering), nil),
-				head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
 				head.On("Clear", mock.Anything).Return(nil).Once(),
 				inflight.On("Put", mock.Anything, isInflightMarker(record.ID, tt.wantPhase)).Return(nil).Once(),
 				stages.expectLiveTeardown(nil),
@@ -245,7 +243,7 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 				stages.target.expectStart(60*time.Second, nil),
 				stages.target.expectReap(),
 				inflight.On("Clear", mock.Anything).Return(nil).Once(),
-				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record, "")).Return(nil).Once(),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record)).Return(nil).Once(),
 			)
 			svc := newStagedService(t, stages, savepoints, locker, inflight)
 			recorder := &warnRecorder{}

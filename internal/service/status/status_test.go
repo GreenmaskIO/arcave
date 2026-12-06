@@ -59,8 +59,7 @@ func TestService_Status(t *testing.T) {
 	now := time.Now().UTC()
 	baselineDeployment := newStatusDeployment(statusDeployed, model.DefaultSessionRecord)
 	statusHead := model.HeadMarker{
-		ArcaveProject:  demoArcaveProject,
-		ComposeProject: demoProject,
+		ArcaveProject: demoArcaveProject,
 		Session: model.SessionRef{
 			ID:   model.DefaultSession,
 			Name: model.DefaultSessionName,

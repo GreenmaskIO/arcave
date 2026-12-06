@@ -27,6 +27,7 @@ import (
 
 	"github.com/greenmaskio/arcave/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider"
+	"github.com/greenmaskio/arcave/pkg/progress"
 )
 
 var errHead = errors.New("daemon unreachable")
@@ -34,9 +35,8 @@ var errHead = errors.New("daemon unreachable")
 // newStandingHead is the head marker arcaveProject wrote over savepoint.
 func newStandingHead(arcaveProject model.ArcaveProjectName, savepoint model.Savepoint) model.HeadMarker {
 	return model.HeadMarker{
-		ArcaveProject:  arcaveProject,
-		ComposeProject: demoProject,
-		Session:        defaultSessionRef,
+		ArcaveProject: arcaveProject,
+		Session:       defaultSessionRef,
 		Savepoint: model.SavepointRef{
 			ID:   savepoint.ID,
 			Name: savepoint.Name,
@@ -55,49 +55,46 @@ func newParentOf(savepoint model.Savepoint) *model.SavepointParent {
 	}
 }
 
-// isHeadMarker matches the marker this arcave project writes over savepoint by operation, naming
-// safety.
-func isHeadMarker(operation model.HeadOperation, savepoint model.Savepoint, safety model.SavepointID) any {
+const (
+	wantHeadUnreadable = "the head marker could not be read, so the savepoint records no parent: daemon unreachable"
+	wantHeadNotWritten = "the head marker was not written, so the next savepoint may not name this one as its parent: daemon unreachable"
+)
+
+// newWarnContext is a context whose warnings recorder keeps.
+func newWarnContext(recorder *warnRecorder) context.Context {
+	return progress.WithTracker(zerolog.Nop().WithContext(context.Background()), progress.New(recorder, fixedNow))
+}
+
+// newStepContext is newWarnContext with a step open, for a helper called outside its workflow.
+func newStepContext(recorder *warnRecorder) context.Context {
+	ctx, _ := progress.Begin(newWarnContext(recorder), progress.Step{Kind: kindRollbackApply})
+	return ctx
+}
+
+// isHeadMarker matches the marker this arcave project writes over savepoint by operation.
+func isHeadMarker(operation model.HeadOperation, savepoint model.Savepoint) any {
 	return mock.MatchedBy(func(marker model.HeadMarker) bool {
-		return marker.ArcaveProject == demoArcaveProject && marker.ComposeProject == demoProject &&
-			marker.Session == defaultSessionRef && marker.Operation == operation && marker.Safety == safety &&
+		return marker.ArcaveProject == demoArcaveProject &&
+			marker.Session == defaultSessionRef && marker.Operation == operation &&
 			marker.Savepoint == model.SavepointRef{ID: savepoint.ID, Name: savepoint.Name} && !marker.At.IsZero()
 	})
 }
 
-// The head marker names the parent; with none standing, the one build every replica names does.
-// Another arcave project's names none, and a marker that does not read is the error.
+// The head marker names the parent. None standing, another arcave project's, or one that does not
+// read names none, and the last is warned of.
 func TestService_readParent(t *testing.T) {
 	record := demoRecord()
-	other := demoRecord()
-	other.ID, other.Name = "019e843e-1650-7000-8000-0000000000bb", "other"
-	ownDeployment := newDeploymentOf(other)
-	foreignDeployment := newDeploymentOf(other)
-	foreignDeployment.ArcaveProject = "another-arcave"
 	tests := []struct {
 		name       string
 		marker     *model.HeadMarker
 		markerErr  error
-		deployment *model.SavepointDeployment
 		want       *model.SavepointParent
-		wantErr    error
+		wantWarned []string
 	}{
-		{name: "nothing says"},
+		{name: "no marker"},
 		{name: "the marker", marker: new(newStandingHead(demoArcaveProject, record)), want: newParentOf(record)},
-		{
-			name:       "the marker over the deployment labels, which name an earlier build",
-			marker:     new(newStandingHead(demoArcaveProject, record)),
-			deployment: &ownDeployment,
-			want:       newParentOf(record),
-		},
-		{name: "no marker: the build every replica names", deployment: &ownDeployment, want: newParentOf(other)},
-		{name: "no marker, and a build of another arcave project", deployment: &foreignDeployment},
-		{
-			name:       "another arcave project's marker names none, whatever the labels say",
-			marker:     new(newStandingHead("another-arcave", record)),
-			deployment: &ownDeployment,
-		},
-		{name: "a marker that does not read", markerErr: errHead, deployment: &ownDeployment, wantErr: errHead},
+		{name: "another arcave project's marker", marker: new(newStandingHead("another-arcave", record))},
+		{name: "a marker that does not read", markerErr: errHead, wantWarned: []string{wantHeadUnreadable}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,19 +106,14 @@ func TestService_readParent(t *testing.T) {
 				head.On("Get", mock.Anything).Return(nil, false, tt.markerErr).Once()
 			}
 			svc := New(Deps{Head: head, ArcaveProject: demoArcaveProject})
-			live := &mockLiveWorkload{deployment: tt.deployment}
+			recorder := &warnRecorder{}
 
 			// Act
-			parent, err := svc.readParent(context.Background(), live)
+			parent := svc.readParent(newStepContext(recorder))
 
 			// Assert
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-				assert.EqualError(t, err, "reading the head marker: daemon unreachable")
-			} else {
-				require.NoError(t, err)
-			}
 			assert.Equal(t, tt.want, parent)
+			assert.Equal(t, tt.wantWarned, recorder.warned)
 			head.AssertExpectations(t)
 		})
 	}
@@ -146,7 +138,7 @@ func TestService_CreateSavepoint_RecordsItsParentAndBecomesTheHead(t *testing.T)
 		stages.expectHold(nil),
 		stages.expectCaptureOf(provider.CaptureRequest{Name: "next", Parent: newParentOf(standing), InResult: true}, nil),
 		stages.expectCommit(committed, nil),
-		head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationCreate, committed, "")).Return(nil).Once(),
+		head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationCreate, committed)).Return(nil).Once(),
 		stages.expectRelease(0, nil),
 	)
 	svc := newStagedService(t, stages, savepoints, locker, &fakeInflight{})
@@ -161,30 +153,18 @@ func TestService_CreateSavepoint_RecordsItsParentAndBecomesTheHead(t *testing.T)
 	stages.AssertExpectations(t)
 }
 
-// A head marker that does not read refuses the savepoint with the services running; one that is
-// not written past the commit is the command's error, naming the savepoint that stands.
-func TestService_CreateSavepoint_HeadMarkerFailures(t *testing.T) {
+// A head marker never fails a savepoint: one that does not read leaves it without a parent, one
+// that is not written past the commit leaves the head behind, and each is warned of.
+func TestService_CreateSavepoint_HeadMarkerFailuresAreWarnings(t *testing.T) {
 	committed := model.Savepoint{ID: "019e8488-3ac8-7000-8000-000000000000", Name: "next"}
-	errRelease := errors.New("start boom")
 	tests := []struct {
 		name       string
 		getErr     error
 		putErr     error
-		releaseErr error
-		wantErr    string
+		wantWarned []string
 	}{
-		{name: "the marker does not read", getErr: errHead, wantErr: "reading the head marker: daemon unreachable"},
-		{
-			name:    "the marker is not written",
-			putErr:  errHead,
-			wantErr: "savepoint 019e8488-3ac8-7000-8000-000000000000 committed; recording the head marker: daemon unreachable",
-		},
-		{
-			name:       "neither is the marker written nor the services resumed",
-			putErr:     errHead,
-			releaseErr: errRelease,
-			wantErr:    "savepoint 019e8488-3ac8-7000-8000-000000000000 committed; bringing the project back: start boom; recording the head marker: daemon unreachable",
-		},
+		{name: "the marker does not read", getErr: errHead, wantWarned: []string{wantHeadUnreadable}},
+		{name: "the marker is not written", putErr: errHead, wantWarned: []string{wantHeadNotWritten}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -194,30 +174,26 @@ func TestService_CreateSavepoint_HeadMarkerFailures(t *testing.T) {
 			stages := newMockStages(false)
 			head := &mockHead{}
 			stages.head = head
-			calls := []*mock.Call{
+			mock.InOrder(
 				stages.expectInspect(nil),
 				stages.expectPlanCapture(provider.CaptureOptions{}, nil),
 				head.On("Get", mock.Anything).Return(nil, false, tt.getErr).Once(),
-			}
-			if tt.getErr == nil {
-				calls = append(calls,
-					stages.expectHold(nil),
-					stages.expectCaptureOf(provider.CaptureRequest{Name: "next", InResult: true}, nil),
-					stages.expectCommit(committed, nil),
-					head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationCreate, committed, "")).Return(tt.putErr).Once(),
-					stages.expectRelease(0, tt.releaseErr),
-				)
-			}
-			mock.InOrder(calls...)
+				stages.expectHold(nil),
+				stages.expectCaptureOf(provider.CaptureRequest{Name: "next", InResult: true}, nil),
+				stages.expectCommit(committed, nil),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationCreate, committed)).Return(tt.putErr).Once(),
+				stages.expectRelease(0, nil),
+			)
 			svc := newStagedService(t, stages, emptySavepoints(), locker, &fakeInflight{})
+			recorder := &warnRecorder{}
 
 			// Act
-			savepoint, err := svc.CreateSavepoint(zerolog.Nop().WithContext(context.Background()), model.CreateSavepointRequest{Name: "next"})
+			savepoint, err := svc.CreateSavepoint(newWarnContext(recorder), model.CreateSavepointRequest{Name: "next"})
 
 			// Assert
-			require.ErrorIs(t, err, errHead)
-			assert.EqualError(t, err, tt.wantErr)
-			assert.Zero(t, savepoint)
+			require.NoError(t, err)
+			assert.Equal(t, committed, savepoint)
+			assert.Equal(t, tt.wantWarned, recorder.warned)
 			head.AssertExpectations(t)
 			stages.AssertExpectations(t)
 		})
@@ -238,7 +214,7 @@ func TestService_Rollback_MovesTheHead(t *testing.T) {
 			putErr: errHead,
 			wantNotices: []model.Notice{{
 				Code:    model.NoticeCodeHeadMarkerNotWritten,
-				Message: "the head marker was not written, so the next savepoint records no parent: daemon unreachable",
+				Message: wantHeadNotWritten,
 			}},
 		},
 	}
@@ -265,7 +241,6 @@ func TestService_Rollback_MovesTheHead(t *testing.T) {
 				stages.expectHold(nil),
 				stages.expectCaptureOf(safetyRequest, nil),
 				stages.expectCommit(safetySnapshot, nil),
-				head.On("Get", mock.Anything).Return(newStandingHead(demoArcaveProject, standing), true, nil).Once(),
 				head.On("Clear", mock.Anything).Return(nil).Once(),
 				inflight.On("Put", mock.Anything, isInflightMarkerOf(record.ID, model.InflightRecreating, safetySnapshot.ID)).Return(nil).Once(),
 				stages.expectHeldTeardown(&stages.target, nil),
@@ -276,7 +251,7 @@ func TestService_Rollback_MovesTheHead(t *testing.T) {
 				stages.target.expectStart(time.Minute, nil),
 				stages.target.expectReap(),
 				inflight.On("Clear", mock.Anything).Return(nil).Once(),
-				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record, safetySnapshot.ID)).Return(tt.putErr).Once(),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record)).Return(tt.putErr).Once(),
 			)
 			svc := newStagedService(t, stages, savepoints, locker, inflight)
 
@@ -295,59 +270,46 @@ func TestService_Rollback_MovesTheHead(t *testing.T) {
 	}
 }
 
-// A head marker that will not clear refuses the rollback before anything is replaced: no inflight
-// marker is written, nothing is torn down, and the services the safety snapshot held are resumed.
-func TestService_Rollback_AHeadMarkerNotClearedReplacesNothing(t *testing.T) {
+// A head marker that will not clear is warned of and stops nothing: the first inflight marker is
+// still written.
+func TestService_beginReplacement_AHeadMarkerNotClearedIsAWarning(t *testing.T) {
 	// Arrange
-	record := demoRecord()
-	savepoints, locker := demoResolution(record)
-	stages := newMockStages(false)
 	head := &mockHead{}
-	stages.head = head
 	inflight := &mockInflight{}
 	mock.InOrder(
-		inflight.On("Get", mock.Anything).Return(model.InflightMarker{}, false, nil).Once(),
-		stages.expectInspect(nil),
-		stages.expectPlanCapture(provider.CaptureOptions{Restoring: record.ID}, nil),
-		stages.expectPrepare(record.ID, demoPrepareOptions(record, false), nil),
-		head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
-		stages.expectHold(nil),
-		stages.expectCaptureOf(newSafetySnapshotRequest(record), nil),
-		stages.expectCommit(demoSafetySnapshot(), nil),
-		head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
 		head.On("Clear", mock.Anything).Return(errHead).Once(),
-		stages.expectRelease(time.Minute, nil),
+		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(nil).Once(),
 	)
-	svc := newStagedService(t, stages, savepoints, locker, inflight)
+	svc := New(Deps{Head: head, Inflight: inflight, ComposeProject: demoProject})
+	recorder := &warnRecorder{}
 
 	// Act
-	res, err := svc.Rollback(zerolog.Nop().WithContext(context.Background()),
-		model.RollbackRequest{ID: ptrID(record.ID), WaitTimeout: time.Minute})
+	err := svc.beginReplacement(newStepContext(recorder), model.InflightRecreating, demoRecord().ID, "")
 
 	// Assert
-	require.ErrorIs(t, err, errHead)
-	assert.Zero(t, res)
-	assert.EqualError(t, err, "clearing the head marker: daemon unreachable")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"the head marker was not cleared: daemon unreachable"}, recorder.warned)
 	head.AssertExpectations(t)
 	inflight.AssertExpectations(t)
-	stages.AssertExpectations(t)
 }
 
-// A rollback that reverts leaves the head at the safety snapshot it put back; one whose revert
-// fails leaves none, the environment being inconsistent.
+// A rollback that reverts leaves the head at the safety snapshot it put back, a failed write of
+// it warned of; one whose revert fails leaves none, the environment being inconsistent.
 func TestService_Rollback_RevertMovesTheHeadToTheSafetySnapshot(t *testing.T) {
 	errBoom := errors.New("boom")
 	tests := []struct {
-		name      string
-		revertErr error
-		putErr    error
-		wantErr   string
+		name       string
+		revertErr  error
+		putErr     error
+		wantErr    string
+		wantWarned []string
 	}{
 		{name: "reverted", wantErr: "rollback failed: boom; reverted to the pre-rollback state"},
 		{
-			name:    "reverted, the head not written",
-			putErr:  errHead,
-			wantErr: "rollback failed: boom; reverted to the pre-rollback state; recording the head marker: daemon unreachable",
+			name:       "reverted, the head not written",
+			putErr:     errHead,
+			wantErr:    "rollback failed: boom; reverted to the pre-rollback state",
+			wantWarned: []string{wantHeadNotWritten},
 		},
 		{name: "the revert fails", revertErr: errBoom, wantErr: "rollback failed: boom; the revert failed: boom"},
 	}
@@ -368,7 +330,6 @@ func TestService_Rollback_RevertMovesTheHeadToTheSafetySnapshot(t *testing.T) {
 				stages.expectHold(nil),
 				stages.expectCaptureOf(newSafetySnapshotRequest(record), nil),
 				stages.expectCommit(safetySnapshot, nil),
-				head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
 				head.On("Clear", mock.Anything).Return(nil).Once(),
 				stages.expectHeldTeardown(&stages.target, errBoom),
 				stages.expectHeldPrepare(safetySnapshot.ID, provider.PrepareOptions{Deployment: newDeploymentOf(safetySnapshot)}, nil),
@@ -380,79 +341,50 @@ func TestService_Rollback_RevertMovesTheHeadToTheSafetySnapshot(t *testing.T) {
 					stages.revert.expectRestoreData(nil),
 					stages.revert.expectStart(time.Minute, nil),
 					stages.revert.expectReap(),
-					head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRevert, safetySnapshot, "")).Return(tt.putErr).Once(),
+					head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRevert, safetySnapshot)).Return(tt.putErr).Once(),
 				)
 			}
 			mock.InOrder(calls...)
 			svc := newStagedService(t, stages, savepoints, locker, &fakeInflight{})
+			recorder := &warnRecorder{}
 
 			// Act
-			res, err := svc.Rollback(zerolog.Nop().WithContext(context.Background()),
-				model.RollbackRequest{ID: ptrID(record.ID), WaitTimeout: time.Minute})
+			res, err := svc.Rollback(newWarnContext(recorder), model.RollbackRequest{ID: ptrID(record.ID), WaitTimeout: time.Minute})
 
 			// Assert
 			require.EqualError(t, err, tt.wantErr)
 			assert.Zero(t, res)
+			assert.Equal(t, tt.wantWarned, recorder.warned)
 			head.AssertExpectations(t)
 			stages.AssertExpectations(t)
 		})
 	}
 }
 
-// A first inflight marker that is not written puts the head marker back as it stood: nothing was
-// replaced, and the next savepoint must not take its parent from older labels.
-func TestService_beginReplacement_PutsTheHeadBack(t *testing.T) {
+// A first inflight marker that is not written is the error, the head marker already cleared:
+// nothing was replaced, and the next savepoint records no parent.
+func TestService_beginReplacement_AnInflightMarkerNotWritten(t *testing.T) {
+	// Arrange
 	errInflight := errors.New("no space left on device")
-	standing := newStandingHead(demoArcaveProject, demoRecord())
-	tests := []struct {
-		name     string
-		standing *model.HeadMarker
-		backErr  error
-		wantErr  string
-	}{
-		{name: "the marker that stood is put back", standing: &standing, wantErr: "recording the inflight marker: no space left on device"},
-		{name: "none stood, none is put", wantErr: "recording the inflight marker: no space left on device"},
-		{
-			name:     "the marker cannot be put back",
-			standing: &standing,
-			backErr:  errHead,
-			wantErr:  "recording the inflight marker: no space left on device; putting the head marker back: daemon unreachable",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			head := &mockHead{}
-			inflight := &mockInflight{}
-			var calls []*mock.Call
-			if tt.standing != nil {
-				calls = append(calls, head.On("Get", mock.Anything).Return(*tt.standing, true, nil).Once())
-			} else {
-				calls = append(calls, head.On("Get", mock.Anything).Return(nil, false, nil).Once())
-			}
-			calls = append(calls,
-				head.On("Clear", mock.Anything).Return(nil).Once(),
-				inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(errInflight).Once(),
-			)
-			if tt.standing != nil {
-				calls = append(calls, head.On("Put", mock.Anything, *tt.standing).Return(tt.backErr).Once())
-			}
-			mock.InOrder(calls...)
-			svc := New(Deps{Head: head, Inflight: inflight, ComposeProject: demoProject})
+	head := &mockHead{}
+	inflight := &mockInflight{}
+	mock.InOrder(
+		head.On("Clear", mock.Anything).Return(nil).Once(),
+		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(errInflight).Once(),
+	)
+	svc := New(Deps{Head: head, Inflight: inflight, ComposeProject: demoProject})
 
-			// Act
-			err := svc.beginReplacement(context.Background(), model.InflightRecreating, demoRecord().ID, "")
+	// Act
+	err := svc.beginReplacement(context.Background(), model.InflightRecreating, demoRecord().ID, "")
 
-			// Assert
-			require.ErrorIs(t, err, errInflight)
-			assert.EqualError(t, err, tt.wantErr)
-			head.AssertExpectations(t)
-			inflight.AssertExpectations(t)
-		})
-	}
+	// Assert
+	require.ErrorIs(t, err, errInflight)
+	assert.EqualError(t, err, "recording the inflight marker: no space left on device")
+	head.AssertExpectations(t)
+	inflight.AssertExpectations(t)
 }
 
-// The head marker is read, cleared and written past an interrupt: a command cancelled at that
+// The head marker is cleared and written past an interrupt: a command cancelled at that
 // instant must not leave a marker over a state it no longer names, nor lose the one it earned.
 func TestService_headMarker_OutlivesAnInterrupt(t *testing.T) {
 	// Arrange
@@ -461,10 +393,9 @@ func TestService_headMarker_OutlivesAnInterrupt(t *testing.T) {
 	head := &mockHead{}
 	inflight := &mockInflight{}
 	mock.InOrder(
-		head.On("Get", isLive).Return(nil, false, nil).Once(),
 		head.On("Clear", isLive).Return(nil).Once(),
 		inflight.On("Put", isLive, isInflightMarker(record.ID, model.InflightRecreating)).Return(nil).Once(),
-		head.On("Put", isLive, isHeadMarker(model.HeadOperationRollback, record, "")).Return(nil).Once(),
+		head.On("Put", isLive, isHeadMarker(model.HeadOperationRollback, record)).Return(nil).Once(),
 	)
 	svc := New(Deps{Head: head, Inflight: inflight, ArcaveProject: demoArcaveProject, ComposeProject: demoProject})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -472,7 +403,7 @@ func TestService_headMarker_OutlivesAnInterrupt(t *testing.T) {
 
 	// Act
 	beginErr := svc.beginReplacement(ctx, model.InflightRecreating, record.ID, "")
-	putErr := svc.putHeadMarker(ctx, model.HeadOperationRollback, defaultSessionRef, record, "")
+	putErr := svc.putHeadMarker(ctx, model.HeadOperationRollback, defaultSessionRef, record)
 
 	// Assert
 	require.NoError(t, beginErr)
@@ -496,7 +427,6 @@ func TestService_Up_MovesTheHead(t *testing.T) {
 		inflight.On("Get", mock.Anything).Return(model.InflightMarker{}, false, nil).Once(),
 		stages.expectSurvey(nothingThere(), false, nil),
 		stages.expectSurveyedPrepare(record.ID, demoPrepareOptions(record, false), nil),
-		head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
 		head.On("Clear", mock.Anything).Return(nil).Once(),
 		inflight.On("Put", mock.Anything, isInflightMarker(record.ID, model.InflightRecreating)).Return(nil).Once(),
 		stages.expectDrop(nil),
@@ -508,7 +438,7 @@ func TestService_Up_MovesTheHead(t *testing.T) {
 		stages.target.expectStart(time.Minute, nil),
 		stages.target.expectReap(),
 		inflight.On("Clear", mock.Anything).Return(nil).Once(),
-		head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationUp, record, "")).Return(nil).Once(),
+		head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationUp, record)).Return(nil).Once(),
 	)
 	svc := newStagedService(t, stages, savepoints, locker, inflight)
 
@@ -523,15 +453,27 @@ func TestService_Up_MovesTheHead(t *testing.T) {
 	stages.AssertExpectations(t)
 }
 
-// A down clears the head once the environment is gone; a head that will not clear is its error.
+// A down clears the head once the environment is gone; a head that will not clear is a notice of
+// a down that succeeded.
 func TestDownService_Down_ClearsTheHead(t *testing.T) {
+	const wantNotCleared = "the head marker was not cleared, so a savepoint of a compose project of this name " +
+		"may record a stale parent: daemon unreachable"
 	tests := []struct {
-		name     string
-		clearErr error
-		wantErr  string
+		name        string
+		clearErr    error
+		wantNotices []model.Notice
+		wantWarned  []string
 	}{
 		{name: "cleared"},
-		{name: "not cleared", clearErr: errHead, wantErr: "the environment is down; clearing the head marker: daemon unreachable"},
+		{
+			name:     "not cleared",
+			clearErr: errHead,
+			wantNotices: []model.Notice{{
+				Code:    model.NoticeCodeHeadMarkerNotCleared,
+				Message: wantNotCleared,
+			}},
+			wantWarned: []string{wantNotCleared},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -540,28 +482,23 @@ func TestDownService_Down_ClearsTheHead(t *testing.T) {
 			stages := newMockStages(false)
 			head := &mockHead{}
 			stages.head = head
-			calls := []*mock.Call{
+			mock.InOrder(
 				stages.expectSurvey(demoPresent(), true, nil),
 				stages.expectOwner(&deployment, nil),
 				stages.expectDrop(nil),
 				head.On("Clear", mock.Anything).Return(tt.clearErr).Once(),
-			}
-			if tt.clearErr == nil {
-				calls = append(calls, stages.expectRemoveRestoredLayers(nil, nil))
-			}
-			mock.InOrder(calls...)
+				stages.expectRemoveRestoredLayers(nil, nil),
+			)
 			svc, _ := newDownService(stages, &fakeInflight{})
+			recorder := &warnRecorder{}
 
 			// Act
-			res, err := svc.Down(zerolog.Nop().WithContext(context.Background()), model.DownRequest{})
+			res, err := svc.Down(newWarnContext(recorder), model.DownRequest{})
 
 			// Assert
-			if tt.wantErr != "" {
-				require.EqualError(t, err, tt.wantErr)
-				assert.Zero(t, res)
-			} else {
-				require.NoError(t, err)
-			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantNotices, res.Notices)
+			assert.Equal(t, tt.wantWarned, recorder.inResult)
 			head.AssertExpectations(t)
 			stages.AssertExpectations(t)
 		})

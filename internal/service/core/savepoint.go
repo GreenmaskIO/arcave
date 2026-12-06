@@ -62,12 +62,7 @@ func (s *Service) createSavepoint(
 		return model.Savepoint{}, err
 	}
 
-	live, plan, err := s.planCapture(ctx)
-	if err != nil {
-		return model.Savepoint{}, preferInterrupt(ctx, err)
-	}
-	// Read before the stop: a marker that does not read refuses with the services running.
-	parent, err := s.readParent(ctx, live)
+	plan, err := s.planCapture(ctx)
 	if err != nil {
 		return model.Savepoint{}, preferInterrupt(ctx, err)
 	}
@@ -77,7 +72,7 @@ func (s *Service) createSavepoint(
 		Name:        req.Name,
 		Description: req.Description,
 		Labels:      req.Labels,
-		Parent:      parent,
+		Parent:      s.readParent(ctx),
 		InResult:    true,
 	}, req.WaitTimeout)
 }
@@ -97,20 +92,17 @@ func requireUniqueName(visible []model.Savepoint, name string) error {
 }
 
 // planCapture inspects the workload and plans a savepoint's capture of it, before anything is touched.
-func (s *Service) planCapture(ctx context.Context) (provider.LiveWorkload, provider.CapturePlan, error) {
+func (s *Service) planCapture(ctx context.Context) (provider.CapturePlan, error) {
 	live, err := s.workload.Inspect(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	plan, err := live.PlanCapture(ctx, provider.CaptureOptions{})
-	if err != nil {
-		return nil, nil, err
-	}
-	return live, plan, nil
+	return live.PlanCapture(ctx, provider.CaptureOptions{})
 }
 
 // captureHeld holds the project, captures it under a heartbeat, puts the committed savepoint as
-// session's head marker and releases the project on every path. On error the record is zero.
+// session's head marker, a failure of which is warned of, and releases the project on every path.
+// On error the record is zero.
 func (s *Service) captureHeld(
 	ctx context.Context,
 	grantedLock model.GrantedSessionLock,
@@ -127,7 +119,6 @@ func (s *Service) captureHeld(
 		savepoint                       model.Savepoint
 		err                             error
 		beforeErr, captureErr, afterErr error
-		headErr                         error
 	)
 	if beatCtx, beat, err = s.startSavepointHeartbeat(ctx, req.ID); err != nil {
 		return model.Savepoint{}, fmt.Errorf("capturing the savepoint: %w", preferInterrupt(ctx, err))
@@ -141,7 +132,7 @@ func (s *Service) captureHeld(
 		if ctx.Err() != nil {
 			log.Info().Msg("savepoint committed before the interrupt: resuming the services")
 		}
-		headErr = s.putHeadMarker(ctx, model.HeadOperationCreate, session, savepoint, "")
+		s.warnHeadMarkerPut(ctx, model.HeadOperationCreate, session, savepoint)
 	}
 	afterErr = releaseHeld(ctx, plan, waitTimeout)
 
@@ -154,13 +145,8 @@ func (s *Service) captureHeld(
 		return model.Savepoint{}, fmt.Errorf("%w; the services were not resumed: %w", err, afterErr)
 	case err != nil:
 		return model.Savepoint{}, err
-	case afterErr != nil && headErr != nil:
-		return model.Savepoint{}, fmt.Errorf("savepoint %s committed; bringing the project back: %w; recording the head marker: %w",
-			savepoint.ID, afterErr, headErr)
 	case afterErr != nil:
 		return model.Savepoint{}, fmt.Errorf("savepoint %s committed; bringing the project back: %w", savepoint.ID, afterErr)
-	case headErr != nil:
-		return model.Savepoint{}, fmt.Errorf("savepoint %s committed; recording the head marker: %w", savepoint.ID, headErr)
 	}
 	return savepoint, nil
 }

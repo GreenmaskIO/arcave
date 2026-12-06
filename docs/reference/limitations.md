@@ -45,7 +45,7 @@ Read this before you build a workflow on arcave. Each row is one limitation, and
 | [Bind mounts are shared by every daemon of the machine](../providers/compose/rollback_and_deployment.md#bind-mounts-are-shared-by-every-daemon-of-the-machine) | A half-written bind is marked under one daemon only. |
 | [Podman's image blobs are keyed by their compressed digest](../providers/compose/requirements.md#podmans-image-blobs-are-keyed-by-their-compressed-digest) | A Podman release that compresses differently writes them again once. |
 | [`cdc` and host bind mounts on macOS](../providers/compose/backends.md#cdc-and-host-bind-mounts-on-macos) | On Docker Desktop for macOS with VirtioFS, `cdc` can fail on a host bind mount. |
-| [Removing the head marker loses a link, not data](../providers/compose/internals.md#removing-the-head-marker-loses-a-link-not-data) | A volume prune can delete it; the next savepoint may be recorded without its parent. |
+| [Removing the head marker loses a link, not data](../providers/compose/internals.md#removing-the-head-marker-loses-a-link-not-data) | A volume prune can delete it; the next savepoint is recorded without its parent. |
 | [What the head marker does not catch](../providers/compose/internals.md#what-the-head-marker-does-not-catch) | A savepoint's parent can skip a savepoint; an older arcave does not move the marker. |
 | [gc frees space in more than one run](../providers/compose/internals.md#gc-frees-space-in-more-than-one-run) | An unused image and an interrupted prune take a second run. |
 | [Some layer tags gc never judges](../providers/compose/internals.md#some-layer-tags-gc-never-judges) | A tag of a compose project no session holds stays. |

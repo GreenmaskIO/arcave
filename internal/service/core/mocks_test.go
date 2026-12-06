@@ -576,17 +576,13 @@ func (m *mockDroppedWorkload) RemoveRestoredLayers(ctx context.Context) ([]model
 	return removed, notices
 }
 
-// mockLiveWorkload doubles provider.LiveWorkload; Absent answers absent and Deployment deployment
-// unmocked.
+// mockLiveWorkload doubles provider.LiveWorkload; Absent answers absent unmocked.
 type mockLiveWorkload struct {
 	mock.Mock
-	absent     bool
-	deployment *model.SavepointDeployment
+	absent bool
 }
 
 func (m *mockLiveWorkload) Absent() bool { return m.absent }
-
-func (m *mockLiveWorkload) Deployment() *model.SavepointDeployment { return m.deployment }
 
 func (m *mockLiveWorkload) PlanCapture(ctx context.Context, opts provider.CaptureOptions) (provider.CapturePlan, error) {
 	args := m.Called(ctx, opts)

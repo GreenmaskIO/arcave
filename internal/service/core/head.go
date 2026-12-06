@@ -20,113 +20,89 @@ import (
 	"time"
 
 	"github.com/greenmaskio/arcave/internal/model"
-	"github.com/greenmaskio/arcave/internal/provider"
 	"github.com/greenmaskio/arcave/pkg/progress"
 )
 
-// headNotWrittenNotice says what a build that could not record its head marker leaves behind.
-const headNotWrittenNotice = "the head marker was not written, so the next savepoint records no parent: %s"
-
-// readParent names the savepoint the environment stands at: by the head marker, else by the one
-// build every part of live names. Another arcave project's is no parent.
-func (s *Service) readParent(ctx context.Context, live provider.LiveWorkload) (*model.SavepointParent, error) {
+// readParent names the savepoint the environment stands at, by the head marker; nil for none,
+// another arcave project's, or one that does not read, which is warned of.
+func (s *Service) readParent(ctx context.Context) *model.SavepointParent {
 	marker, found, err := s.headMarker.Get(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("reading the head marker: %w", err)
+		progress.Current(ctx).Warn(fmt.Sprintf("the head marker could not be read, so the savepoint records no parent: %s", err))
+		return nil
 	}
-	if found {
-		if marker.ArcaveProject != s.arcaveProject {
-			return nil, nil
-		}
-		return &model.SavepointParent{
-			Session: marker.Session,
-			ID:      marker.Savepoint.ID,
-			Name:    marker.Savepoint.Name,
-		}, nil
-	}
-	deployment := live.Deployment()
-	if deployment == nil || deployment.ArcaveProject != s.arcaveProject {
-		return nil, nil
+	if !found || marker.ArcaveProject != s.arcaveProject {
+		return nil
 	}
 	return &model.SavepointParent{
-		Session: deployment.Session,
-		ID:      deployment.Savepoint.ID,
-		Name:    deployment.Savepoint.Name,
-	}, nil
+		Session: marker.Session,
+		ID:      marker.Savepoint.ID,
+		Name:    marker.Savepoint.Name,
+	}
 }
 
 // beginReplacement clears the head marker, then writes a workflow's first inflight marker: all
-// that precedes the first destructive step. A failed write puts the head marker back as it stood.
+// that precedes the first destructive step. A head marker that does not clear is warned of.
 func (s *Service) beginReplacement(
 	ctx context.Context, phase model.InflightPhase, targetID, safety model.SavepointID,
 ) error {
 	// On a revertContext, as the inflight marker's first write.
 	headCtx, cancel := revertContext(ctx)
 	defer cancel()
-	standing, found, err := s.headMarker.Get(headCtx)
-	if err != nil {
-		return fmt.Errorf("reading the head marker: %w", err)
-	}
 	if err := s.headMarker.Clear(headCtx); err != nil {
-		return fmt.Errorf("clearing the head marker: %w", err)
+		progress.Current(ctx).Warn(fmt.Sprintf("the head marker was not cleared: %s", err))
 	}
 	if err := s.putFirstInflightMarker(ctx, phase, targetID, safety); err != nil {
-		err = fmt.Errorf("recording the inflight marker: %w", err)
-		if !found {
-			return err
-		}
-		// Nothing was replaced: the environment still stands where the marker said.
-		if headErr := s.headMarker.Put(headCtx, standing); headErr != nil {
-			return fmt.Errorf("%w; putting the head marker back: %w", err, headErr)
-		}
-		return err
+		return fmt.Errorf("recording the inflight marker: %w", err)
 	}
 	return nil
 }
 
 // putHeadMarker records that the environment stands at savepoint of session, brought there by
-// operation; safety is the safety snapshot of the rollback that did, empty for none.
+// operation; its error says what the marker not written costs, for a warning to repeat.
 func (s *Service) putHeadMarker(
-	ctx context.Context,
-	operation model.HeadOperation,
-	session model.SessionRef,
-	savepoint model.Savepoint,
-	safety model.SavepointID,
+	ctx context.Context, operation model.HeadOperation, session model.SessionRef, savepoint model.Savepoint,
 ) error {
 	// On a revertContext: the environment is consistent, and an interrupt now must not lose its marker.
 	ctx, cancel := revertContext(ctx)
 	defer cancel()
-	return s.headMarker.Put(ctx, model.HeadMarker{
-		ArcaveProject:  s.arcaveProject,
-		ComposeProject: s.composeProject,
-		Session:        session,
+	if err := s.headMarker.Put(ctx, model.HeadMarker{
+		ArcaveProject: s.arcaveProject,
+		Session:       session,
 		Savepoint: model.SavepointRef{
 			ID:   savepoint.ID,
 			Name: savepoint.Name,
 		},
 		Operation: operation,
-		Safety:    safety,
 		At:        time.Now(),
-	})
+	}); err != nil {
+		return fmt.Errorf("the head marker was not written, so the next savepoint may not name this one as its parent: %w", err)
+	}
+	return nil
+}
+
+// warnHeadMarkerPut is putHeadMarker for a workflow whose result carries no notice: a failure is
+// warned of, never the workflow's.
+func (s *Service) warnHeadMarkerPut(
+	ctx context.Context, operation model.HeadOperation, session model.SessionRef, savepoint model.Savepoint,
+) {
+	if err := s.putHeadMarker(ctx, operation, session, savepoint); err != nil {
+		progress.Current(ctx).Warn(err.Error())
+	}
 }
 
 // putBuiltHeadMarker records the head marker of a build that succeeded; a failure is the result's
 // notice, never the build's.
 func (s *Service) putBuiltHeadMarker(
-	ctx context.Context,
-	operation model.HeadOperation,
-	session model.SessionRef,
-	savepoint model.Savepoint,
-	safety model.SavepointID,
+	ctx context.Context, operation model.HeadOperation, session model.SessionRef, savepoint model.Savepoint,
 ) []model.Notice {
-	err := s.putHeadMarker(ctx, operation, session, savepoint, safety)
+	err := s.putHeadMarker(ctx, operation, session, savepoint)
 	if err == nil {
 		return nil
 	}
-	message := fmt.Sprintf(headNotWrittenNotice, err)
-	progress.Current(ctx).WarnInResult(message)
+	progress.Current(ctx).WarnInResult(err.Error())
 	return []model.Notice{{
 		Code:    model.NoticeCodeHeadMarkerNotWritten,
-		Message: message,
+		Message: err.Error(),
 	}}
 }

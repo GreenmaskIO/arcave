@@ -18,15 +18,11 @@ package headmarker
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"time"
 
 	"github.com/greenmaskio/arcave/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/servicevolume"
 )
-
-// errAnotherComposeProject refuses a marker of a compose project the store does not write.
-var errAnotherComposeProject = errors.New("the head marker names another compose project")
 
 // markerVolumes are the head marker volumes of one compose project, any arcave project's.
 type markerVolumes interface {
@@ -38,20 +34,16 @@ type markerVolumes interface {
 // Store is the head marker of one compose project on one daemon: the newest volume stands,
 // whichever arcave project wrote it.
 type Store struct {
-	volumes        markerVolumes
-	composeProject model.DockerComposeProjectName
+	volumes markerVolumes
 }
 
 // NewStore is the head marker of composeProject on the daemon api reaches.
 func NewStore(api servicevolume.DockerAPI, composeProject model.DockerComposeProjectName) *Store {
-	return newStore(servicevolume.New(api, kind, servicevolume.Key{ComposeProject: composeProject}), composeProject)
+	return newStore(servicevolume.New(api, kind, servicevolume.Key{ComposeProject: composeProject}))
 }
 
-func newStore(volumes markerVolumes, composeProject model.DockerComposeProjectName) *Store {
-	return &Store{
-		volumes:        volumes,
-		composeProject: composeProject,
-	}
+func newStore(volumes markerVolumes) *Store {
+	return &Store{volumes: volumes}
 }
 
 // Get reads the newest marker; found is false when none stands. A marker volume whose labels do
@@ -61,30 +53,15 @@ func (s *Store) Get(ctx context.Context) (marker model.HeadMarker, found bool, e
 	if err != nil {
 		return model.HeadMarker{}, false, err
 	}
-	var (
-		newest     model.HeadMarker
-		newestName string
-	)
-	for _, v := range volumes {
-		parsed, err := parseLabels(v.Labels)
-		if err != nil {
-			return model.HeadMarker{}, false, kind.NewUnreadableError(v.Name, err)
-		}
-		if newestName == "" || isNewer(parsed, v.Name, newest, newestName) {
-			newest = parsed
-			newestName = v.Name
-		}
-	}
-	return newest, newestName != "", nil
+	return servicevolume.FindNewest(kind, volumes, func(labels map[string]string) (model.HeadMarker, time.Time, error) {
+		parsed, err := parseLabels(labels)
+		return parsed, parsed.At, err
+	})
 }
 
 // Put records marker in a new volume, since a volume's labels never change, then removes the
 // compose project's older ones; an older one left is an error, the new marker standing.
 func (s *Store) Put(ctx context.Context, marker model.HeadMarker) error {
-	if marker.ComposeProject != s.composeProject {
-		return fmt.Errorf("%w: the marker names %q, the store %q",
-			errAnotherComposeProject, marker.ComposeProject, s.composeProject)
-	}
 	if _, err := s.volumes.Replace(ctx, newLabels(marker)); err != nil {
 		return err
 	}
@@ -95,13 +72,4 @@ func (s *Store) Put(ctx context.Context, marker model.HeadMarker) error {
 // cleared.
 func (s *Store) Clear(ctx context.Context) error {
 	return s.volumes.Clear(ctx)
-}
-
-// isNewer reports whether the marker of volume name is newer than other's: by its time, then by
-// the volume's name.
-func isNewer(marker model.HeadMarker, name string, other model.HeadMarker, otherName string) bool {
-	if !marker.At.Equal(other.At) {
-		return marker.At.After(other.At)
-	}
-	return name > otherName
 }

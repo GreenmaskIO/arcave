@@ -28,18 +28,15 @@ import (
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/servicevolume"
 )
 
-const testComposeProject = model.DockerComposeProjectName("demo")
-
 var (
 	errDaemon = errors.New("daemon unreachable")
 	testAt    = time.Date(2026, 12, 6, 10, 0, 0, 123456789, time.UTC)
 )
 
-// newTestMarker is the marker arcaveProject wrote at at for compose project demo.
+// newTestMarker is the marker arcaveProject wrote at at.
 func newTestMarker(arcaveProject model.ArcaveProjectName, at time.Time) model.HeadMarker {
 	return model.HeadMarker{
-		ArcaveProject:  arcaveProject,
-		ComposeProject: testComposeProject,
+		ArcaveProject: arcaveProject,
 		Session: model.SessionRef{
 			ID:   model.DefaultSession,
 			Name: model.DefaultSessionName,
@@ -49,7 +46,6 @@ func newTestMarker(arcaveProject model.ArcaveProjectName, at time.Time) model.He
 			Name: "before-migration",
 		},
 		Operation: model.HeadOperationRollback,
-		Safety:    "019e843e-1650-7000-8000-000000000002",
 		At:        at,
 	}
 }
@@ -87,7 +83,7 @@ func TestStore_Get(t *testing.T) {
 	sameTime := newTestMarker("demo-arcave", testAt)
 	sameTime.Operation = model.HeadOperationCreate
 	broken := newMarkerVolume("arcave-head-demo-broken", older)
-	delete(broken.Labels, string(labelOperation))
+	delete(broken.Labels, string(labelAt))
 
 	tests := []struct {
 		name       string
@@ -144,7 +140,7 @@ func TestStore_Get(t *testing.T) {
 			name:    "a volume that does not read",
 			volumes: []servicevolume.Volume{newMarkerVolume("arcave-head-demo-a", older), broken},
 			wantErr: "reading the head marker volume arcave-head-demo-broken " +
-				"(docker volume rm arcave-head-demo-broken forgets it): io.arcave.head.operation: blank",
+				"(docker volume rm arcave-head-demo-broken forgets it): io.arcave.head.at: blank",
 		},
 		{name: "the daemon does not list", listErr: errDaemon, wantErr: errDaemon.Error()},
 	}
@@ -153,7 +149,7 @@ func TestStore_Get(t *testing.T) {
 			// Arrange
 			volumes := &mockMarkerVolumes{}
 			volumes.On("List", mock.Anything).Return(tt.volumes, tt.listErr).Once()
-			store := newStore(volumes, testComposeProject)
+			store := newStore(volumes)
 
 			// Act
 			marker, found, err := store.Get(context.Background())
@@ -171,36 +167,29 @@ func TestStore_Get(t *testing.T) {
 	}
 }
 
-// A marker is written as its labels over the compose project's earlier volumes; one of another
-// compose project is refused before the daemon is asked.
+// A marker is written as its labels over the compose project's earlier volumes.
 func TestStore_Put(t *testing.T) {
-	another := newTestMarker("demo-arcave", testAt)
-	another.ComposeProject = "other"
 	tests := []struct {
 		name       string
-		marker     model.HeadMarker
 		replaceErr error
-		wantErr    error
 	}{
-		{name: "written", marker: newTestMarker("demo-arcave", testAt)},
-		{name: "the daemon refuses", marker: newTestMarker("demo-arcave", testAt), replaceErr: errDaemon, wantErr: errDaemon},
-		{name: "another compose project's", marker: another, wantErr: errAnotherComposeProject},
+		{name: "written"},
+		{name: "the daemon refuses", replaceErr: errDaemon},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
+			marker := newTestMarker("demo-arcave", testAt)
 			volumes := &mockMarkerVolumes{}
-			if !errors.Is(tt.wantErr, errAnotherComposeProject) {
-				volumes.On("Replace", mock.Anything, newLabels(tt.marker)).Return("arcave-head-demo-a", tt.replaceErr).Once()
-			}
-			store := newStore(volumes, testComposeProject)
+			volumes.On("Replace", mock.Anything, newLabels(marker)).Return("arcave-head-demo-a", tt.replaceErr).Once()
+			store := newStore(volumes)
 
 			// Act
-			err := store.Put(context.Background(), tt.marker)
+			err := store.Put(context.Background(), marker)
 
 			// Assert
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
+			if tt.replaceErr != nil {
+				require.ErrorIs(t, err, tt.replaceErr)
 			} else {
 				require.NoError(t, err)
 			}
@@ -223,7 +212,7 @@ func TestStore_Clear(t *testing.T) {
 			// Arrange
 			volumes := &mockMarkerVolumes{}
 			volumes.On("Clear", mock.Anything).Return(tt.clearErr).Once()
-			store := newStore(volumes, testComposeProject)
+			store := newStore(volumes)
 
 			// Act
 			err := store.Clear(context.Background())
@@ -239,18 +228,18 @@ func TestStore_Clear(t *testing.T) {
 	}
 }
 
-// A marker survives its labels whole, blank names and a missing safety snapshot included.
+// A marker survives its labels whole, blank names and an operation this arcave does not know included.
 func TestNewLabels(t *testing.T) {
 	unnamed := newTestMarker("demo-arcave", testAt)
 	unnamed.Session.Name = ""
 	unnamed.Savepoint.Name = ""
-	unnamed.Safety = ""
+	unnamed.Operation = "fork"
 	tests := []struct {
 		name   string
 		marker model.HeadMarker
 	}{
 		{name: "every label", marker: newTestMarker("demo-arcave", testAt)},
-		{name: "no names and no safety snapshot", marker: unnamed},
+		{name: "no names and an unknown operation", marker: unnamed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -261,7 +250,7 @@ func TestNewLabels(t *testing.T) {
 			// Assert
 			require.NoError(t, err)
 			assert.Equal(t, tt.marker, parsed)
-			assert.Contains(t, labels[string(labelDescription)], "compose project demo")
+			assert.Contains(t, labels[string(labelDescription)], "holds no data")
 		})
 	}
 }
@@ -275,12 +264,8 @@ func TestParseLabels_Refuses(t *testing.T) {
 		wantErr string
 	}{
 		{name: "no arcave project", label: string(labelArcaveProject), wantErr: "io.arcave.head.arcave-project: "},
-		{name: "no compose project", label: string(labelComposeProject), wantErr: "io.arcave.head.compose-project: blank"},
 		{name: "a session id that is none", label: string(labelSessionID), value: "feat", wantErr: "io.arcave.head.session-id: "},
 		{name: "no savepoint", label: string(labelSavepointID), wantErr: "io.arcave.head.savepoint-id: "},
-		{name: "no operation", label: string(labelOperation), wantErr: "io.arcave.head.operation: blank"},
-		{name: "an operation no workflow writes", label: string(labelOperation), value: "fork", wantErr: `io.arcave.head.operation: unknown operation "fork"`},
-		{name: "a safety snapshot that is no id", label: string(labelSafety), value: "../x", wantErr: "io.arcave.head.safety: "},
 		{name: "no time", label: string(labelAt), wantErr: "io.arcave.head.at: blank"},
 		{name: "a time that does not read", label: string(labelAt), value: "yesterday", wantErr: "io.arcave.head.at: "},
 	}

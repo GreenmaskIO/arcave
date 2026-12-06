@@ -45,6 +45,8 @@ const (
 	NoticeCodeHeadMarkerUnreadable     NoticeCode = "head-marker-unreadable"
 	// NoticeCodeHeadMarkerNotWritten is a build's: it succeeded and its head marker did not.
 	NoticeCodeHeadMarkerNotWritten NoticeCode = "head-marker-not-written"
+	// NoticeCodeHeadMarkerNotCleared is a down's: the environment is gone and its head marker is not.
+	NoticeCodeHeadMarkerNotCleared NoticeCode = "head-marker-not-cleared"
 )
 
 // SortSevereFirst orders notices severe first, keeping their order otherwise.

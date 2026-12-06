@@ -151,8 +151,9 @@ func TestHeadMarker_LinksSavepoints(t *testing.T) {
 	assert.Empty(t, afterDown)
 }
 
-// With the marker removed by hand, the containers' deployment labels name the parent; a marker
-// outlives the user's own `compose down --volumes`, as a fact of where the environment stood.
+// With the marker removed by hand the next savepoint has no parent, whatever the containers'
+// deployment labels name; a marker outlives the user's own `compose down --volumes`, as a fact of
+// where the environment stood.
 func TestHeadMarker_RemovedByHand(t *testing.T) {
 	t.Parallel()
 
@@ -177,6 +178,6 @@ func TestHeadMarker_RemovedByHand(t *testing.T) {
 	// Assert
 	assert.Equal(t, newParent(sp1), sp3.Parent, "a rollback without a safety snapshot moves the head too")
 	assert.Nil(t, noHead)
-	assert.Equal(t, newParent(sp1), sp4.Parent, "the build the containers name, sp3's marker being gone")
+	assert.Nil(t, sp4.Parent, "sp3's marker being gone, nothing says where the environment stood")
 	assert.Equal(t, newParent(sp4), sp5.Parent, "an environment rebuilt outside arcave keeps its history")
 }

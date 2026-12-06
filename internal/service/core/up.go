@@ -163,6 +163,6 @@ func (s *Service) upOver(
 
 	// Nothing was orphaned, the drop leaving nothing.
 	s.cleanUpRollback(ctx, restored)
-	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationUp, session, savepoint, "")
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationUp, session, savepoint)
 	return newRollbackResult(savepoint, prepared.Summary(), "", nil, notices), nil
 }

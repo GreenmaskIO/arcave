@@ -151,7 +151,7 @@ func (s *Service) rollbackColdStart(
 
 	// Nothing was orphaned, the teardown having found nothing to remove.
 	s.cleanUpRollback(ctx, restored)
-	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, recovery.safety)
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint)
 	return newRollbackResult(savepoint, prepared.Summary(), "", leftover, notices), nil
 }
 
@@ -192,7 +192,7 @@ func (s *Service) rollbackWithoutSnapshot(
 	}
 
 	s.cleanUpRollback(ctx, restored)
-	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, recovery.safety)
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint)
 	return newRollbackResult(savepoint, prepared.Summary(), "", nil, notices), nil
 }
 
@@ -216,10 +216,7 @@ func (s *Service) rollbackLive(
 		return model.RollbackResult{}, preferInterrupt(ctx, err)
 	}
 	// The safety snapshot's parent, read before the stop and before the marker is cleared.
-	parent, err := s.readParent(ctx, live)
-	if err != nil {
-		return model.RollbackResult{}, preferInterrupt(ctx, err)
-	}
+	parent := s.readParent(ctx)
 
 	held, safetySnapshot, err := s.snapshotAndMark(ctx, grantedLock, savepoint, plan, parent)
 	if err != nil {
@@ -256,15 +253,12 @@ func (s *Service) rollbackLive(
 
 		s.cleanUpRollback(revertCtx, reverted)
 		// The environment stands at the safety snapshot now, and the next savepoint is its child.
-		if headErr := s.putHeadMarker(revertCtx, model.HeadOperationRevert, session, safetySnapshot, ""); headErr != nil {
-			return model.RollbackResult{}, fmt.Errorf("%w; reverted to the pre-rollback state; recording the head marker: %w",
-				err, headErr)
-		}
+		s.warnHeadMarkerPut(revertCtx, model.HeadOperationRevert, session, safetySnapshot)
 		return model.RollbackResult{}, fmt.Errorf("%w; reverted to the pre-rollback state", err)
 	}
 
 	s.cleanUpRollback(ctx, restored)
-	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, safetySnapshot.ID)
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint)
 	return newRollbackResult(savepoint, prepared.Summary(), safetySnapshot.ID, nil, notices), nil
 }
 

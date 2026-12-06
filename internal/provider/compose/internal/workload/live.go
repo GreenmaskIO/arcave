@@ -35,11 +35,6 @@ func (l liveWorkload) Absent() bool {
 	return composemodel.IsAbsent(l.introspection)
 }
 
-// Deployment is the one build every replica's labels name.
-func (l liveWorkload) Deployment() *model.SavepointDeployment {
-	return composemodel.FindSoleDeployment(l.introspection)
-}
-
 // PlanCapture decides the capture of the live compose project as opts says. The record of
 // opts.Restoring is read first, and one that cannot be read is no provider.CapturePolicyError.
 func (l liveWorkload) PlanCapture(ctx context.Context, opts provider.CaptureOptions) (provider.CapturePlan, error) {

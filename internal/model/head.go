@@ -30,14 +30,11 @@ const (
 // of it or built into it. It is written over a consistent environment only.
 type HeadMarker struct {
 	// ArcaveProject is the arcave project whose store holds Session.
-	ArcaveProject  ArcaveProjectName        `json:"arcave_project"`
-	ComposeProject DockerComposeProjectName `json:"compose_project"`
-	Session        SessionRef               `json:"session"`
-	Savepoint      SavepointRef             `json:"savepoint"`
-	Operation      HeadOperation            `json:"operation"`
-	// Safety is the safety snapshot of the rollback that wrote the marker; empty for none.
-	Safety SavepointID `json:"safety_snapshot,omitempty"`
-	At     time.Time   `json:"at"`
+	ArcaveProject ArcaveProjectName `json:"arcave_project"`
+	Session       SessionRef        `json:"session"`
+	Savepoint     SavepointRef      `json:"savepoint"`
+	Operation     HeadOperation     `json:"operation"`
+	At            time.Time         `json:"at"`
 }
 
 // SavepointParent names the savepoint an environment stood at when another was taken of it, as

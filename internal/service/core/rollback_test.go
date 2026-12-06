@@ -96,14 +96,19 @@ func newRecoveredMarker(id model.SavepointID, phase model.InflightPhase, toSafet
 	return marker
 }
 
-// warnRecorder keeps every warning the result repeats.
+// warnRecorder keeps every warning: those the result repeats, and the rest.
 type warnRecorder struct {
 	inResult []string
+	warned   []string
 }
 
 func (r *warnRecorder) Render(evt progress.Event) {
-	if evt.Status == progress.StatusWarned && evt.InResult {
+	switch {
+	case evt.Status != progress.StatusWarned:
+	case evt.InResult:
 		r.inResult = append(r.inResult, evt.Msg)
+	default:
+		r.warned = append(r.warned, evt.Msg)
 	}
 }
 

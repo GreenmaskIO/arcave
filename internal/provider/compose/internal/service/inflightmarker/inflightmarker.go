@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/greenmaskio/arcave/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/servicevolume"
@@ -87,21 +88,10 @@ func (s *Store) Get(ctx context.Context) (marker model.InflightMarker, found boo
 	if err != nil {
 		return model.InflightMarker{}, false, err
 	}
-	var (
-		newest     model.InflightMarker
-		newestName string
-	)
-	for _, v := range volumes {
-		parsed, err := parseInflightMarkerVolume(v.Labels)
-		if err != nil {
-			return model.InflightMarker{}, false, kind.NewUnreadableError(v.Name, err)
-		}
-		if newestName == "" || isNewer(parsed.Marker, v.Name, newest, newestName) {
-			newest = parsed.Marker
-			newestName = v.Name
-		}
-	}
-	return newest, newestName != "", nil
+	return servicevolume.FindNewest(kind, volumes, func(labels map[string]string) (model.InflightMarker, time.Time, error) {
+		parsed, err := parseInflightMarkerVolume(labels)
+		return parsed.Marker, parsed.Marker.At, err
+	})
 }
 
 // Put records marker in a new volume, since a volume's labels never change, then removes the
@@ -124,13 +114,4 @@ func (s *Store) Put(ctx context.Context, marker model.InflightMarker) error {
 // Clear removes the compose project's marker volumes, never another's; none is already cleared.
 func (s *Store) Clear(ctx context.Context) error {
 	return s.composeProjectVolumes.Clear(ctx)
-}
-
-// isNewer reports whether the marker of volume name is newer than other's: by its time, then by
-// the volume's name.
-func isNewer(marker model.InflightMarker, name string, other model.InflightMarker, otherName string) bool {
-	if !marker.At.Equal(other.At) {
-		return marker.At.After(other.At)
-	}
-	return name > otherName
 }

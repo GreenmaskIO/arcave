@@ -261,11 +261,10 @@ func TestService_planCapture(t *testing.T) {
 	svc := newStagedService(t, stages, &mockSavepoints{}, &mockLocker{}, &fakeInflight{})
 
 	// Act
-	live, plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
+	plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
 
 	// Assert
 	require.NoError(t, err)
-	assert.Same(t, &stages.live, live)
 	assert.Same(t, &stages.plan, plan)
 	stages.AssertExpectations(t)
 }
@@ -278,11 +277,10 @@ func TestService_planCapture_AnInspectionFailurePlansNothing(t *testing.T) {
 	svc := newStagedService(t, stages, &mockSavepoints{}, &mockLocker{}, &fakeInflight{})
 
 	// Act
-	live, plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
+	plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
 
 	// Assert
 	require.ErrorIs(t, err, errUnsupportedDaemon)
-	assert.Nil(t, live)
 	assert.Nil(t, plan)
 	stages.AssertExpectations(t)
 }
