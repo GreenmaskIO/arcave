@@ -32,8 +32,9 @@ type preparedSavepoint struct {
 	summary provider.PreparedSummary
 }
 
-// newPreparedSavepoint is target ready to build, summed up, each volume it overwrites warned of.
-func newPreparedSavepoint(target composemodel.Target) (preparedSavepoint, error) {
+// newPreparedSavepoint is target ready to build, summed up, each volume it overwrites warned of;
+// undeclared names the compose project's volumes the build keeps though target declares none of them.
+func newPreparedSavepoint(target composemodel.Target, undeclared []string) (preparedSavepoint, error) {
 	detail := composemodel.RestoreDetail{
 		Volumes:        composemodel.VolumesOf(target.Savepoint),
 		WritableLayers: target.Restored,
@@ -45,7 +46,7 @@ func newPreparedSavepoint(target composemodel.Target) (preparedSavepoint, error)
 	return preparedSavepoint{
 		Target: target,
 		summary: provider.PreparedSummary{
-			Restored:    composemodel.NewRestoreSummary(detail, target.Overwritten),
+			Restored:    composemodel.NewRestoreSummary(detail, target.Overwritten, undeclared),
 			Detail:      encoded,
 			Overwritten: target.Overwritten,
 			Warnings:    composemodel.NewLeftoverVolumeNotices(target.Overwritten),

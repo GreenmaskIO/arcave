@@ -16,9 +16,14 @@ package model
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/greenmaskio/arcave/internal/model"
 )
+
+// NoticeCodeVolumeUndeclared is a volume of the compose project the savepoint built does not declare:
+// the build keeps it, and the next savepoint captures it.
+const NoticeCodeVolumeUndeclared model.NoticeCode = "volume-undeclared"
 
 // RestoreDetail is the compose provider's body of what building a savepoint restores.
 type RestoreDetail struct {
@@ -27,13 +32,14 @@ type RestoreDetail struct {
 }
 
 // NewRestoreSummary sums detail up: volumes always, layers when it restores any, and its notices,
-// the leftover volumes it overwrites first.
-func NewRestoreSummary(detail RestoreDetail, leftover []string) model.RestoreSummary {
+// the leftover volumes it overwrites first, then the undeclared ones it keeps.
+func NewRestoreSummary(detail RestoreDetail, leftover, undeclared []string) model.RestoreSummary {
 	units := []model.UnitTotal{{Kind: model.UnitKindVolumes, Count: len(detail.Volumes)}}
 	if len(detail.WritableLayers) > 0 {
 		units = append(units, model.UnitTotal{Kind: model.UnitKindLayers, Count: len(detail.WritableLayers)})
 	}
 	notices := NewLeftoverVolumeNotices(leftover)
+	notices = append(notices, newUndeclaredVolumeNotices(undeclared)...)
 	if len(detail.WritableLayers) > 0 {
 		notices = append(notices, model.Notice{
 			Message: "the containers run on the savepoint's writable layers",
@@ -56,6 +62,43 @@ func NewLeftoverVolumeNotices(leftover []string) []model.Notice {
 				"no safety snapshot holds what it held", name),
 			Hint:   "compose.leftover_volumes: refuse refuses such a rollback before anything is written",
 			Severe: true,
+		})
+	}
+	return notices
+}
+
+// NewUndeclaredVolumes names, sorted, the volumes of owned target neither declares nor restores: its
+// build removes none of them.
+func NewUndeclaredVolumes(owned map[string]bool, target Target) []string {
+	known := map[string]bool{}
+	for _, volume := range target.Project.Volumes {
+		known[volume.Name] = true
+	}
+	for _, volume := range VolumesOf(target.Savepoint) {
+		if volume.Named != nil {
+			known[volume.Named.VolumeName] = true
+		}
+	}
+	var names []string
+	for name := range owned {
+		if !known[name] {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// newUndeclaredVolumeNotices say, one per volume, that the build kept a volume its savepoint does
+// not declare.
+func newUndeclaredVolumeNotices(undeclared []string) []model.Notice {
+	var notices []model.Notice
+	for _, name := range undeclared {
+		notices = append(notices, model.Notice{
+			Code: NoticeCodeVolumeUndeclared,
+			Message: fmt.Sprintf("volume %s is not part of the savepoint and was kept with its data: "+
+				"the next savepoint captures it", name),
+			Hint: fmt.Sprintf("`docker volume rm %s` removes it", name),
 		})
 	}
 	return notices

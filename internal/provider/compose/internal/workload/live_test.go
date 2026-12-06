@@ -158,6 +158,52 @@ func TestLive_PrepareSavepoint(t *testing.T) {
 	}
 }
 
+// A volume the live compose project owns and the savepoint neither declares nor restores is kept by
+// the build: the result names it, and nothing warns of it before the build.
+func TestLive_PrepareSavepoint_UndeclaredVolume(t *testing.T) {
+	// Arrange
+	record := composetest.DemoRecord()
+	repo := &composetest.MockSavepointRepo{}
+	read := expectRecordRead(repo, record)
+	store := composetest.NewDirStore(t)
+	registry := &composetest.MockRegistry{}
+	codec := &composetest.MockCodec{}
+	mock.InOrder(
+		read,
+		registry.On("New", composetest.MatchSpec(store, "volume-named-demo_db")).Return(composetest.NewMockBackend(composetest.DemoVolume()), nil).Once(),
+		repo.On("LoadSpec", mock.Anything, record.Header.ID).Return(composetest.DemoTargetSpecBytes, nil).Once(),
+		codec.On("Parse", mock.Anything, composetest.DemoTargetSpecBytes).Return(composetest.DemoTargetSpec, nil).Once(),
+	)
+	svc := newComposeWorkload(Deps{
+		SavepointRepo:   repo,
+		SpecCodec:       codec,
+		BackendRegistry: registry,
+		Daemon:          &composetest.MockDaemon{},
+		Store:           store,
+	})
+	introspection := composetest.DemoIntrospection()
+	introspection.Project.Volumes = append(introspection.Project.Volumes, composemodel.NamedVolume{Key: "cache", Name: "demo_cache"})
+	live := liveWorkload{service: svc, introspection: introspection}
+	ctx := zerolog.Nop().WithContext(context.Background())
+
+	// Act
+	prepared, err := live.PrepareSavepoint(ctx, record.Header.ID, provider.PrepareOptions{})
+
+	// Assert
+	require.NoError(t, err)
+	summary := prepared.Summary()
+	assert.Equal(t, []model.Notice{{
+		Code:    composemodel.NoticeCodeVolumeUndeclared,
+		Message: "volume demo_cache is not part of the savepoint and was kept with its data: the next savepoint captures it",
+		Hint:    "`docker volume rm demo_cache` removes it",
+	}}, summary.Restored.Notices)
+	assert.Empty(t, summary.Warnings)
+	assert.Empty(t, summary.Overwritten)
+	repo.AssertExpectations(t)
+	registry.AssertExpectations(t)
+	codec.AssertExpectations(t)
+}
+
 // Over an absent compose project a leftover volume the savepoint restores into is refused under the
 // refusing policy, else named as overwritten; a recovery is never refused.
 func TestLive_PrepareSavepoint_LeftoverVolumes(t *testing.T) {

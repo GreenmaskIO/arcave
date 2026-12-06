@@ -52,7 +52,7 @@ func (h heldWorkload) PrepareSavepoint(
 	if err != nil {
 		return nil, err
 	}
-	return newPreparedSavepoint(target)
+	return newPreparedSavepoint(target, nil)
 }
 
 // Teardown runs `compose down` of the held project.

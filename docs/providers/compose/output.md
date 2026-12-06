@@ -83,6 +83,8 @@ What it records is the savepoint's [`detail`](#detail). Its `summary.units` are 
 
 `leftover_volumes` is only there for a project with no containers: the docker names of the named volumes that outlived its `docker compose down` and the rollback overwrote, under [`compose.leftover_volumes: overwrite`](configuration.md#compose). No safety snapshot holds what they held. Each is also a severe notice in `restored.notices`, `in_result` on the progress stream. A rollback run again after an interrupted one names none: what those volumes hold is the interrupted rollback's partial writes.
 
+A named volume of the compose project that the savepoint neither declares nor holds — one added since it was taken — is kept with its data, and `restored.notices` names it with the code `volume-undeclared`: see [A volume added since the savepoint stays](rollback_and_deployment.md#a-volume-added-since-the-savepoint-stays).
+
 | Field | Meaning |
 |---|---|
 | `detail.volumes` | One entry per volume written back, as the savepoint recorded it. `type` is `named`, `bind` or `anon`, with the matching block. |

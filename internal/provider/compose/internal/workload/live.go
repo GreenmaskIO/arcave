@@ -57,7 +57,8 @@ func (l liveWorkload) PlanCapture(ctx context.Context, opts provider.CaptureOpti
 }
 
 // PrepareSavepoint makes the savepoint id names ready to build. Over an absent compose project, a
-// leftover volume it restores into is refused or named as overwritten, as the policy says.
+// leftover volume it restores into is refused or named as overwritten, as the policy says; a volume
+// the savepoint does not declare is named as kept.
 func (l liveWorkload) PrepareSavepoint(
 	ctx context.Context, id model.SavepointID, opts provider.PrepareOptions,
 ) (provider.PreparedSavepoint, error) {
@@ -85,7 +86,8 @@ func (l liveWorkload) PrepareSavepoint(
 	if err != nil {
 		return nil, err
 	}
-	return newPreparedSavepoint(target)
+	undeclared := composemodel.NewUndeclaredVolumes(composemodel.OwnedVolumes(l.introspection), target)
+	return newPreparedSavepoint(target, undeclared)
 }
 
 // Teardown resumes the replicas found frozen and runs `compose down` of prepared's project; over
