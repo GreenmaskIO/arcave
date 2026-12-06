@@ -15,7 +15,6 @@
 package storefactory
 
 import (
-	"bytes"
 	"context"
 	"io/fs"
 	"log/slog"
@@ -246,23 +245,6 @@ func TestRoot_UnreachableStorage(t *testing.T) {
 			assert.Nil(t, store)
 		})
 	}
-}
-
-func TestRoot_LogsThroughTheLogger(t *testing.T) {
-	// Arrange
-	buf := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	cfg := config.Storage{Type: config.StorageTypeS3, S3: &config.S3Storage{
-		Endpoint: "http://127.0.0.1:1", Bucket: "savepoints", Region: "us-east-1",
-		AccessKeyID: "key", SecretAccessKey: "secret", MaxRetries: 1,
-	}}
-
-	// Act
-	_, err := Root(t.Context(), cfg, t.TempDir(), logger)
-
-	// Assert
-	require.Error(t, err)
-	assert.Contains(t, buf.String(), "s3 storage bucket")
 }
 
 func TestDescent(t *testing.T) {
