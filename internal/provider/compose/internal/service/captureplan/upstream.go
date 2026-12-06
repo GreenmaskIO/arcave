@@ -63,10 +63,10 @@ func newLayerCaptures(
 	)
 	for _, ref := range containers {
 		decision := capturePolicy.DecideService(ref.Service).WritableLayer
-		log := zerolog.Ctx(ctx).Info().Str("service", ref.Service).Int("replica", ref.Replica)
+		log := zerolog.Ctx(ctx).With().Str("service", ref.Service).Int("replica", ref.Replica).Logger()
 		switch {
 		case decision.Capture && gone[ref.ID]:
-			log.Msg("writable layer is not captured: the daemon no longer holds the image the container runs on")
+			log.Info().Msg("writable layer is not captured: the daemon no longer holds the image the container runs on")
 			skipped = append(skipped, composemodel.SkippedWritableLayer{
 				Service:   ref.Service,
 				Replica:   ref.Replica,
@@ -79,7 +79,7 @@ func newLayerCaptures(
 				Backend:   decision.Backend,
 			})
 		default:
-			log.Str("reason", decision.Source).
+			log.Info().Str("reason", decision.Source).
 				Msg("writable layer is not captured; a rollback to this savepoint creates the container fresh from its image")
 			skipped = append(skipped, composemodel.SkippedWritableLayer{
 				Service:   ref.Service,

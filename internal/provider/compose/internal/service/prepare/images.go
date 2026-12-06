@@ -51,16 +51,8 @@ func (s *Preparer) restoreImages(
 	)
 	for _, name := range slices.Sorted(maps.Keys(project.Services)) {
 		svc := project.Services[name]
-		value, ok := svc.Labels[string(composemodel.CaptureLabelImageRestore)]
-		if !ok || slices.ContainsFunc(layers, func(r composemodel.WritableLayerRestoreResult) bool { return r.Service == name }) {
-			continue
-		}
-		restore, ok := composemodel.ParseImageRestore(value)
-		if !ok {
-			return nil, nil, fmt.Errorf("%w: %s=%q on service %s: want current or savepoint",
-				composemodel.ErrInvalidCapturePolicy, composemodel.CaptureLabelImageRestore, value, name)
-		}
-		if restore != composemodel.ImageRestoreSavepoint {
+		if svc.Labels[string(composemodel.CaptureLabelImageRestore)] != string(composemodel.ImageRestoreSavepoint) ||
+			slices.ContainsFunc(layers, func(r composemodel.WritableLayerRestoreResult) bool { return r.Service == name }) {
 			continue
 		}
 		recorded, err := findRecordedImage(savepoint, svc.Image)
@@ -72,9 +64,9 @@ func (s *Preparer) restoreImages(
 		if err != nil {
 			return nil, nil, err
 		}
-		log := zerolog.Ctx(ctx).Info().Str("service", name).Str("image", svc.Image).Str("image_id", recorded.String())
+		log := zerolog.Ctx(ctx).With().Str("service", name).Str("image", svc.Image).Str("image_id", recorded.String()).Logger()
 		if found && current == recorded {
-			log.Msg("the image is the savepoint's; nothing to restore")
+			log.Info().Msg("the image is the savepoint's; nothing to restore")
 			continue
 		}
 		held, err := s.imageRestorer.LoadStoredImage(ctx, recorded)
@@ -89,7 +81,7 @@ func (s *Preparer) restoreImages(
 		if err := s.imageEngine.TagImage(ctx, recorded, tag); err != nil {
 			return nil, nil, err
 		}
-		log.Str("tag", tag).Msg("image restored from the savepoint")
+		log.Info().Str("tag", tag).Msg("image restored from the savepoint")
 		restored = append(restored, restoredImage{
 			Service: name,
 			Tag:     tag,

@@ -81,7 +81,7 @@ func TestPreparer_restoreImages(t *testing.T) {
 			images:          append(recorded, composemodel.Image{ID: rebuiltImageID, Refs: []string{"docker.io/library/app:dev"}}),
 			wantUnavailable: []error{errImageNotRecorded},
 		},
-		{name: "a value arcave cannot read is refused", label: "latest", images: recorded, wantErr: composemodel.ErrInvalidCapturePolicy},
+		{name: "a value arcave cannot read restores nothing", label: "latest", images: recorded},
 		{name: "a tag the daemon cannot read fails", label: "savepoint", images: recorded, refIDErr: errDaemon, wantErr: errDaemon},
 		{name: "a load that fails fails", label: "savepoint", images: recorded, current: rebuiltImageID,
 			held: boolPtr(false), loadErr: errDaemon, wantErr: errDaemon},
