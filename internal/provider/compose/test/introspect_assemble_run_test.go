@@ -95,5 +95,12 @@ func runFidelityCase(t *testing.T, tc fidelityCase) {
 		resDiff := gocmp.Diff(r1, r2, introspectionOptions(declaredMACs(source), e.runtime), recreatedByRuntime(e.runtime))
 
 		e.expect(t, tc, "pass2", specDiff+resDiff, "spec A against spec B, then R1 against R2 (-1 +2)")
+		// Compose keeps a network only while spec A hashes to what the user's file did.
+		if reason, lost := tc.hashLost[e.runtime]; lost {
+			t.Logf("config-hash not compared on %s: %s", e.runtime, reason)
+			return
+		}
+		e.expect(t, tc, "hash", gocmp.Diff(networkHashes(r1), networkHashes(r2)),
+			"the networks' config-hash, R1 against R2 (-1 +2)")
 	})
 }

@@ -224,6 +224,7 @@ func openSurveyor(
 			Events:          composeOutput.events,
 			SinkFromContext: newComposeEventSink,
 		}),
+		NetworkReader:  engine,
 		VolumeRemover:  engine,
 		ProjectRemover: engine,
 		LayerTags:      engine,
@@ -304,6 +305,7 @@ func openWorkload(
 		ImageBackend:     imageBackend,
 		ComposeRunner:    composeRunner,
 		ContainerControl: profile.Engine,
+		NetworkReader:    profile.Engine,
 		VolumeRemover:    profile.Engine,
 		ProjectRemover:   profile.Engine,
 		// The per-replica half of a layer restore: what compose's one image per

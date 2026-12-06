@@ -20,7 +20,6 @@ sbx ls >/dev/null 2>&1 || { echo "sbx does not answer: run 'sbx login'" >&2; exi
 arcave=$(command -v arcave)
 
 # The environment, published on the host's loopback for the sandbox.
-docker network inspect orders >/dev/null 2>&1 || docker network create orders >/dev/null
 cd "$orders/env"
 docker compose -f compose.yaml -f "$here/compose.sandbox.yaml" up -d --wait
 [ -f .arcave/config.yaml ] || arcave init

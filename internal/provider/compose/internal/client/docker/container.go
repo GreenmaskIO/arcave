@@ -17,9 +17,11 @@ package docker
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -170,4 +172,22 @@ func (e *Engine) RemoveNetwork(ctx context.Context, name string) error {
 		return fmt.Errorf("remove network %s: %w", name, err)
 	}
 	return nil
+}
+
+// ReadNetworkContainers names, sorted, the containers attached to the network; none for a network
+// the daemon does not hold.
+func (e *Engine) ReadNetworkContainers(ctx context.Context, name string) ([]string, error) {
+	inspected, err := e.api.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
+	if cerrdefs.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("inspect network %s: %w", name, err)
+	}
+	containers := make([]string, 0, len(inspected.Network.Containers))
+	for _, endpoint := range inspected.Network.Containers {
+		containers = append(containers, endpoint.Name)
+	}
+	slices.Sort(containers)
+	return containers, nil
 }

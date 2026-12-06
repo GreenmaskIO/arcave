@@ -56,7 +56,9 @@ func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 		runner.On("Start", mock.Anything, mock.MatchedBy(composetest.MatchDeploymentOf(target)), time.Minute).
 			Run(func(args mock.Arguments) { started = args.Get(1).(*types.Project) }).Return(nil).Once(),
 	)
-	svc := newComposeWorkload(Deps{ComposeRunner: runner})
+	networks := &composetest.MockNetworkReader{}
+	networks.On("ReadNetworkContainers", mock.Anything, "demo_default").Return([]string{}, nil).Once()
+	svc := newComposeWorkload(Deps{ComposeRunner: runner, NetworkReader: networks})
 	vacant := vacantWorkload{service: svc}
 	prepared := preparedSavepoint{Target: composemodel.Target{Savepoint: savepoint, Project: target, Deployment: deployment}}
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -88,6 +90,7 @@ func TestVacant_Build_LabelsTheDeployment(t *testing.T) {
 	assert.Equal(t, created, started, "the project started is the one created")
 	assert.Nil(t, target.Services["db"].Labels, "the target the caller holds is left unlabelled")
 	runner.AssertExpectations(t)
+	networks.AssertExpectations(t)
 }
 
 // A scaled service is created on its first replica's layer, then its second replica is rebuilt

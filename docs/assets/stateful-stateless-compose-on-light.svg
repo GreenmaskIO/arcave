@@ -36,7 +36,7 @@ text{font-family:var(--sans)}
 .f-ink{fill:var(--ink)}
 </style>
 <title id="ttl">One environment in two compose files: arcave manages the stateful services, you or your agent the stateless ones</title>
-<desc id="desc">On the left, env/compose.yaml holds the stateful services, postgres and kafka; arcave manages them with savepoints and rollbacks. On the right, app/compose.yaml holds the stateless services, api and worker; you or your agent build, run and replace them. Both files name the same shared network, orders, over which the stateful and the stateless services reach each other.</desc>
+<desc id="desc">On the left, env/compose.yaml holds the stateful services, postgres and kafka; arcave manages them with savepoints and rollbacks. On the right, app/compose.yaml holds the stateless services, api and worker; you or your agent build, run and replace them. env/compose.yaml declares the network orders, and app/compose.yaml joins it as external: over it the stateful and the stateless services reach each other.</desc>
 <defs>
   <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
 </defs>
@@ -59,7 +59,6 @@ text{font-family:var(--sans)}
 <text class="code netline" x="84" y="416" xml:space="preserve">networks:</text>
 <text class="code netline" x="84" y="446" xml:space="preserve">  default:</text>
 <text class="code netline" x="84" y="476" xml:space="preserve">    name: orders</text>
-<text class="code netline" x="84" y="506" xml:space="preserve">    external: true</text>
 <rect class="own-l" x="64" y="546" width="472" height="80" rx="12"/>
 <text class="who" x="84" y="580">Managed by arcave</text>
 <text class="does" x="84" y="609">savepoint · rollback</text>

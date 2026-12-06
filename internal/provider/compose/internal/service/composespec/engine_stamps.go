@@ -37,6 +37,10 @@ const (
 	podmanBridgeNetwork = "podman"
 	// podmanIPAMDriver is the IPAM driver Podman names in every network's IPAM options.
 	podmanIPAMDriver = "host-local"
+	// bridgeNetworkDriver and defaultIPAMDriver are what Docker and Podman give a network that
+	// names neither driver.
+	bridgeNetworkDriver = "bridge"
+	defaultIPAMDriver   = "default"
 )
 
 // EngineStamps is what an engine stamps on a container its compose file did not ask
@@ -90,6 +94,9 @@ type EngineNetworking struct {
 	// BridgeModeBesideNetworks reports an engine answering bridge as the mode of a container
 	// in a project network.
 	BridgeModeBesideNetworks bool
+	// DefaultDriver and DefaultIPAMDriver are the drivers an engine gives a network that names none.
+	DefaultDriver     string
+	DefaultIPAMDriver string
 }
 
 // NewDockerStamps is what Docker stamps, on this daemon as `docker info` reports it:
@@ -107,6 +114,10 @@ func NewDockerStamps(info system.Info) EngineStamps {
 		ShmSize:                    64 << 20,
 		MemorySwapOfMemory:         2,
 		SharedNamespaceSecurityOpt: labelDisable,
+		Networking: EngineNetworking{
+			DefaultDriver:     bridgeNetworkDriver,
+			DefaultIPAMDriver: defaultIPAMDriver,
+		},
 	}
 }
 
@@ -140,6 +151,8 @@ func NewPodmanStamps(info system.Info) EngineStamps {
 			StampedIPAMOptions:       map[string]string{"driver": podmanIPAMDriver},
 			BridgeNetwork:            podmanBridgeNetwork,
 			BridgeModeBesideNetworks: true,
+			DefaultDriver:            bridgeNetworkDriver,
+			DefaultIPAMDriver:        defaultIPAMDriver,
 		},
 	}
 }

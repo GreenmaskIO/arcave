@@ -33,10 +33,11 @@ x-base: &base
   pull_policy: missing
 `
 
-// defaultNetwork is the network compose creates for a project that declares none.
+// defaultNetwork is the network compose creates for a project that declares none: spelled as the
+// user's file, the engine's drivers left out.
 const defaultNetwork = `
 networks:
-  default: {name: "{{project}}_default", driver: bridge, ipam: {driver: default}}
+  default: {name: "{{project}}_default"}
 `
 
 func replicaCases() []fidelityCase {
@@ -513,8 +514,8 @@ networks:
 services:
   app: {<<: *base, scale: 1, networks: {front: null, back: null}}
 networks:
-  front: {name: "{{project}}_front", driver: bridge, ipam: {driver: default}}
-  back:  {name: "{{project}}_back", driver: bridge, ipam: {driver: default}}
+  front: {name: "{{project}}_front"}
+  back:  {name: "{{project}}_back"}
 `,
 		},
 		{
@@ -529,7 +530,7 @@ networks:
 services:
   app: {<<: *base, scale: 1, networks: {back: null}}
 networks:
-  back: {name: "{{project}}_back", driver: bridge, ipam: {driver: default}, internal: true}
+  back: {name: "{{project}}_back", internal: true}
 `,
 		},
 		{
@@ -563,15 +564,18 @@ networks:
 services:
   app: {<<: *base, scale: 1, networks: {back: null}}
 networks:
-  back: {name: "{{project}}_back", driver: bridge, ipam: {driver: default, options: {foo: bar}}}
+  back: {name: "{{project}}_back", ipam: {options: {foo: bar}}}
 `,
 				// Podman's compat API drops IPAM options (BACKLOG.md: Пределы Podman).
 				composemodel.ContainerRuntimePodman: busyboxBase + `
 services:
   app: {<<: *base, scale: 1, networks: {back: null}}
 networks:
-  back: {name: "{{project}}_back", driver: bridge, ipam: {driver: default}}
+  back: {name: "{{project}}_back"}
 `,
+			},
+			hashLost: map[composemodel.ContainerRuntimeKind]string{
+				composemodel.ContainerRuntimePodman: "its compat API drops IPAM options",
 			},
 		},
 		{
@@ -592,17 +596,48 @@ services:
 networks:
   back:
     name: "{{project}}_back"
-    driver: bridge
-    ipam: {driver: default, config: [{subnet: 10.213.7.0/24, gateway: 10.213.7.1}]}
+    ipam: {config: [{subnet: 10.213.7.0/24}]}
 `,
-				// Podman reports neither the address nor the pool (BACKLOG.md: Пределы Podman).
+				// Podman reports the pool, not the address (BACKLOG.md: Пределы Podman).
 				composemodel.ContainerRuntimePodman: busyboxBase + `
+services:
+  app: {<<: *base, scale: 1, networks: {back: null}}
+networks:
+  back: {name: "{{project}}_back", ipam: {config: [{subnet: 10.213.7.0/24}]}}
+`,
+			},
+		},
+		{
+			// The engine's drivers, declared, stay declared: the network's config-hash says so.
+			name: "declared drivers",
+			compose: `
+services:
+  app: {image: "{{busybox}}", command: [sleep, infinity], networks: [back]}
+networks:
+  back: {driver: bridge, ipam: {driver: default}}
+`,
+			want: busyboxBase + `
 services:
   app: {<<: *base, scale: 1, networks: {back: null}}
 networks:
   back: {name: "{{project}}_back", driver: bridge, ipam: {driver: default}}
 `,
-			},
+		},
+		{
+			// A declared subnet stays, its gateway the daemon's: no address in it is static.
+			name: "subnet without a static address",
+			compose: `
+services:
+  app: {image: "{{busybox}}", command: [sleep, infinity], networks: [back]}
+networks:
+  back: {ipam: {config: [{subnet: 10.213.8.0/24}]}}
+`,
+			want: busyboxBase + `
+services:
+  app: {<<: *base, scale: 1, networks: {back: null}}
+networks:
+  back: {name: "{{project}}_back", ipam: {config: [{subnet: 10.213.8.0/24}]}}
+`,
 		},
 		{
 			name: "aliases",
@@ -701,16 +736,16 @@ networks:
 services:
   app: {<<: *base, scale: 1, networks: {front: {gw_priority: 10}, back: {}}}
 networks:
-  front: {name: "{{project}}_front", driver: bridge, ipam: {driver: default}}
-  back:  {name: "{{project}}_back", driver: bridge, ipam: {driver: default}}
+  front: {name: "{{project}}_front"}
+  back:  {name: "{{project}}_back"}
 `,
 				// Podman keeps no gateway priority (BACKLOG.md: Пределы Podman).
 				composemodel.ContainerRuntimePodman: busyboxBase + `
 services:
   app: {<<: *base, scale: 1, networks: {front: null, back: null}}
 networks:
-  front: {name: "{{project}}_front", driver: bridge, ipam: {driver: default}}
-  back:  {name: "{{project}}_back", driver: bridge, ipam: {driver: default}}
+  front: {name: "{{project}}_front"}
+  back:  {name: "{{project}}_back"}
 `,
 			},
 		},
