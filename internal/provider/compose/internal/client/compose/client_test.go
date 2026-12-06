@@ -375,6 +375,166 @@ func TestClient_Create_StampsComposeLabels(t *testing.T) {
 	composeAPI.AssertExpectations(t)
 }
 
+// arcave's labels reach the daemon through CustomLabels, which compose merges on create and leaves
+// out of its config-hash; a user's label stays in Labels, and an external network or volume, which
+// compose does not create, is left as it is.
+func TestWithComposeLabels(t *testing.T) {
+	const (
+		arcaveKey = "io.arcave.origin.savepoint-id"
+		stampKey  = "io.arcave.capture.image"
+	)
+	tests := []struct {
+		name       string
+		project    *types.Project
+		labelsOf   func(stamped *types.Project) (types.Labels, types.Labels)
+		want       types.Labels
+		wantCustom types.Labels
+	}{
+		{
+			name: "a network",
+			project: &types.Project{Name: "demo", Networks: types.Networks{"default": {
+				Name:   "demo_default",
+				Labels: types.Labels{"team": "orders", arcaveKey: "sp"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Networks["default"].Labels, stamped.Networks["default"].CustomLabels
+			},
+			want:       types.Labels{"team": "orders"},
+			wantCustom: types.Labels{arcaveKey: "sp"},
+		},
+		{
+			name: "a named volume, arcave's labels alone",
+			project: &types.Project{Name: "demo", Volumes: types.Volumes{"db": {
+				Name:   "demo_db",
+				Labels: types.Labels{arcaveKey: "sp"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Volumes["db"].Labels, stamped.Volumes["db"].CustomLabels
+			},
+			want:       nil,
+			wantCustom: types.Labels{arcaveKey: "sp"},
+		},
+		{
+			name: "a volume's custom labels set before are kept, and win over arcave's",
+			project: &types.Project{Name: "demo", Volumes: types.Volumes{"db": {
+				Name:         "demo_db",
+				Labels:       types.Labels{arcaveKey: "sp"},
+				CustomLabels: types.Labels{arcaveKey: "set", "set": "before"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Volumes["db"].Labels, stamped.Volumes["db"].CustomLabels
+			},
+			want:       nil,
+			wantCustom: types.Labels{arcaveKey: "set", "set": "before"},
+		},
+		{
+			name: "an external network",
+			project: &types.Project{Name: "demo", Networks: types.Networks{"shared": {
+				Name:     "shared",
+				External: true,
+				Labels:   types.Labels{arcaveKey: "sp"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Networks["shared"].Labels, stamped.Networks["shared"].CustomLabels
+			},
+			want:       types.Labels{arcaveKey: "sp"},
+			wantCustom: nil,
+		},
+		{
+			name: "an external volume",
+			project: &types.Project{Name: "demo", Volumes: types.Volumes{"data": {
+				Name:     "data",
+				External: true,
+				Labels:   types.Labels{arcaveKey: "sp"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Volumes["data"].Labels, stamped.Volumes["data"].CustomLabels
+			},
+			want:       types.Labels{arcaveKey: "sp"},
+			wantCustom: nil,
+		},
+		{
+			name: "a service, compose's labels winning over a custom one of the same key",
+			project: &types.Project{Name: "demo", Services: types.Services{"db": {
+				Name:         "db",
+				Labels:       types.Labels{"team": "orders", stampKey: "capture"},
+				CustomLabels: types.Labels{api.ProjectLabel: "other", "set": "before"},
+			}}},
+			labelsOf: func(stamped *types.Project) (types.Labels, types.Labels) {
+				return stamped.Services["db"].Labels, stamped.Services["db"].CustomLabels
+			},
+			want: types.Labels{"team": "orders"},
+			wantCustom: types.Labels{
+				stampKey:             "capture",
+				"set":                "before",
+				api.ProjectLabel:     "demo",
+				api.ServiceLabel:     "db",
+				api.VersionLabel:     api.ComposeVersion,
+				api.WorkingDirLabel:  "",
+				api.ConfigFilesLabel: "",
+				api.OneoffLabel:      "False",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			before := hashInput(t, tt.project)
+
+			// Act
+			stamped := withComposeLabels(tt.project)
+
+			// Assert
+			labels, custom := tt.labelsOf(stamped)
+			assert.Equal(t, tt.want, labels)
+			assert.Equal(t, tt.wantCustom, custom)
+			assert.JSONEq(t, before, hashInput(t, tt.project), "the caller's project is left alone")
+		})
+	}
+}
+
+// compose's config-hash of a service, network or volume is sha256(json.Marshal(config)); its
+// confighash is internal, so the test pins the input. It fails if compose-go ever marshals
+// CustomLabels — the labels arcave adds would then recreate what they label.
+func TestWithComposeLabels_LeavesTheHashInput(t *testing.T) {
+	// Arrange
+	declared := &types.Project{
+		Name:     "demo",
+		Services: types.Services{"db": {Name: "db", Image: "postgres:16", Labels: types.Labels{"team": "orders"}}},
+		Networks: types.Networks{"default": {Name: "demo_default", Labels: types.Labels{"team": "orders"}}},
+		Volumes:  types.Volumes{"db": {Name: "demo_db"}},
+	}
+	labeled := &types.Project{
+		Name: "demo",
+		Services: types.Services{"db": {
+			Name:   "db",
+			Image:  "postgres:16",
+			Labels: types.Labels{"team": "orders", "io.arcave.deployment.savepoint-id": "sp"},
+		}},
+		Networks: types.Networks{"default": {
+			Name:   "demo_default",
+			Labels: types.Labels{"team": "orders", "io.arcave.origin.savepoint-id": "sp"},
+		}},
+		Volumes: types.Volumes{"db": {Name: "demo_db", Labels: types.Labels{"io.arcave.origin.savepoint-id": "sp"}}},
+	}
+
+	// Act
+	stamped := withComposeLabels(labeled)
+
+	// Assert
+	assert.Equal(t, hashInput(t, declared.Services["db"]), hashInput(t, stamped.Services["db"]))
+	assert.Equal(t, hashInput(t, declared.Networks["default"]), hashInput(t, stamped.Networks["default"]))
+	assert.Equal(t, hashInput(t, declared.Volumes["db"]), hashInput(t, stamped.Volumes["db"]))
+}
+
+// hashInput is what compose's config-hash hashes of config.
+func hashInput(t *testing.T, config any) string {
+	t.Helper()
+	marshaled, err := json.Marshal(config)
+	require.NoError(t, err)
+	return string(marshaled)
+}
+
 // Start starts without compose's --wait and waits itself: running, healthy where a health is
 // reported, or exited 0.
 func TestClient_Start(t *testing.T) {

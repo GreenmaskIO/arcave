@@ -15,11 +15,14 @@
 package deploy
 
 import (
+	"maps"
 	"testing"
+	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/greenmaskio/arcave/internal/model"
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/utils/composetest"
 )
@@ -52,24 +55,53 @@ func TestNewDeployedReplicas(t *testing.T) {
 	}, replicas, "a recorded gap stays, a service recorded with no replica runs at its scale, one scaled to none is left out")
 }
 
-func TestWithDeploymentLabels(t *testing.T) {
+// Every service carries the deployment, every network and named volume the build creates its
+// origin; an external one, which compose does not create, carries nothing of arcave's.
+func TestWithBuildLabels(t *testing.T) {
 	// Arrange
+	deployment := composemodel.Deployment{
+		SavepointDeployment: model.SavepointDeployment{
+			DeployedAt:    time.Date(2026, 12, 6, 19, 0, 0, 0, time.UTC),
+			ArcaveProject: composetest.DemoArcaveProject,
+			Session:       composetest.DefaultSessionRef,
+			Savepoint: model.DeployedSavepoint{
+				ID:        "019e843e-1650-7000-8000-000000000000",
+				Name:      "sp1",
+				CreatedAt: time.Date(2026, 12, 6, 18, 0, 0, 0, time.UTC),
+			},
+		},
+		ServiceReplicas: map[string][]int{composetest.DemoService: {1}},
+	}
 	project := &types.Project{
 		Name: composetest.DemoProject,
 		Services: types.Services{
 			composetest.DemoService: {Name: composetest.DemoService, Labels: types.Labels{"keep": "me"}},
 		},
-		Volumes:  types.Volumes{"db": {Name: composetest.DemoVolumeName}},
-		Networks: types.Networks{"default": {Name: "demo_default"}},
+		Volumes: types.Volumes{
+			"db":   {Name: composetest.DemoVolumeName, Labels: types.Labels{"keep": "me"}},
+			"data": {Name: "data", External: true},
+		},
+		Networks: types.Networks{
+			"default": {Name: "demo_default"},
+			"shared":  {Name: "shared", External: true},
+		},
+	}
+	withKept := func(labels map[string]string) types.Labels {
+		merged := types.Labels{"keep": "me"}
+		maps.Copy(merged, labels)
+		return merged
 	}
 
 	// Act
-	labeled := withDeploymentLabels(project, map[string]string{string(composemodel.SystemLabelDeploymentSavepointID): "id"})
+	labeled := withBuildLabels(project, deployment)
 
 	// Assert
-	assert.Equal(t, types.Labels{"keep": "me", string(composemodel.SystemLabelDeploymentSavepointID): "id"},
-		labeled.Services[composetest.DemoService].Labels)
+	assert.Equal(t, withKept(composemodel.NewDeploymentLabels(deployment)), labeled.Services[composetest.DemoService].Labels)
+	assert.Equal(t, withKept(composemodel.NewOriginLabels(deployment)), labeled.Volumes["db"].Labels)
+	assert.Equal(t, types.Labels(composemodel.NewOriginLabels(deployment)), labeled.Networks["default"].Labels)
+	assert.Nil(t, labeled.Volumes["data"].Labels, "an external volume is not arcave's to label")
+	assert.Nil(t, labeled.Networks["shared"].Labels, "nor an external network")
 	assert.Equal(t, types.Labels{"keep": "me"}, project.Services[composetest.DemoService].Labels, "the project handed in is left as it is")
-	assert.Nil(t, labeled.Volumes["db"].Labels, "a volume's labels are in compose's config hash")
-	assert.Nil(t, labeled.Networks["default"].Labels, "and so are a network's")
+	assert.Equal(t, types.Labels{"keep": "me"}, project.Volumes["db"].Labels)
+	assert.Nil(t, project.Networks["default"].Labels)
 }

@@ -62,17 +62,41 @@ func newDeployedReplicas(project *types.Project, recorded []recordedReplica) map
 	return replicas
 }
 
-// withDeploymentLabels is a copy of project whose every service carries labels; the project and
-// its services are left as they are.
-func withDeploymentLabels(project *types.Project, labels map[string]string) *types.Project {
-	labeled := *project
+// withBuildLabels is a copy of project whose every service carries the deployment's labels and every
+// network and named volume it creates the deployment's origin; an external one is left bare, project
+// itself as it is.
+func withBuildLabels(project *types.Project, deployment composemodel.Deployment) *types.Project {
+	var (
+		deploymentLabels = composemodel.NewDeploymentLabels(deployment)
+		originLabels     = composemodel.NewOriginLabels(deployment)
+		labeled          = *project
+	)
 	labeled.Services = make(types.Services, len(project.Services))
 	for name, service := range project.Services {
-		merged := make(types.Labels, len(service.Labels)+len(labels))
-		maps.Copy(merged, service.Labels)
-		maps.Copy(merged, labels)
-		service.Labels = merged
+		service.Labels = withLabels(service.Labels, deploymentLabels)
 		labeled.Services[name] = service
 	}
+	labeled.Networks = maps.Clone(project.Networks)
+	for key, network := range project.Networks {
+		if !network.External {
+			network.Labels = withLabels(network.Labels, originLabels)
+		}
+		labeled.Networks[key] = network
+	}
+	labeled.Volumes = maps.Clone(project.Volumes)
+	for key, volume := range project.Volumes {
+		if !volume.External {
+			volume.Labels = withLabels(volume.Labels, originLabels)
+		}
+		labeled.Volumes[key] = volume
+	}
 	return &labeled
+}
+
+// withLabels is a copy of labels with added over it.
+func withLabels(labels types.Labels, added map[string]string) types.Labels {
+	merged := make(types.Labels, len(labels)+len(added))
+	maps.Copy(merged, labels)
+	maps.Copy(merged, added)
+	return merged
 }

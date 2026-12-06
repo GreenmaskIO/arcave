@@ -52,6 +52,19 @@ func NewDeploymentLabels(m Deployment) map[string]string {
 	}
 }
 
+// NewOriginLabels spells out, for a network or named volume the build creates, which build that is;
+// created-at is when it was built.
+func NewOriginLabels(m Deployment) map[string]string {
+	return map[string]string{
+		string(SystemLabelOriginArcaveProject): m.ArcaveProject.String(),
+		string(SystemLabelOriginSessionID):     m.Session.ID.String(),
+		string(SystemLabelOriginSessionName):   m.Session.Name,
+		string(SystemLabelOriginSavepointID):   m.Savepoint.ID.String(),
+		string(SystemLabelOriginSavepointName): m.Savepoint.Name,
+		string(SystemLabelOriginCreatedAt):     formatLabelTime(m.DeployedAt),
+	}
+}
+
 // NewBlankDeploymentLabels is every deployment key blank: what a committed layer carries, so a
 // container created from it outside arcave names no deployment.
 func NewBlankDeploymentLabels() map[string]string {
