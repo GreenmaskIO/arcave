@@ -34,6 +34,7 @@ import (
 	sprepo "github.com/greenmaskio/arcave/internal/provider/compose/internal/repository/savepoint"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composelock"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/composespec"
+	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/headmarker"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/inflightmarker"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/introspect"
 	"github.com/greenmaskio/arcave/internal/provider/compose/internal/service/volumebackend/cdc"
@@ -97,6 +98,16 @@ type InflightMarkers struct {
 // Close releases the connection OpenInflightMarkers opened.
 func (m InflightMarkers) Close(ctx context.Context) { m.opened.Release(ctx) }
 
+// HeadMarkers is the marker of the savepoint a compose project stands at, kept on its daemon, with
+// the connection it holds open.
+type HeadMarkers struct {
+	*headmarker.Store
+	opened utils.Closers
+}
+
+// Close releases the connection OpenHeadMarkers opened.
+func (m HeadMarkers) Close(ctx context.Context) { m.opened.Release(ctx) }
+
 // ComposeProjectLocker takes a compose project's lock on the daemon, with the connection it holds
 // open.
 type ComposeProjectLocker struct {
@@ -149,6 +160,19 @@ func OpenInflightMarkers(cfg Config, composeProject model.DockerComposeProjectNa
 	}
 	return InflightMarkers{
 		Store:  inflightmarker.NewStore(daemon.api, cfg.ArcaveProject, composeProject),
+		opened: opened,
+	}, nil
+}
+
+// OpenHeadMarkers connects the daemon and opens composeProject's head marker on it.
+func OpenHeadMarkers(cfg Config, composeProject model.DockerComposeProjectName) (HeadMarkers, error) {
+	var opened utils.Closers
+	daemon, err := connectDaemon(cfg.Settings.Docker, io.Discard, &opened)
+	if err != nil {
+		return HeadMarkers{}, err
+	}
+	return HeadMarkers{
+		Store:  headmarker.NewStore(daemon.api, composeProject),
 		opened: opened,
 	}, nil
 }

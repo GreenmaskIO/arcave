@@ -32,6 +32,11 @@ type inflightMarkerReader interface {
 	Get(ctx context.Context) (marker model.InflightMarker, found bool, err error)
 }
 
+// headMarkerReader reads the marker of the savepoint the environment stands at.
+type headMarkerReader interface {
+	Get(ctx context.Context) (marker model.HeadMarker, found bool, err error)
+}
+
 // SessionReader lists an arcave project's committed sessions; the DI root opens one per store.
 type SessionReader interface {
 	ListSessions(ctx context.Context) ([]model.Session, error)
@@ -46,6 +51,7 @@ type currentSessionReader interface {
 type Deps struct {
 	Observer provider.Observer
 	Inflight inflightMarkerReader
+	Head     headMarkerReader
 	// Current is the current-session pointer.
 	Current currentSessionReader
 	// OpenArcaveProjectStore opens the arcave project's store when a status needs it: one that does
@@ -65,6 +71,7 @@ type Deps struct {
 type Service struct {
 	observer               provider.Observer
 	inflight               inflightMarkerReader
+	head                   headMarkerReader
 	current                currentSessionReader
 	openArcaveProjectStore func(ctx context.Context) (storages.Storager, error)
 	newSessionReader       func(store storages.Storager) SessionReader
@@ -78,6 +85,7 @@ func New(deps Deps) *Service {
 	return &Service{
 		observer:               deps.Observer,
 		inflight:               deps.Inflight,
+		head:                   deps.Head,
 		current:                deps.Current,
 		openArcaveProjectStore: deps.OpenArcaveProjectStore,
 		newSessionReader:       deps.NewSessionReader,
@@ -108,6 +116,8 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 		deployment       *model.SavepointDeployment
 		marker           *model.InflightMarker
 		markerUnreadable *model.StatusUnreadable
+		head             *model.HeadStatus
+		headUnreadable   *model.StatusUnreadable
 		view             storeView
 		report           model.WorkloadReport
 		unreadable       []model.StatusUnreadable
@@ -118,11 +128,12 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 	}
 	deployment = observed.Deployment()
 	marker, markerUnreadable = s.readInflightMarker(ctx)
+	head, headUnreadable = s.readHead(ctx)
 	if view, err = s.readStoreView(ctx, req.Session, deployment); err != nil {
 		return model.ComposeProjectStatus{}, err
 	}
 	report = observed.Report(checkedAt, view.savepoint)
-	unreadable = newUnreadableList(markerUnreadable, view.sessionUnreadable, view.storeUnreadable)
+	unreadable = newUnreadableList(markerUnreadable, headUnreadable, view.sessionUnreadable, view.storeUnreadable)
 	status := model.ComposeProjectStatus{
 		ComposeProject:   s.composeProject,
 		CheckedAt:        checkedAt,
@@ -130,6 +141,7 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 		Session:          view.session,
 		Deployment:       newDeploymentStatus(deployment, view),
 		RollbackInFlight: newRollbackInFlight(marker),
+		Head:             head,
 		Unreadable:       unreadable,
 		Notices: newStatusNotices(statusFacts{
 			arcaveProject: s.arcaveProject,
@@ -157,6 +169,25 @@ func (s *Service) readInflightMarker(ctx context.Context) (*model.InflightMarker
 		return nil, nil
 	default:
 		return &marker, nil
+	}
+}
+
+// readHead reads the head marker as a status reports it; another arcave project's is not this
+// one's to show.
+func (s *Service) readHead(ctx context.Context) (*model.HeadStatus, *model.StatusUnreadable) {
+	marker, found, err := s.head.Get(ctx)
+	switch {
+	case err != nil:
+		return nil, newUnreadable(model.StatusUnreadableHeadMarker, err)
+	case !found || marker.ArcaveProject != s.arcaveProject:
+		return nil, nil
+	default:
+		return &model.HeadStatus{
+			Session:   marker.Session,
+			Savepoint: marker.Savepoint,
+			Operation: marker.Operation,
+			At:        marker.At,
+		}, nil
 	}
 }
 

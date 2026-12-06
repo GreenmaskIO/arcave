@@ -134,3 +134,21 @@ func openInflightMarkers(t *testing.T, arcaveProject, composeProject string) com
 	})
 	return markers
 }
+
+// openHeadMarkers opens composeProject's head marker on the test daemon, cleared with the test.
+func openHeadMarkers(t *testing.T, composeProject string) compose.HeadMarkers {
+	t.Helper()
+
+	daemontest.NewClient(t)
+	settings := composeconfig.Config{}
+	settings.ApplyDefaults()
+	markers, err := compose.OpenHeadMarkers(compose.Config{Settings: settings}, model.DockerComposeProjectName(composeProject))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if err := markers.Clear(context.Background()); err != nil {
+			t.Logf("clearing the head marker of %s: %v", composeProject, err)
+		}
+		markers.Close(context.Background())
+	})
+	return markers
+}

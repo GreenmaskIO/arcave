@@ -114,7 +114,7 @@ func TestService_locked(t *testing.T) {
 				SessionLocker:        sessionLocker,
 				ComposeProjectLocker: fakeComposeProjectLocker{},
 				Savepoints:           repo,
-				Inflight:             &fakeInflight{},
+				Inflight:             &fakeInflight{}, Head: &fakeHead{},
 			})
 
 			// Act
@@ -239,7 +239,7 @@ func TestService_lockedOnDaemon(t *testing.T) {
 				ComposeProjectLocker: composeProjectLocker,
 				ComposeProject:       demoProject,
 				Savepoints:           repo,
-				Inflight:             inflight,
+				Inflight:             inflight, Head: &fakeHead{},
 			})
 
 			// Act
@@ -276,7 +276,7 @@ func TestService_locked_AWriteRefused(t *testing.T) {
 		SessionLocker:        sessionLocker,
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		Savepoints:           &mockSavepoints{},
-		Inflight:             &fakeInflight{},
+		Inflight:             &fakeInflight{}, Head: &fakeHead{},
 	})
 
 	// Act
@@ -386,7 +386,7 @@ func TestService_requireNoInflight(t *testing.T) {
 			// Arrange
 			inflight := &fakeInflight{}
 			require.NoError(t, inflight.Put(context.Background(), tt.marker))
-			svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, Inflight: inflight, Session: tt.session, ComposeProject: demoProject})
+			svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, Inflight: inflight, Head: &fakeHead{}, Session: tt.session, ComposeProject: demoProject})
 			ctx := zerolog.Nop().WithContext(context.Background())
 
 			// Act
@@ -423,7 +423,7 @@ func TestService_CreateSavepoint_RefusedWhileInflight(t *testing.T) {
 		Savepoints:           savepoints,
 		ProjectLocker:        locker,
 		Workload:             &stages.workload,
-		Inflight:             standingMarker(t, model.InflightRestoring),
+		Inflight:             standingMarker(t, model.InflightRestoring), Head: &fakeHead{},
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
@@ -561,7 +561,7 @@ func TestService_CreateSavepoint_RefusesADeletedSession(t *testing.T) {
 	expectLock(locker)
 	sessions := &mockSessionLookup{}
 	sessions.On("LoadSession", mock.Anything, demoSession).Return(model.Session{}, false, nil).Once()
-	svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, WriteAdmission: fakeWriteAdmission{}, ProjectLocker: locker, Session: demoSession, Sessions: sessions, Inflight: &fakeInflight{}})
+	svc := New(Deps{SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, WriteAdmission: fakeWriteAdmission{}, ProjectLocker: locker, Session: demoSession, Sessions: sessions, Inflight: &fakeInflight{}, Head: &fakeHead{}})
 	ctx := zerolog.Nop().WithContext(context.Background())
 
 	// Act
@@ -591,7 +591,7 @@ func TestService_CreateSavepoint_RefusedWhileSessionLocked(t *testing.T) {
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		WriteAdmission:       fakeWriteAdmission{},
 		Workload:             &stages.workload,
-		Inflight:             &fakeInflight{},
+		Inflight:             &fakeInflight{}, Head: &fakeHead{},
 	})
 
 	// Act
@@ -626,7 +626,7 @@ func TestService_RemoveSavepoints_LostLockRemovesNothing(t *testing.T) {
 		SessionLocker:        sessionLocker,
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		Savepoints:           repo,
-		Inflight:             &fakeInflight{},
+		Inflight:             &fakeInflight{}, Head: &fakeHead{},
 	})
 
 	// Act

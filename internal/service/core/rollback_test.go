@@ -59,6 +59,7 @@ func newStagedServiceOnDaemon(
 		ComposeProjectLocker: composeProjectLocker,
 		Workload:             &stages.workload,
 		Inflight:             inflight,
+		Head:                 stages.headMarkers(),
 		ArcaveProject:        demoArcaveProject,
 		ComposeProject:       demoProject,
 	})
@@ -598,7 +599,7 @@ func TestService_takeSafetySnapshot(t *testing.T) {
 			mock.InOrder(calls...)
 
 			// Act
-			held, got, err := svc.takeSafetySnapshot(context.Background(), grantedLock, tt.savepoint, &stages.plan)
+			held, got, err := svc.takeSafetySnapshot(context.Background(), grantedLock, tt.savepoint, &stages.plan, nil)
 
 			// Assert
 			require.NoError(t, id.Validate(), "the heartbeat lands in a savepoint's tree")

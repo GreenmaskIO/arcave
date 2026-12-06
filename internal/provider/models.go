@@ -50,6 +50,8 @@ type CaptureRequest struct {
 	Description string
 	Labels      map[string]string
 	TakenBefore *model.SavepointRef
+	// Parent is the savepoint the workload stood at; nil when nothing said.
+	Parent *model.SavepointParent
 	// InResult says the savepoint is the command's own result: what it leaves out is repeated
 	// there, and its warnings are marked so.
 	InResult bool

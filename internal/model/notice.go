@@ -42,6 +42,9 @@ const (
 	NoticeCodeOtherArcaveProject       NoticeCode = "other-arcave-project"
 	NoticeCodeOtherSession             NoticeCode = "other-session"
 	NoticeCodeSafetySnapshotDeployed   NoticeCode = "safety-snapshot-deployed"
+	NoticeCodeHeadMarkerUnreadable     NoticeCode = "head-marker-unreadable"
+	// NoticeCodeHeadMarkerNotWritten is a build's: it succeeded and its head marker did not.
+	NoticeCodeHeadMarkerNotWritten NoticeCode = "head-marker-not-written"
 )
 
 // SortSevereFirst orders notices severe first, keeping their order otherwise.

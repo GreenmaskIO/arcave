@@ -39,7 +39,9 @@ type Savepoint struct {
 	// to, by the name it carried then; nil on any other savepoint. The label, not this field, is what
 	// makes a record a safety snapshot.
 	TakenBeforeRollbackTo *SavepointRef `json:"taken_before_rollback_to,omitempty"`
-	CreatedAt             time.Time     `json:"created_at"`
+	// Parent is the savepoint the environment stood at when this one was taken; nil for none.
+	Parent    *SavepointParent `json:"parent,omitempty"`
+	CreatedAt time.Time        `json:"created_at"`
 	// Provider names the provider that took the savepoint and alone reads Detail.
 	Provider string `json:"provider"`
 	// Summary is what the provider sums Detail up as, derived on every read; a record on disk

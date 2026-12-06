@@ -90,6 +90,11 @@ func newUnreadableNotice(unreadable model.StatusUnreadable, ref string) model.No
 			Code:    model.NoticeCodeSessionUnresolved,
 			Message: newSessionUnresolvedMessage(ref, unreadable.Error),
 		}
+	case model.StatusUnreadableHeadMarker:
+		return model.Notice{
+			Code:    model.NoticeCodeHeadMarkerUnreadable,
+			Message: "the head marker could not be read: " + unreadable.Error,
+		}
 	default:
 		return model.Notice{
 			Code:    model.NoticeCodeInflightMarkerUnreadable,

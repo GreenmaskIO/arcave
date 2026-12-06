@@ -134,7 +134,7 @@ func TestService_CreateSavepoint_CapturesUnderTheSessionLock(t *testing.T) {
 		Savepoints:           savepoints,
 		ProjectLocker:        locker,
 		Workload:             &stages.workload,
-		Inflight:             &fakeInflight{},
+		Inflight:             &fakeInflight{}, Head: &fakeHead{},
 	})
 
 	// Act
@@ -261,10 +261,11 @@ func TestService_planCapture(t *testing.T) {
 	svc := newStagedService(t, stages, &mockSavepoints{}, &mockLocker{}, &fakeInflight{})
 
 	// Act
-	plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
+	live, plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
 
 	// Assert
 	require.NoError(t, err)
+	assert.Same(t, &stages.live, live)
 	assert.Same(t, &stages.plan, plan)
 	stages.AssertExpectations(t)
 }
@@ -277,10 +278,11 @@ func TestService_planCapture_AnInspectionFailurePlansNothing(t *testing.T) {
 	svc := newStagedService(t, stages, &mockSavepoints{}, &mockLocker{}, &fakeInflight{})
 
 	// Act
-	plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
+	live, plan, err := svc.planCapture(zerolog.Nop().WithContext(context.Background()))
 
 	// Assert
 	require.ErrorIs(t, err, errUnsupportedDaemon)
+	assert.Nil(t, live)
 	assert.Nil(t, plan)
 	stages.AssertExpectations(t)
 }
@@ -396,7 +398,7 @@ func TestCaptureHeld(t *testing.T) {
 			}
 			req := provider.CaptureRequest{ID: committed.ID, Name: "sp", InResult: true}
 			store := newDirStore(t)
-			svc := New(Deps{Store: store})
+			svc := New(Deps{Store: store, Head: &fakeHead{}})
 			grantedLock := &mockGrantedSessionLock{}
 			capturer := newMockStages(false)
 			calls := []*mock.Call{capturer.expectHold(tt.holdErr).Run(interruptIf("Hold"))}
@@ -420,7 +422,7 @@ func TestCaptureHeld(t *testing.T) {
 			mock.InOrder(calls...)
 
 			// Act
-			savepoint, err := svc.captureHeld(ctx, grantedLock, &capturer.plan, req, time.Minute)
+			savepoint, err := svc.captureHeld(ctx, grantedLock, model.SessionRef{}, &capturer.plan, req, time.Minute)
 
 			// Assert
 			if tt.wantErr == "" {

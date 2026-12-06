@@ -72,6 +72,8 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 			stages := newMockStages(false)
 			stages.target.prepared.summary = demoSummary()
 			recovering := tt.standing != nil
+			head := &mockHead{}
+			stages.head = head
 			inflight := &mockInflight{}
 			getStanding := inflight.On("Get", mock.Anything).Return(model.InflightMarker{}, false, nil).Once()
 			if recovering {
@@ -81,6 +83,8 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 				getStanding,
 				stages.expectInspect(nil),
 				stages.expectPrepare(record.ID, demoPrepareOptions(record, recovering), nil),
+				head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
+				head.On("Clear", mock.Anything).Return(nil).Once(),
 				inflight.On("Put", mock.Anything, isInflightMarkerOf(record.ID, tt.wantPhase, tt.wantSafety)).Return(nil).Once(),
 				stages.expectLiveTeardown(nil),
 				stages.target.expectBuild(nil),
@@ -90,6 +94,7 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 				stages.target.expectStart(60*time.Second, nil),
 				stages.target.expectReap(),
 				inflight.On("Clear", mock.Anything).Return(nil).Once(),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record, tt.wantSafety)).Return(nil).Once(),
 			)
 			svc := newStagedService(t, stages, savepoints, locker, inflight)
 			recorder := &warnRecorder{}
@@ -105,6 +110,7 @@ func TestService_Rollback_WithoutSafetySnapshot(t *testing.T) {
 			assert.Empty(t, res.SafetySnapshot)
 			assert.Equal(t, demoSummary().Restored, res.Restored)
 			assert.Equal(t, []string{noSafetySnapshotWarning}, recorder.inResult)
+			head.AssertExpectations(t)
 			inflight.AssertExpectations(t)
 			savepoints.AssertExpectations(t)
 			locker.AssertExpectations(t)
@@ -217,6 +223,8 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 				Warnings:    tt.warnings,
 			}
 			recovering := tt.standing != nil
+			head := &mockHead{}
+			stages.head = head
 			inflight := &mockInflight{}
 			getStanding := inflight.On("Get", mock.Anything).Return(model.InflightMarker{}, false, nil).Once()
 			if recovering {
@@ -226,6 +234,8 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 				getStanding,
 				stages.expectInspect(nil),
 				stages.expectPrepare(record.ID, demoPrepareOptions(record, recovering), nil),
+				head.On("Get", mock.Anything).Return(nil, false, nil).Once(),
+				head.On("Clear", mock.Anything).Return(nil).Once(),
 				inflight.On("Put", mock.Anything, isInflightMarker(record.ID, tt.wantPhase)).Return(nil).Once(),
 				stages.expectLiveTeardown(nil),
 				stages.target.expectBuild(nil),
@@ -235,6 +245,7 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 				stages.target.expectStart(60*time.Second, nil),
 				stages.target.expectReap(),
 				inflight.On("Clear", mock.Anything).Return(nil).Once(),
+				head.On("Put", mock.Anything, isHeadMarker(model.HeadOperationRollback, record, "")).Return(nil).Once(),
 			)
 			svc := newStagedService(t, stages, savepoints, locker, inflight)
 			recorder := &warnRecorder{}
@@ -249,6 +260,7 @@ func TestService_Rollback_ColdStartBuildsFromTheSavepoint(t *testing.T) {
 			assert.Empty(t, res.SafetySnapshot)
 			assert.Equal(t, tt.wantLeftover, res.LeftoverVolumes)
 			assert.Equal(t, warningMessages(tt.warnings), recorder.inResult, "the provider's warnings")
+			head.AssertExpectations(t)
 			inflight.AssertExpectations(t)
 			savepoints.AssertExpectations(t)
 			locker.AssertExpectations(t)

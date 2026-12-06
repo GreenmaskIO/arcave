@@ -31,6 +31,11 @@ import (
 const clearedSafetySnapshotNotice = "the inflight marker of an interrupted rollback was cleared; " +
 	"its safety snapshot %s is the last copy of the state before that rollback, and a gc may now retire it"
 
+// headMarkerClearer clears the head marker of an environment a down has taken off the daemon.
+type headMarkerClearer interface {
+	Clear(ctx context.Context) error
+}
+
 // DownDeps are DownService's collaborators: a down reads the daemon and the inflight marker, and
 // writes nothing to the store, so it takes neither a session lock nor a write admission.
 type DownDeps struct {
@@ -38,6 +43,8 @@ type DownDeps struct {
 	// ComposeProjectLocker holds ComposeProject's lock on its daemon for the whole down.
 	ComposeProjectLocker model.ComposeProjectLocker
 	Inflight             inflightMarkers
+	// Head is the marker of the savepoint the environment stands at; a down clears it.
+	Head headMarkerClearer
 	// Sessions names Session in the result.
 	Sessions sessionLookup
 	// Session is the session the down runs in; zero means model.DefaultSession.
@@ -53,6 +60,7 @@ type DownService struct {
 	projectLocker        projectLocker
 	composeProjectLocker model.ComposeProjectLocker
 	inflightMarker       inflightMarkers
+	headMarker           headMarkerClearer
 	sessions             sessionLookup
 	session              model.SessionID
 	arcaveProject        model.ArcaveProjectName
@@ -65,6 +73,7 @@ func NewDownService(deps DownDeps) *DownService {
 		projectLocker:        deps.ProjectLocker,
 		composeProjectLocker: deps.ComposeProjectLocker,
 		inflightMarker:       deps.Inflight,
+		headMarker:           deps.Head,
 		sessions:             deps.Sessions,
 		session:              cmp.Or(deps.Session, model.DefaultSession),
 		arcaveProject:        deps.ArcaveProject,
@@ -125,6 +134,10 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 	markerNotices, err := s.clearMarker(cleanupCtx, marker)
 	if err != nil {
 		return model.DownResult{}, err
+	}
+	// Any arcave project's: none names an environment that is gone.
+	if err := s.headMarker.Clear(cleanupCtx); err != nil {
+		return model.DownResult{}, fmt.Errorf("the environment is down; clearing the head marker: %w", err)
 	}
 	networkNotices := dropped.Notices()
 	for _, notice := range networkNotices {

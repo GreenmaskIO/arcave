@@ -14,6 +14,14 @@ It has an id — a UUID (version 7) assigned by arcave — and optionally a name
 
 A savepoint is **immutable**. Its record and what only it holds live under one directory named by its id, but not everything it names does: what the provider shares between savepoints lies beside them. Copying `<id>/` alone does not move a savepoint — see [Moving a savepoint](../internals/storage_layout.md#moving-a-savepoint).
 
+## A savepoint's parent
+
+A savepoint records its **parent**: the savepoint the environment stood at when this one was taken — the one taken before it, or the one a rollback or an `up` built the environment from. `savepoint list` in JSON carries it as `parent`.
+
+The parent is the environment's history, not a claim about the data. A savepoint depends on nothing its parent holds, a rollback never reads it, and removing the parent breaks nothing. An environment you tore down and brought up again outside arcave keeps its history: its next savepoint still names the one before.
+
+The first savepoint of an environment arcave did not build has no parent. How arcave knows where an environment stands is the provider's: the compose provider keeps [a head marker](../providers/compose/internals.md#the-head-marker) on the daemon, which [`arcave status`](../reference/cli/status.md#the-head-and-the-deployment) shows as `head`.
+
 ## Savepoint id, name, and `latest`
 
 Three ways to refer to a savepoint, and which one you mean is decided by the token itself:

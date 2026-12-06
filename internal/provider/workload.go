@@ -88,6 +88,9 @@ type DroppedWorkload interface {
 
 // LiveWorkload is the workload as Inspect found it; nothing is touched.
 type LiveWorkload interface {
+	// Deployment is the one build every part of the workload names itself as; nil when any names
+	// none or another.
+	Deployment() *model.SavepointDeployment
 	// Absent tells whether nothing of the workload exists to hold or to tear down: it was never
 	// created, or was removed. One that exists and does not run is not absent.
 	Absent() bool

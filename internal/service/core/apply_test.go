@@ -34,7 +34,7 @@ func TestService_putFirstInflightMarker_InterruptedCaller(t *testing.T) {
 		isInflightMarkerOf(target, model.InflightRecreating, safety),
 	).Return(nil).Once()
 	svc := New(Deps{
-		Inflight:       inflight,
+		Inflight: inflight, Head: &fakeHead{},
 		Session:        model.DefaultSession,
 		ComposeProject: demoProject,
 	})

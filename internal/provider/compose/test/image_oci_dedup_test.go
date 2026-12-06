@@ -106,6 +106,7 @@ func newOCIDedupEnv(t *testing.T) *ociDedupEnv {
 		WriteAdmission:       newPlainAdmission(composeProjectStore),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		Head:                 openHeadMarkers(t, project),
 		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
 		Workload:             openComposeWorkload(t, composeProjectStore, arcaveProject, project),
 	})

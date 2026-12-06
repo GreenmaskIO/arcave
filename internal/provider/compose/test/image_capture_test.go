@@ -166,6 +166,7 @@ func newImageCaptureEnv(t *testing.T) *imageCaptureEnv {
 		WriteAdmission:       newPlainAdmission(store),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),
+		Head:                 openHeadMarkers(t, project),
 		ComposeProjectLocker: openComposeProjectLocker(t, arcaveProject, project, composelock.DefaultTiming),
 		Workload:             openComposeWorkload(t, store, arcaveProject, project),
 	})

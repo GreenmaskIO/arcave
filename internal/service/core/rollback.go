@@ -130,8 +130,8 @@ func (s *Service) rollbackColdStart(
 	}
 
 	// No safety snapshot of its own: the marker tells the user how to recover.
-	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
-		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
+	if err := s.beginReplacement(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
+		return model.RollbackResult{}, err
 	}
 
 	restored, vacant, err := s.applySavepoint(ctx, prepared, savepoint.ID, recovery.safety, req.WaitTimeout,
@@ -151,7 +151,8 @@ func (s *Service) rollbackColdStart(
 
 	// Nothing was orphaned, the teardown having found nothing to remove.
 	s.cleanUpRollback(ctx, restored)
-	return newRollbackResult(savepoint, prepared.Summary(), "", leftover), nil
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, recovery.safety)
+	return newRollbackResult(savepoint, prepared.Summary(), "", leftover, notices), nil
 }
 
 // rollbackWithoutSnapshot rolls back a compose project that has containers and captures nothing of
@@ -178,8 +179,8 @@ func (s *Service) rollbackWithoutSnapshot(
 	}
 	progress.Current(ctx).WarnInResult(noSafetySnapshotWarning)
 
-	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
-		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
+	if err := s.beginReplacement(ctx, newFirstMarkerPhase(recovery.recovering), savepoint.ID, recovery.safety); err != nil {
+		return model.RollbackResult{}, err
 	}
 
 	restored, _, err := s.applySavepoint(ctx, prepared, savepoint.ID, recovery.safety, req.WaitTimeout,
@@ -191,7 +192,8 @@ func (s *Service) rollbackWithoutSnapshot(
 	}
 
 	s.cleanUpRollback(ctx, restored)
-	return newRollbackResult(savepoint, prepared.Summary(), "", nil), nil
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, recovery.safety)
+	return newRollbackResult(savepoint, prepared.Summary(), "", nil, notices), nil
 }
 
 // rollbackLive rolls back a compose project that has containers: stop it, take a safety
@@ -213,8 +215,13 @@ func (s *Service) rollbackLive(
 	if err != nil {
 		return model.RollbackResult{}, preferInterrupt(ctx, err)
 	}
+	// The safety snapshot's parent, read before the stop and before the marker is cleared.
+	parent, err := s.readParent(ctx, live)
+	if err != nil {
+		return model.RollbackResult{}, preferInterrupt(ctx, err)
+	}
 
-	held, safetySnapshot, err := s.snapshotAndMark(ctx, grantedLock, savepoint, plan)
+	held, safetySnapshot, err := s.snapshotAndMark(ctx, grantedLock, savepoint, plan, parent)
 	if err != nil {
 		// Nothing was restored, so there is nothing to revert: only the services are brought back,
 		// since a stop that failed partway may have stopped some.
@@ -248,21 +255,31 @@ func (s *Service) rollbackLive(
 		}
 
 		s.cleanUpRollback(revertCtx, reverted)
+		// The environment stands at the safety snapshot now, and the next savepoint is its child.
+		if headErr := s.putHeadMarker(revertCtx, model.HeadOperationRevert, session, safetySnapshot, ""); headErr != nil {
+			return model.RollbackResult{}, fmt.Errorf("%w; reverted to the pre-rollback state; recording the head marker: %w",
+				err, headErr)
+		}
 		return model.RollbackResult{}, fmt.Errorf("%w; reverted to the pre-rollback state", err)
 	}
 
 	s.cleanUpRollback(ctx, restored)
-	return newRollbackResult(savepoint, prepared.Summary(), safetySnapshot.ID, nil), nil
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationRollback, session, savepoint, safetySnapshot.ID)
+	return newRollbackResult(savepoint, prepared.Summary(), safetySnapshot.ID, nil, notices), nil
 }
 
 // snapshotAndMark takes the safety snapshot and writes the inflight marker: all that precedes the
 // first destructive step. On error nothing was restored, and the services are the caller's to restart.
 func (s *Service) snapshotAndMark(
-	ctx context.Context, grantedLock model.GrantedSessionLock, savepoint model.Savepoint, plan provider.CapturePlan,
+	ctx context.Context,
+	grantedLock model.GrantedSessionLock,
+	savepoint model.Savepoint,
+	plan provider.CapturePlan,
+	parent *model.SavepointParent,
 ) (provider.HeldWorkload, model.Savepoint, error) {
 	// A capture of the live state, so a rollback that fails partway can be replayed back. Its
 	// committed record stays: rolling back to it by id undoes the rollback.
-	held, safetySnapshot, err := s.takeSafetySnapshot(ctx, grantedLock, savepoint, plan)
+	held, safetySnapshot, err := s.takeSafetySnapshot(ctx, grantedLock, savepoint, plan, parent)
 	if err != nil {
 		return nil, model.Savepoint{}, err
 	}
@@ -272,8 +289,8 @@ func (s *Service) snapshotAndMark(
 		return nil, model.Savepoint{}, newInterruptedError(ctx)
 	}
 	// The marker is written before the first destructive step, and `compose down` is one.
-	if err := s.putFirstInflightMarker(ctx, model.InflightRecreating, savepoint.ID, safetySnapshot.ID); err != nil {
-		return nil, model.Savepoint{}, fmt.Errorf("recording the inflight marker: %w", err)
+	if err := s.beginReplacement(ctx, model.InflightRecreating, savepoint.ID, safetySnapshot.ID); err != nil {
+		return nil, model.Savepoint{}, err
 	}
 	return held, safetySnapshot, nil
 }
@@ -319,7 +336,11 @@ func (s *Service) planSafetySnapshot(
 // takeSafetySnapshot stops the services and captures the live state, the safety snapshot's phase;
 // on failure the services are the caller's to restart. The held project is the revert's.
 func (s *Service) takeSafetySnapshot(
-	ctx context.Context, grantedLock model.GrantedSessionLock, savepoint model.Savepoint, plan provider.CapturePlan,
+	ctx context.Context,
+	grantedLock model.GrantedSessionLock,
+	savepoint model.Savepoint,
+	plan provider.CapturePlan,
+	parent *model.SavepointParent,
 ) (_ provider.HeldWorkload, _ model.Savepoint, err error) {
 	ctx, step := progress.Begin(ctx, progress.Step{Kind: kindRollbackSafetySnapshot})
 	defer func() { step.End(err) }()
@@ -332,6 +353,7 @@ func (s *Service) takeSafetySnapshot(
 			ID:   savepoint.ID,
 			Name: savepoint.Name,
 		},
+		Parent: parent,
 	}
 	beatCtx, beat, err := s.startSavepointHeartbeat(ctx, req.ID)
 	if err != nil {

@@ -93,7 +93,7 @@ func findDeployments(containers composemodel.ObservedComposeProject) containerDe
 		}
 	}
 	for id, labels := range deploymentByContainer {
-		if isSameDeployment(labels, *latest) {
+		if composemodel.IsSameDeployment(labels.SavepointDeployment, latest.SavepointDeployment) {
 			builtByLatest[id] = true
 		}
 	}
@@ -111,15 +111,6 @@ func (d containerDeployments) isUnreadable(service string, number int) bool {
 	return slices.ContainsFunc(d.unreadable, func(labels unreadableLabels) bool {
 		return labels.service == service && labels.replica == number
 	})
-}
-
-// isSameDeployment reports whether a and b are one build: the same savepoint, session and arcave
-// project deployed at the same instant.
-func isSameDeployment(a, b composemodel.Deployment) bool {
-	return a.DeployedAt.Equal(b.DeployedAt) &&
-		a.ArcaveProject == b.ArcaveProject &&
-		a.Session.ID == b.Session.ID &&
-		a.Savepoint.ID == b.Savepoint.ID
 }
 
 // newDeploymentSource says what built the total containers, labelled of them by a rollback.

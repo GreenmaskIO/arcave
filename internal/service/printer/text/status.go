@@ -84,6 +84,28 @@ func newShownDeployment(status model.ComposeProjectStatus) *model.DeploymentStat
 	return status.Deployment
 }
 
+// newShownHead is the head a status shows on a line of its own: none while a rollback is pending,
+// nor when the deployment already names that savepoint.
+func newShownHead(status model.ComposeProjectStatus) *model.HeadStatus {
+	head := status.Head
+	if head == nil || status.State == model.StatusStateRollbackPending {
+		return nil
+	}
+	if deployment := status.Deployment; deployment != nil && deployment.Savepoint != nil &&
+		deployment.Savepoint.ID == head.Savepoint.ID {
+		return nil
+	}
+	return head
+}
+
+// formatSavepointRef names a savepoint by its name and id, by its id when it has no name.
+func formatSavepointRef(savepoint model.SavepointRef) string {
+	if savepoint.Name == "" {
+		return savepoint.ID.String()
+	}
+	return savepoint.Name + " (" + savepoint.ID.String() + ")"
+}
+
 // formatDeployedSavepoint names what the workload runs: the savepoint as the notices name it, a
 // safety snapshot by its id alone, since its name is no selector and is empty.
 func formatDeployedSavepoint(savepoint model.DeployedSavepointStatus) string {
@@ -116,6 +138,13 @@ func (s *Printer) newStatusSummary(status model.ComposeProjectStatus) []summaryL
 	}
 	if deployment := newShownDeployment(status); deployment != nil && deployment.Savepoint != nil {
 		lines = append(lines, s.newDeploymentSummary(status.CheckedAt, status.Session, *deployment)...)
+	}
+	if head := newShownHead(status); head != nil {
+		lines = append(lines, summaryLine{
+			key: "head",
+			value: "savepoint " + formatSavepointRef(head.Savepoint) + " · " + string(head.Operation) + ", " +
+				s.formatStatusTime(head.At, status.CheckedAt),
+		})
 	}
 	return lines
 }

@@ -192,6 +192,16 @@ func RemoveComposeProject(t *testing.T, daemon *client.Client, project string) {
 		}
 	}
 	RemoveProjectNetworks(t, daemon, project)
+	// A head marker outlives its environment; the test's is removed here.
+	markers, err := daemon.VolumeList(ctx, client.VolumeListOptions{
+		Filters: make(client.Filters).Add("label", "io.arcave.head.compose-project="+project),
+	})
+	if assert.NoError(t, err, "list head markers of %s", project) {
+		for _, v := range markers.Items {
+			_, err := daemon.VolumeRemove(ctx, v.Name, client.VolumeRemoveOptions{Force: true})
+			assert.NoError(t, err, "remove head marker %s", v.Name)
+		}
+	}
 	images, err := daemon.ImageList(ctx, client.ImageListOptions{All: true})
 	if assert.NoError(t, err, "list images") {
 		for _, img := range images.Items {

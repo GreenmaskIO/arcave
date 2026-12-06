@@ -182,7 +182,7 @@ func TestService_RemoveSavepoints_Progress(t *testing.T) {
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		WriteAdmission:       fakeWriteAdmission{},
 		Savepoints:           savepoints,
-		Inflight:             &fakeInflight{},
+		Inflight:             &fakeInflight{}, Head: &fakeHead{},
 	})
 
 	// Act

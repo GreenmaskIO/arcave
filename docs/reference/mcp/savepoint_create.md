@@ -56,6 +56,7 @@ returns the savepoint record, as structured content:
 | `description` | string | The `description` passed, or `""`. |
 | `labels` | object | Marks the record carries; omitted on a savepoint this tool takes. |
 | `taken_before_rollback_to` | object | A safety snapshot's alone; omitted on a savepoint this tool takes. |
+| `parent` | object | The savepoint the environment stood at when this one was taken: `{session: {id, name}, id, name}`. Omitted when nothing said: see [the savepoint record](../output.md#the-savepoint-record). |
 | `created_at` | string | When it was captured, RFC 3339 with nanoseconds. |
 | `provider` | string | The provider that took it: `compose`. |
 | `summary` | object | `units` counts what was captured by kind: `size_bytes` is what the savepoint holds, `stored_bytes` what it added to the store. `notices` say what the savepoint does **not** hold, the severe first, each a `message`, an optional `hint`, and `severe: true` on the serious ones; omitted when there are none. Tell the user about them before relying on the savepoint. |

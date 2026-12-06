@@ -136,8 +136,8 @@ func (s *Service) upOver(
 	}
 
 	// No safety snapshot of its own: the marker tells the user how to recover.
-	if err := s.putFirstInflightMarker(ctx, newFirstMarkerPhase(false), savepoint.ID, ""); err != nil {
-		return model.RollbackResult{}, fmt.Errorf("recording the inflight marker: %w", err)
+	if err := s.beginReplacement(ctx, newFirstMarkerPhase(false), savepoint.ID, ""); err != nil {
+		return model.RollbackResult{}, err
 	}
 
 	restored, vacant, err := s.applySavepoint(ctx, prepared, savepoint.ID, "", req.WaitTimeout,
@@ -163,5 +163,6 @@ func (s *Service) upOver(
 
 	// Nothing was orphaned, the drop leaving nothing.
 	s.cleanUpRollback(ctx, restored)
-	return newRollbackResult(savepoint, prepared.Summary(), "", nil), nil
+	notices := s.putBuiltHeadMarker(ctx, model.HeadOperationUp, session, savepoint, "")
+	return newRollbackResult(savepoint, prepared.Summary(), "", nil, notices), nil
 }

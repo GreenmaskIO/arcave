@@ -172,6 +172,51 @@ func (f *fakeInflight) Clear(_ context.Context) error {
 	return nil
 }
 
+// fakeHead is a stateful stand-in for the head marker; lifecycle tests use mockHead.
+type fakeHead struct {
+	mu     sync.Mutex
+	marker *model.HeadMarker
+}
+
+func (f *fakeHead) Get(_ context.Context) (model.HeadMarker, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.marker == nil {
+		return model.HeadMarker{}, false, nil
+	}
+	return *f.marker, true, nil
+}
+
+func (f *fakeHead) Put(_ context.Context, marker model.HeadMarker) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marker = &marker
+	return nil
+}
+
+func (f *fakeHead) Clear(_ context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marker = nil
+	return nil
+}
+
+type mockHead struct{ mock.Mock }
+
+func (m *mockHead) Get(ctx context.Context) (model.HeadMarker, bool, error) {
+	args := m.Called(ctx)
+	marker, _ := args.Get(0).(model.HeadMarker)
+	return marker, args.Bool(1), args.Error(2)
+}
+
+func (m *mockHead) Put(ctx context.Context, marker model.HeadMarker) error {
+	return m.Called(ctx, marker).Error(0)
+}
+
+func (m *mockHead) Clear(ctx context.Context) error {
+	return m.Called(ctx).Error(0)
+}
+
 // mockSessionLookup doubles sessionLookup.
 type mockSessionLookup struct{ mock.Mock }
 
@@ -248,6 +293,16 @@ type mockStages struct {
 	revert   mockBuild
 	// capturedID is the id core minted for the last capture.
 	capturedID model.SavepointID
+	// head is the head marker a staged service is built over; nil for a fakeHead of its own.
+	head headMarkers
+}
+
+// headMarkers is the head marker a service over the stages is built with.
+func (m *mockStages) headMarkers() headMarkers {
+	if m.head == nil {
+		m.head = &fakeHead{}
+	}
+	return m.head
 }
 
 // newMockStages wires the handles to answer one another; absent is what the live workload reports.
@@ -521,13 +576,17 @@ func (m *mockDroppedWorkload) RemoveRestoredLayers(ctx context.Context) ([]model
 	return removed, notices
 }
 
-// mockLiveWorkload doubles provider.LiveWorkload; Absent answers absent unmocked.
+// mockLiveWorkload doubles provider.LiveWorkload; Absent answers absent and Deployment deployment
+// unmocked.
 type mockLiveWorkload struct {
 	mock.Mock
-	absent bool
+	absent     bool
+	deployment *model.SavepointDeployment
 }
 
 func (m *mockLiveWorkload) Absent() bool { return m.absent }
+
+func (m *mockLiveWorkload) Deployment() *model.SavepointDeployment { return m.deployment }
 
 func (m *mockLiveWorkload) PlanCapture(ctx context.Context, opts provider.CaptureOptions) (provider.CapturePlan, error) {
 	args := m.Called(ctx, opts)

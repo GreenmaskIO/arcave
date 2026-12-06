@@ -151,6 +151,7 @@ The one shape four commands are built from: `savepoint create` prints it, `savep
 | `description` | string | What you passed, or `""`. |
 | `labels` | object | Omitted unless the record carries marks. `arcave-safety-snapshot: "true"` is the one arcave sets. |
 | `taken_before_rollback_to` | object | A safety snapshot's alone: `{id, name}` — the savepoint the rollback it was taken before went to, as it was named then; `name` is `""` for an unnamed one. It may since have been removed. Omitted on any other savepoint. |
+| `parent` | object | The savepoint the environment stood at when this one was taken: `{session: {id, name}, id, name}`, as both were named then. Either may since have been removed, and the session may be another one: the environment came from there. It is the environment's history, not where the data came from — an environment torn down and rebuilt outside arcave keeps its parent. Omitted when nothing said where the environment stood: the first savepoint of an environment arcave did not build. A safety snapshot carries one like any savepoint. See [the head marker](../providers/compose/internals.md#the-head-marker). |
 | `created_at` | string | RFC3339Nano. |
 | `provider` | string | The provider that took the savepoint and alone reads its `detail`: `compose`. |
 | `summary` | object | What the provider sums the savepoint up as — what arcave prints and judges by. Derived on every read; the record on disk carries none. |

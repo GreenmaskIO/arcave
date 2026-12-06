@@ -112,6 +112,19 @@ func openComposeInflightMarkers(
 	return markers, nil
 }
 
+// openComposeHeadMarkers opens composeProject's head marker on the daemon, the daemon connected;
+// its connection goes on opened.
+func openComposeHeadMarkers(
+	cfg config.Config, composeProject model.DockerComposeProjectName, opened *utils.Closers,
+) (compose.HeadMarkers, error) {
+	markers, err := compose.OpenHeadMarkers(newComposeConfig(cfg, ""), composeProject)
+	if err != nil {
+		return compose.HeadMarkers{}, err
+	}
+	opened.AddFunc(markers.Close)
+	return markers, nil
+}
+
 // openComposeProjectLocker opens composeProject's locker on the daemon for the workflows of
 // session, the daemon connected; its connection goes on opened.
 func openComposeProjectLocker(

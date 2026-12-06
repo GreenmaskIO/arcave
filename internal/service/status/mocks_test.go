@@ -48,6 +48,14 @@ func (m *mockInflight) Get(ctx context.Context) (model.InflightMarker, bool, err
 	return marker, args.Bool(1), args.Error(2)
 }
 
+type mockHead struct{ mock.Mock }
+
+func (m *mockHead) Get(ctx context.Context) (model.HeadMarker, bool, error) {
+	args := m.Called(ctx)
+	marker, _ := args.Get(0).(model.HeadMarker)
+	return marker, args.Bool(1), args.Error(2)
+}
+
 type mockObserver struct{ mock.Mock }
 
 func (m *mockObserver) Observe(ctx context.Context) (provider.ObservedWorkload, error) {

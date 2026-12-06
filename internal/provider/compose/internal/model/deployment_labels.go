@@ -194,3 +194,33 @@ func parseServiceReplicas(value string) (map[string][]int, error) {
 	}
 	return replicas, nil
 }
+
+// FindSoleDeployment is the one build every replica's labels name; nil when the compose project
+// has no replica, or any replica names none, another, or one that does not read.
+func FindSoleDeployment(introspection IntrospectionResult) *model.SavepointDeployment {
+	var sole *model.SavepointDeployment
+	for _, service := range introspection.Project.Services {
+		for _, replica := range service.Containers {
+			deployment, ok, err := ParseDeploymentLabels(replica.Labels)
+			if err != nil || !ok {
+				return nil
+			}
+			if sole == nil {
+				sole = &deployment.SavepointDeployment
+				continue
+			}
+			if !IsSameDeployment(*sole, deployment.SavepointDeployment) {
+				return nil
+			}
+		}
+	}
+	return sole
+}
+
+// IsSameDeployment reports whether a and b name one build of one savepoint.
+func IsSameDeployment(a, b model.SavepointDeployment) bool {
+	return a.DeployedAt.Equal(b.DeployedAt) &&
+		a.ArcaveProject == b.ArcaveProject &&
+		a.Session.ID == b.Session.ID &&
+		a.Savepoint.ID == b.Savepoint.ID
+}
