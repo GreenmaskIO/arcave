@@ -31,7 +31,6 @@ for branch in rental-days customer-tier; do
 done
 git -C "$workspace" checkout -q main
 
-docker network inspect rental >/dev/null 2>&1 || docker network create rental >/dev/null
 cd "$workspace"
 docker compose up -d --wait
 

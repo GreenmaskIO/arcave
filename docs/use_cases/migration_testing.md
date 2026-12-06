@@ -30,11 +30,10 @@ cd arcave/examples/migration-testing
 ## 1. Start the environment
 
 ```shell title="Docker Compose"
-docker network create sakila
 docker compose up -d --wait
 ```
 
-The compose file expects the network `sakila` to exist. `--wait` returns once Sakila is loaded.
+`--wait` returns once Sakila is loaded.
 
 ## 2. Take a savepoint
 
@@ -179,13 +178,9 @@ arcave session remove --force baseline
 ```text title="stdout"
 Took down sakila
   deployed  before-migration (01a241b1-d15c-7845-a03c-d135abdbcf32) · session baseline
-  dropped   1 container, 1 volume
+  dropped   1 container, 1 volume, 1 network
 Removed session 00000000-0000-0000-0000-000000000001 · freed 19.0 MB
 ```
 
-```shell title="Docker Compose"
-docker network rm sakila
-```
-
-`arcave down` removes the environment with its volume; `session remove --force baseline` deletes the savepoints.
+`arcave down` removes the environment with its volume and network; `session remove --force baseline` deletes the savepoints.
 The image `sakila-mysql:8.4` stays.

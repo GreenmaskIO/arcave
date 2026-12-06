@@ -110,6 +110,10 @@ Running `docker compose up` by hand after a rollback recreates the containers fr
 
 After a rollback, `docker compose run` of a service with `depends_on` recreates the services it depends on from your compose file, as `docker compose up` does, and drops the container files the rollback restored in them. Run it with `--no-deps`, or `docker compose exec` into the running container. A service without `depends_on` runs beside the rolled-back ones and touches nothing.
 
+### A network the project created and later declared `external` is still its own
+
+arcave reads the running project, and a network the compose project once created keeps the project's labels after you mark it `external: true` in your compose file. A rollback and an `arcave down` treat it as the project's: they remove it, and the rollback builds it again. Only a network containers of [another compose project](#a-network-another-compose-project-shares) are on is kept. Create the network outside the project, with `docker network create`, and it carries no such labels.
+
 ### A failed rollback can leave anonymous volumes behind
 
 When a rollback fails after building the project and arcave puts the previous state back, the anonymous volumes of the containers it built and then removed stay in Docker. They hold nothing the project needs; remove them by name with `docker volume rm`.

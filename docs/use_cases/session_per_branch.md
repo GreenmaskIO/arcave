@@ -378,7 +378,7 @@ environment per branch. A session per branch is for the compose project you alre
 make clean
 ```
 
-It runs `arcave -p rental down --force` in `~/rental`, removes the network `rental`, and deletes `~/rental` with its
+It runs `arcave -p rental down --force` in `~/rental` and deletes `~/rental` with its
 savepoints. The image `sakila-mysql:8.4` stays.
 
 ## Related docs
