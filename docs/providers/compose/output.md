@@ -364,7 +364,7 @@ Every field is omitted when empty, and `not_covered` itself when all are. Each e
 | `killed_containers` | `{service, replica, container}` | Containers killed at the stop deadline: their volumes may hold a crash state. |
 | `replica_gaps` | `{service, replicas, missing}` | Services whose replicas are not numbered 1..N; a rollback brings back exactly `replicas`. |
 | `unresolved_images` | `{service, replica, container, image}` | Containers whose image cannot be named: only a held writable layer brings them back. |
-| `writable_layers` | `{service, replica, container, reason, detail}` | Replicas whose writable layer was left out; a rollback creates them fresh from their image. |
+| `writable_layers` | `{service, replica, container, reason, detail}` | Replicas whose writable layer was left out; a rollback creates them fresh from their image. `reason` is `excluded` (a label or the config left it out) or `image_gone` (the image the container ran on was gone from Docker and the store held no copy). |
 | `images` | `{service, image, reason, detail}` | Services whose image bytes were left out. |
 | `failed_hooks` | `{service, replica, container, hook, exit_code, error}` | `pre-capture` [hooks](hooks.md#preparing-the-application) that failed under `on-error: continue`: the savepoint was taken, and the application may not have been prepared. `exit_code` is absent for a hook that timed out or that the daemon did not run; `error` says how it failed (`exit 3: <its last line of stderr, else of stdout>`, `timed out after 2m0s`). A failed `post-capture` hook is not here: it runs after the record is committed. |
 

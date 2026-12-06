@@ -46,8 +46,13 @@ func TestCheckCaptureStamps(t *testing.T) {
 			}}}},
 		},
 	}
+	imageGone := record
+	imageGone.Detail.NotCovered = &composemodel.NotCovered{WritableLayers: []composemodel.SkippedWritableLayer{
+		{Service: "db", Replica: 1, Container: "demo-db-1", Reason: composemodel.SkipReasonImageGone},
+	}}
 	tests := []struct {
 		name      string
+		record    *composemodel.Savepoint // nil uses the shared record
 		labels    types.Labels
 		wantErr   string
 		wantErrIs error
@@ -66,14 +71,23 @@ func TestCheckCaptureStamps(t *testing.T) {
 		{name: "a layer the spec captures and the record lacks is refused", labels: types.Labels{
 			string(composemodel.SystemLabelWritableLayerStamp): "true; backend=dedupcopy; origin=config",
 		}, wantErr: "the writable layer of service db", wantErrIs: errSpecRecordMismatch},
+		{name: "a layer the spec captures and the record left out over a gone image passes", record: &imageGone, labels: types.Labels{
+			string(composemodel.SystemLabelWritableLayerStamp): "true; backend=dedupcopy; origin=config",
+		}},
 		{name: "a stamp arcave cannot read is refused", labels: types.Labels{
 			string(composemodel.SystemLabelWritableLayerStamp): "yes",
 		}, wantErr: "want true or false first"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			savepoint := record
+			if tt.record != nil {
+				savepoint = *tt.record
+			}
+
 			// Act
-			err := checkCaptureStamps(zerolog.Nop().WithContext(context.Background()), record, mountingProject(tt.labels))
+			err := checkCaptureStamps(zerolog.Nop().WithContext(context.Background()), savepoint, mountingProject(tt.labels))
 
 			// Assert
 			if tt.wantErr == "" {

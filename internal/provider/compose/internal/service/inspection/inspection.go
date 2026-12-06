@@ -19,6 +19,9 @@ package inspection
 import (
 	"context"
 	"fmt"
+	"slices"
+
+	"github.com/rs/zerolog"
 
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 	"github.com/greenmaskio/arcave/pkg/progress"
@@ -34,9 +37,16 @@ type composeIntrospector interface {
 	ReadResources(ctx context.Context) (composemodel.ComposeProjectResources, error)
 }
 
+// storedImageLoader loads an image the store keeps back into the daemon.
+type storedImageLoader interface {
+	LoadStoredImage(ctx context.Context, imageID composemodel.ImageDigestID) (bool, error)
+}
+
 // Deps are Inspector's collaborators.
 type Deps struct {
 	ComposeReader composeIntrospector
+	// StoredImages loads back an image a container runs on and the daemon dropped.
+	StoredImages storedImageLoader
 	// DaemonVersion is the version the engine reports; Inspect judges it.
 	DaemonVersion string
 	// MinDaemonMajor is the oldest major of that engine a workflow runs on; 0 requires none.
@@ -46,6 +56,7 @@ type Deps struct {
 // Inspector reads one compose project as the daemon holds it.
 type Inspector struct {
 	composeReader  composeIntrospector
+	storedImages   storedImageLoader
 	daemonVersion  string
 	minDaemonMajor int
 }
@@ -54,13 +65,14 @@ type Inspector struct {
 func New(deps Deps) *Inspector {
 	return &Inspector{
 		composeReader:  deps.ComposeReader,
+		storedImages:   deps.StoredImages,
 		daemonVersion:  deps.DaemonVersion,
 		minDaemonMajor: deps.MinDaemonMajor,
 	}
 }
 
-// Inspect reads the compose project as the daemon holds it now, and refuses a daemon older than
-// the provider runs on.
+// Inspect reads the compose project as the daemon holds it now, loading back from the store any image
+// a container runs on that the daemon dropped, and refuses a daemon older than the provider runs on.
 func (s *Inspector) Inspect(ctx context.Context) (composemodel.IntrospectionResult, error) {
 	introspection, err := s.Introspect(ctx)
 	if err != nil {
@@ -69,7 +81,14 @@ func (s *Inspector) Inspect(ctx context.Context) (composemodel.IntrospectionResu
 	if err := s.RequireDaemon(ctx); err != nil {
 		return composemodel.IntrospectionResult{}, err
 	}
-	return introspection, nil
+	loaded, err := s.loadMissingImages(ctx, introspection)
+	if err != nil {
+		return composemodel.IntrospectionResult{}, err
+	}
+	if !loaded {
+		return introspection, nil
+	}
+	return s.Introspect(ctx)
 }
 
 // RequireDaemon refuses a daemon older than the provider runs on.
@@ -98,4 +117,38 @@ func (s *Inspector) ReadResources(ctx context.Context) (composemodel.ComposeProj
 		return composemodel.ComposeProjectResources{}, fmt.Errorf("read the compose project's resources: %w", err)
 	}
 	return resources, nil
+}
+
+// loadMissingImages loads back every image a container runs on that introspection could not read
+// and the store keeps; true when it loaded any.
+func (s *Inspector) loadMissingImages(ctx context.Context, introspection composemodel.IntrospectionResult) (bool, error) {
+	loaded := false
+	for _, imageID := range newMissingImages(introspection) {
+		ok, err := s.storedImages.LoadStoredImage(ctx, imageID)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			zerolog.Ctx(ctx).Info().Str("image_id", imageID.String()).
+				Msg("the image a container runs on was gone from the daemon; loaded back from the store")
+		}
+		loaded = loaded || ok
+	}
+	return loaded, nil
+}
+
+// newMissingImages are the distinct ids of the images containers run on that introspection holds
+// no entry for.
+func newMissingImages(introspection composemodel.IntrospectionResult) []composemodel.ImageDigestID {
+	var missing []composemodel.ImageDigestID
+	for _, svc := range introspection.Project.Services {
+		for _, container := range svc.Containers {
+			imageID := container.ImageID()
+			if _, ok := introspection.Images[imageID]; ok || imageID == "" || slices.Contains(missing, imageID) {
+				continue
+			}
+			missing = append(missing, imageID)
+		}
+	}
+	return missing
 }

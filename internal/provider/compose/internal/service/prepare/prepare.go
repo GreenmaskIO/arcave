@@ -18,6 +18,7 @@ package prepare
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -43,22 +44,26 @@ type specParser interface {
 	Parse(ctx context.Context, spec []byte) (*types.Project, error)
 }
 
-// layerRestorer loads a writable layer out of the store under a tag of its own.
-type layerRestorer interface {
+// imageRestorer loads a writable layer out of the store under a tag of its own, and an image the
+// store keeps back into the daemon.
+type imageRestorer interface {
 	RestoreWritableLayer(ctx context.Context, req composemodel.WritableLayerRestoreRequest) (composemodel.WritableLayerRestoreResult, error)
+	LoadStoredImage(ctx context.Context, imageID composemodel.ImageDigestID) (bool, error)
 }
 
-// imageLookup tells whether the daemon holds an image under a reference.
-type imageLookup interface {
+// imageEngine reads which image a reference names in the daemon, and names one.
+type imageEngine interface {
 	ImageRefExists(ctx context.Context, ref string) (bool, error)
+	ImageRefID(ctx context.Context, ref string) (composemodel.ImageDigestID, bool, error)
+	TagImage(ctx context.Context, imageID composemodel.ImageDigestID, ref string) error
 }
 
 // Deps are Preparer's collaborators.
 type Deps struct {
 	SpecReader      specReader
 	SpecParser      specParser
-	LayerRestorer   layerRestorer
-	ImageLookup     imageLookup
+	ImageRestorer   imageRestorer
+	ImageEngine     imageEngine
 	BackendRegistry composemodel.SnapshotBackendRegistry
 	// Store is the compose project's store, every backend's root.
 	Store storages.Storager
@@ -75,8 +80,8 @@ type Deps struct {
 type Preparer struct {
 	specReader              specReader
 	specParser              specParser
-	layerRestorer           layerRestorer
-	imageLookup             imageLookup
+	imageRestorer           imageRestorer
+	imageEngine             imageEngine
 	backendRegistry         composemodel.SnapshotBackendRegistry
 	store                   storages.Storager
 	leftoverVolumes         composeconfig.LeftoverVolumesPolicy
@@ -89,8 +94,8 @@ func New(deps Deps) *Preparer {
 	return &Preparer{
 		specReader:              deps.SpecReader,
 		specParser:              deps.SpecParser,
-		layerRestorer:           deps.LayerRestorer,
-		imageLookup:             deps.ImageLookup,
+		imageRestorer:           deps.ImageRestorer,
+		imageEngine:             deps.ImageEngine,
 		backendRegistry:         deps.BackendRegistry,
 		store:                   deps.Store,
 		leftoverVolumes:         deps.LeftoverVolumes,
@@ -122,6 +127,15 @@ func (s *Preparer) Prepare(
 	if err != nil {
 		return composemodel.Target{}, fmt.Errorf("restore the savepoint's writable layers: %w", err)
 	}
+	images, unavailable, err := s.restoreImages(ctx, savepoint, project, restored)
+	if err != nil {
+		return composemodel.Target{}, fmt.Errorf("restore the savepoint's images: %w", err)
+	}
+	if len(unavailable) > 0 {
+		return composemodel.Target{}, fmt.Errorf("%s=%s: %w",
+			composemodel.CaptureLabelImageRestore, composemodel.ImageRestoreSavepoint, errors.Join(unavailable...))
+	}
+	project = retargetRestoredImages(project, images)
 	if err := s.requireImages(ctx, project, restored); err != nil {
 		return composemodel.Target{}, err
 	}
@@ -140,9 +154,8 @@ func (s *Preparer) Prepare(
 	}, nil
 }
 
-// PrepareHeld loads the layers of savepoint, one captured of the project plan holds, back into the
-// daemon and points that project at them, over the backends that captured it: it reads no spec and
-// refuses no image.
+// PrepareHeld loads savepoint's layers and restored images back into the daemon and points plan's
+// project at them; it reads no spec and refuses no image.
 func (s *Preparer) PrepareHeld(
 	ctx context.Context, savepoint composemodel.Savepoint, plan composemodel.Plan, deployment model.SavepointDeployment,
 ) (composemodel.Target, error) {
@@ -150,9 +163,16 @@ func (s *Preparer) PrepareHeld(
 	if err != nil {
 		return composemodel.Target{}, err
 	}
+	images, unavailable, err := s.restoreImages(ctx, savepoint, plan.Project, restored)
+	if err != nil {
+		return composemodel.Target{}, err
+	}
+	for _, err := range unavailable {
+		progress.Current(ctx).Warn(fmt.Sprintf("%s; left on what its image: names", err))
+	}
 	return composemodel.Target{
 		Savepoint:  savepoint,
-		Project:    retargetImages(plan.Project, restored),
+		Project:    retargetRestoredImages(retargetImages(plan.Project, restored), images),
 		Restored:   restored,
 		Backends:   plan.Volumes,
 		Deployment: deployment,

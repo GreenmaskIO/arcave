@@ -665,6 +665,10 @@ func (s *Reader) readImages(
 	images := make(map[composemodel.ImageDigestID]image.InspectResponse, len(ids))
 	for _, id := range ids {
 		inspected, err := s.api.ImageInspect(ctx, id.String())
+		// A rebuild moved the tag away and the daemon dropped the image: left out of the index.
+		if cerrdefs.IsNotFound(err) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("inspect image %s: %w", id, err)
 		}

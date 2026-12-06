@@ -167,6 +167,22 @@ func (e *Engine) ImageRefExists(ctx context.Context, ref string) (bool, error) {
 	return true, nil
 }
 
+// ImageRefID is the id of the image ref names in the daemon; false when it names none.
+func (e *Engine) ImageRefID(ctx context.Context, ref string) (composemodel.ImageDigestID, bool, error) {
+	inspected, err := e.api.ImageInspect(ctx, ref)
+	if cerrdefs.IsNotFound(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+	id, err := composemodel.ParseImageDigestID(inspected.ID)
+	if err != nil {
+		return "", false, fmt.Errorf("image %s: %w", ref, err)
+	}
+	return id, true, nil
+}
+
 // ImageExists reports whether the daemon holds the image. A daemon that answers
 // "not found" is not an error — that is the answer. The argument is a digest, so
 // this is an identity check and not a lookup by name.

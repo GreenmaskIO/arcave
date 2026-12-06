@@ -125,6 +125,26 @@ func TestNotCovered_Notices(t *testing.T) {
 			},
 		},
 		{
+			name: "a layer over an image gone from the daemon goes with the severe",
+			notCovered: NotCovered{
+				ServicesWithoutVolumes: []string{"app"},
+				WritableLayers: []SkippedWritableLayer{
+					{Service: "web", Replica: 2, Container: "demo-web-2", Reason: SkipReasonExcluded},
+					{Service: "web", Replica: 1, Container: "demo-web-1", Reason: SkipReasonImageGone},
+				},
+			},
+			want: []model.Notice{
+				{
+					Message: "web-1: writable layer left out, its image is gone from the daemon: " +
+						"a rollback creates it fresh from the image its tag names then",
+					Hint:   "take a savepoint before a rebuild, or recreate the container on the new build with docker compose up -d",
+					Severe: true,
+				},
+				{Message: "app has no volumes: only its writable layer is held"},
+				{Message: "web-2: writable layer left out, a rollback creates it fresh from its image"},
+			},
+		},
+		{
 			name: "a service without volumes whose layer is left out claims no layer held",
 			notCovered: NotCovered{
 				ServicesWithoutVolumes: []string{"web"},

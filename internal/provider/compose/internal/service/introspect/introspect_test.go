@@ -971,19 +971,6 @@ func TestReader_Introspect_DaemonFailures(t *testing.T) {
 			},
 		},
 		{
-			name:    "a container's image the daemon does not hold",
-			wantMsg: `inspect image ` + testImageID.String(),
-			setup: func(daemon *mockDockerAPI) {
-				daemon.expectContainers(summary("c-db-1", "db", "busybox", 1))
-				daemon.expectVolumes()
-				daemon.expectInspect("c-db-1")
-				daemon.expectNetworks()
-				daemon.On("ImageInspect", mock.Anything, testImageID.String()).
-					Return(image.InspectResponse{}, cerrdefs.ErrNotFound).Once()
-			},
-			wantErr: cerrdefs.ErrNotFound,
-		},
-		{
 			name:    "a container whose image is no id",
 			wantMsg: `read images of compose project "demo": image of container c-db-1`,
 			setup: func(daemon *mockDockerAPI) {
@@ -1071,6 +1058,16 @@ func TestReader_Introspect_Images(t *testing.T) {
 			images:   map[composemodel.ImageDigestID]map[string]string{testImageID: labelledBase},
 			missing:  []composemodel.ImageDigestID{testBaseImageID},
 			want:     []composemodel.ImageDigestID{testImageID},
+		},
+		{
+			name: "a container's image the daemon no longer holds is left out",
+			replicas: []replica{
+				{id: "c-web-1", service: "web", image: testImageID.String()},
+				{id: "c-plain-1", service: "plain", image: testBaseImageID.String()},
+			},
+			images:  map[composemodel.ImageDigestID]map[string]string{testBaseImageID: nil},
+			missing: []composemodel.ImageDigestID{testImageID},
+			want:    []composemodel.ImageDigestID{testBaseImageID},
 		},
 		{
 			name:     "a label that is no id is not followed",

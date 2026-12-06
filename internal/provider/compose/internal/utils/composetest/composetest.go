@@ -129,6 +129,11 @@ func (m *MockImageBackend) RestoreWritableLayer(
 	return result, args.Error(1)
 }
 
+func (m *MockImageBackend) LoadStoredImage(ctx context.Context, imageID composemodel.ImageDigestID) (bool, error) {
+	args := m.Called(ctx, imageID)
+	return args.Bool(0), args.Error(1)
+}
+
 // MockBackend doubles composemodel.VolumeSnapshotBackend; Volume() answers its volume unmocked.
 type MockBackend struct {
 	mock.Mock

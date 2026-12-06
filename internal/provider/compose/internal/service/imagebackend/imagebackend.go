@@ -316,6 +316,27 @@ func (s *Copier) RestoreWritableLayer(ctx context.Context, req composemodel.Writ
 	}, nil
 }
 
+// LoadStoredImage loads the image the store keeps under imageID into the daemon, untagged, unless
+// the daemon holds it already; false when it holds none and the store keeps no intact copy.
+func (s *Copier) LoadStoredImage(ctx context.Context, imageID composemodel.ImageDigestID) (bool, error) {
+	present, err := s.dockerImageEngine.ImageExists(ctx, imageID)
+	if err != nil || present {
+		return present, err
+	}
+	upstreamStore, err := imageStorage(s.store, imageID)
+	if err != nil {
+		return false, err
+	}
+	stored, err := intactManifest(ctx, upstreamStore, imageID)
+	if err != nil || !stored {
+		return false, err
+	}
+	if err := s.loadImage(ctx, s.imageArchiver, upstreamStore, imageID, 0); err != nil {
+		return false, fmt.Errorf("load stored image %s: %w", imageID, err)
+	}
+	return true, nil
+}
+
 // loadImage has archiver render the archive into a pipe the daemon reads from,
 // counting it out of size, the archive size the capture recorded, then confirms
 // the daemon holds the id the record names: a load resolving to another image

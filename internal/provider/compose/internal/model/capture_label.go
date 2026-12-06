@@ -51,6 +51,9 @@ const (
 	// CaptureLabelImageCapture is "true" or "false": the bytes of the image a service's image:
 	// names.
 	CaptureLabelImageCapture CaptureLabel = "arcave.image.capture"
+	// CaptureLabelImageRestore is what a rollback does with a service's image when the savepoint holds
+	// no writable layer of it: current or savepoint (ImageRestore).
+	CaptureLabelImageRestore CaptureLabel = "arcave.image.restore"
 	// CaptureLabelCaptureMode is how a service is held still while a savepoint captures it:
 	// stop, pause or live.
 	CaptureLabelCaptureMode CaptureLabel = "arcave.capture.mode"
@@ -69,3 +72,24 @@ const (
 )
 
 func (m CaptureLabel) String() string { return string(m) }
+
+// ImageRestore is what a rollback does with the image of a service the savepoint holds no writable
+// layer of, as CaptureLabelImageRestore names it.
+type ImageRestore string
+
+const (
+	// ImageRestoreCurrent builds the service on whatever its image: names now; the default.
+	ImageRestoreCurrent ImageRestore = "current"
+	// ImageRestoreSavepoint builds it on the image the savepoint recorded, loaded from the store
+	// when the tag names another.
+	ImageRestoreSavepoint ImageRestore = "savepoint"
+)
+
+// ParseImageRestore reads a CaptureLabelImageRestore value; ok is false for any other.
+func ParseImageRestore(value string) (ImageRestore, bool) {
+	switch restore := ImageRestore(value); restore {
+	case ImageRestoreCurrent, ImageRestoreSavepoint:
+		return restore, true
+	}
+	return "", false
+}

@@ -26,15 +26,22 @@ import (
 // The part of the compose provider's body of a savepoint these tests decode and assert on.
 type (
 	savepointDetail struct {
-		Stats      []detailStat      `json:"stats"`
-		NotCovered *detailNotCovered `json:"not_covered"`
+		Stats          []detailStat      `json:"stats"`
+		WritableLayers []json.RawMessage `json:"writable_layers"`
+		Images         []detailImage     `json:"images"`
+		NotCovered     *detailNotCovered `json:"not_covered"`
+	}
+	detailImage struct {
+		Refs   []string `json:"refs"`
+		Stored bool     `json:"stored"`
 	}
 	detailStat struct {
 		Type    string         `json:"type"`
 		Payload map[string]any `json:"payload"`
 	}
 	detailNotCovered struct {
-		FailedHooks []detailFailedHook `json:"failed_hooks"`
+		FailedHooks      []detailFailedHook `json:"failed_hooks"`
+		UnresolvedImages []json.RawMessage  `json:"unresolved_images"`
 	}
 	detailFailedHook struct {
 		Service   string `json:"service"`

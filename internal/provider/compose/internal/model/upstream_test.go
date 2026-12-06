@@ -37,10 +37,12 @@ func TestResolveUpstream(t *testing.T) {
 		image  ImageDigestID
 		ref    string
 		labels map[string]string
-		noConf bool
-		wantID ImageDigestID
-		want   string
-		wantOK bool
+		// containerLabels are the container's own, on top of its image's.
+		containerLabels map[string]string
+		noConf          bool
+		wantID          ImageDigestID
+		want            string
+		wantOK          bool
 	}{
 		{
 			name:  "a container on its upstream",
@@ -74,6 +76,25 @@ func TestResolveUpstream(t *testing.T) {
 			image: layerID, ref: layerRef,
 		},
 		{
+			name:  "an image a rollback restored, named by the container",
+			image: upstreamID, ref: "arcave/demo-app-app-dev:sp-019e7044-8fd0-7000-8000-000000000000",
+			containerLabels: map[string]string{string(SystemLabelBaseImageRef): "app:dev"},
+			wantID:          upstreamID, want: "app:dev", wantOK: true,
+		},
+		{
+			name:  "a layer's own labels win over the container's",
+			image: layerID, ref: layerRef,
+			labels:          map[string]string{string(SystemLabelBaseImageID): upstreamID.String(), string(SystemLabelBaseImageRef): upstreamRef},
+			containerLabels: map[string]string{string(SystemLabelBaseImageRef): "app:dev"},
+			wantID:          upstreamID, want: upstreamRef, wantOK: true,
+		},
+		{
+			name:  "a layer whose base label is no digest is not taken for a restored image",
+			image: layerID, ref: layerRef,
+			labels:          map[string]string{string(SystemLabelBaseImageID): "postgres:16"},
+			containerLabels: map[string]string{string(SystemLabelBaseImageRef): "app:dev"},
+		},
+		{
 			name:   "a container with no config",
 			image:  upstreamID,
 			noConf: true,
@@ -87,7 +108,7 @@ func TestResolveUpstream(t *testing.T) {
 				Image: tt.image.String(),
 			}}
 			if !tt.noConf {
-				c.Inspect.Config = &container.Config{Image: tt.ref}
+				c.Inspect.Config = &container.Config{Image: tt.ref, Labels: tt.containerLabels}
 			}
 			res := IntrospectionResult{Images: map[ImageDigestID]image.InspectResponse{
 				tt.image: {

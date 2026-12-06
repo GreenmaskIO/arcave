@@ -291,7 +291,7 @@ func newImageSet(
 	capturePolicy composemodel.CapturePolicy,
 	containers []composemodel.ContainerRef,
 ) imageSet {
-	writableLayers, skippedWritableLayers := newLayerCaptures(ctx, containers, capturePolicy)
+	writableLayers, skippedWritableLayers := newLayerCaptures(ctx, introspection, containers, capturePolicy)
 	upstreamContainers, skippedImages := imageCaptureContainers(ctx, containers, capturePolicy)
 	return imageSet{
 		writableLayers:        writableLayers,

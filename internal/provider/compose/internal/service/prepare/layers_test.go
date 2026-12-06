@@ -159,7 +159,7 @@ func TestPreparer_requireImages(t *testing.T) {
 			if tt.present != nil {
 				lookup.On("ImageRefExists", mock.Anything, "local:1").Return(*tt.present, nil).Once()
 			}
-			svc := New(Deps{ImageLookup: lookup})
+			svc := New(Deps{ImageEngine: lookup})
 
 			// Act
 			err := svc.requireImages(context.Background(), project, tt.restored)

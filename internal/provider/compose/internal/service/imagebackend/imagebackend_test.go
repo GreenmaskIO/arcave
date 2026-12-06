@@ -422,6 +422,63 @@ func TestCopier_CaptureImage_FailsWhenTheRunIsCancelled(t *testing.T) {
 	engine.AssertExpectations(t)
 }
 
+func TestCopier_LoadStoredImage(t *testing.T) {
+	intact := `{"image_id":"` + upstreamID.String() + `","format":"oci-blobs","members":[{"name":"index.json","kind":"metadata"}]}`
+	errDaemon := errors.New("daemon closed")
+	tests := []struct {
+		name      string
+		inDaemon  bool
+		existsErr error
+		stored    string // the manifest in the store, verbatim; empty for none
+		loadErr   error
+		want      bool
+		wantLoad  bool
+		wantErr   error
+	}{
+		{name: "held by the daemon is not loaded", inDaemon: true, stored: intact, want: true},
+		{name: "kept by the store is loaded", stored: intact, want: true, wantLoad: true},
+		{name: "a torn manifest is not loaded", stored: intact[:40]},
+		{name: "nowhere"},
+		{name: "a daemon that cannot say fails", existsErr: errDaemon, wantErr: errDaemon},
+		{name: "a load the daemon refuses fails", stored: intact, wantLoad: true, loadErr: errDaemon, wantErr: errDaemon},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx := zerolog.Nop().WithContext(context.Background())
+			store := newStore(t)
+			if tt.stored != "" {
+				upstreamStore, err := imageStorage(store, upstreamID)
+				require.NoError(t, err)
+				require.NoError(t, upstreamStore.PutObject(ctx, manifestName, strings.NewReader(tt.stored)))
+			}
+			engine := &mockImageEngine{}
+			calls := []*mock.Call{engine.On("ImageExists", mock.Anything, upstreamID).Return(tt.inDaemon, tt.existsErr).Once()}
+			if tt.wantLoad {
+				calls = append(calls, engine.On("LoadImage", mock.Anything, "upstream archive").Return(tt.loadErr).Once())
+			}
+			if tt.wantLoad && tt.loadErr == nil {
+				calls = append(calls, engine.On("ImageExists", mock.Anything, upstreamID).Return(true, nil).Once())
+			}
+			mock.InOrder(calls...)
+			archiver := &stubArchiver{renders: "upstream archive"}
+
+			// Act
+			got, err := newCopier(store, engine, archiver).LoadStoredImage(ctx, upstreamID)
+
+			// Assert
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantLoad, archiver.loaded)
+			engine.AssertExpectations(t)
+		})
+	}
+}
+
 func TestCopier_RestoreWritableLayer_TagsWhatTheDaemonAlreadyHolds(t *testing.T) {
 	// Arrange
 	ctx := zerolog.Nop().WithContext(context.Background())

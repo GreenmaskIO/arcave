@@ -37,6 +37,9 @@ const (
 	SkipReasonInheritedFromOutside SkipReason = "inherited_from_outside"
 	// SkipReasonExcluded is a unit an arcave.* label leaves out.
 	SkipReasonExcluded SkipReason = "excluded"
+	// SkipReasonImageGone is a writable layer over an image the daemon no longer holds: a rebuild
+	// moved its tag away, and a commit needs it.
+	SkipReasonImageGone SkipReason = "image_gone"
 )
 
 // NotCovered is the state a savepoint does not hold. The zero value covers everything.
@@ -98,6 +101,18 @@ func (m NotCovered) Notices() []model.Notice {
 			Severe: true,
 		})
 	}
+	for _, layer := range m.WritableLayers {
+		if layer.Reason != SkipReasonImageGone {
+			continue
+		}
+		notices = append(notices, model.Notice{
+			Message: fmt.Sprintf("%s: writable layer left out, its image is gone from the daemon: "+
+				"a rollback creates it fresh from the image its tag names then",
+				formatReplica(layer.Service, layer.Replica, layer.Container)),
+			Hint:   "take a savepoint before a rebuild, or recreate the container on the new build with docker compose up -d",
+			Severe: true,
+		})
+	}
 	for _, skipped := range m.Mounts {
 		notices = append(notices, newMountNotice(skipped))
 	}
@@ -118,6 +133,9 @@ func (m NotCovered) Notices() []model.Notice {
 		})
 	}
 	for _, layer := range m.WritableLayers {
+		if layer.Reason == SkipReasonImageGone {
+			continue
+		}
 		notices = append(notices, model.Notice{
 			Message: fmt.Sprintf("%s: writable layer left out%s, a rollback creates it fresh from its image",
 				formatReplica(layer.Service, layer.Replica, layer.Container), formatBy(layer.Detail)),

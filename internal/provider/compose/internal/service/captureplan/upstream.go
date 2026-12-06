@@ -49,34 +49,62 @@ func newContainerRefs(ctx context.Context, introspection composemodel.Introspect
 }
 
 // newLayerCaptures returns the replicas whose writable layer capturePolicy takes, each with
-// its backend, and the ones it leaves out.
+// its backend, and the ones it leaves out, by policy or because their image is gone from the daemon.
 func newLayerCaptures(
-	ctx context.Context, containers []composemodel.ContainerRef, capturePolicy composemodel.CapturePolicy,
+	ctx context.Context,
+	introspection composemodel.IntrospectionResult,
+	containers []composemodel.ContainerRef,
+	capturePolicy composemodel.CapturePolicy,
 ) ([]composemodel.WritableLayerCaptureRequest, []composemodel.SkippedWritableLayer) {
 	var (
 		layers  []composemodel.WritableLayerCaptureRequest
 		skipped []composemodel.SkippedWritableLayer
+		gone    = newImageGoneContainers(introspection)
 	)
 	for _, ref := range containers {
 		decision := capturePolicy.DecideService(ref.Service).WritableLayer
-		if decision.Capture {
+		log := zerolog.Ctx(ctx).Info().Str("service", ref.Service).Int("replica", ref.Replica)
+		switch {
+		case decision.Capture && gone[ref.ID]:
+			log.Msg("writable layer is not captured: the daemon no longer holds the image the container runs on")
+			skipped = append(skipped, composemodel.SkippedWritableLayer{
+				Service:   ref.Service,
+				Replica:   ref.Replica,
+				Container: ref.Name,
+				Reason:    composemodel.SkipReasonImageGone,
+			})
+		case decision.Capture:
 			layers = append(layers, composemodel.WritableLayerCaptureRequest{
 				Container: ref,
 				Backend:   decision.Backend,
 			})
-			continue
+		default:
+			log.Str("reason", decision.Source).
+				Msg("writable layer is not captured; a rollback to this savepoint creates the container fresh from its image")
+			skipped = append(skipped, composemodel.SkippedWritableLayer{
+				Service:   ref.Service,
+				Replica:   ref.Replica,
+				Container: ref.Name,
+				Reason:    composemodel.SkipReasonExcluded,
+				Detail:    decision.Source,
+			})
 		}
-		zerolog.Ctx(ctx).Info().Str("service", ref.Service).Int("replica", ref.Replica).Str("reason", decision.Source).
-			Msg("writable layer is not captured; a rollback to this savepoint creates the container fresh from its image")
-		skipped = append(skipped, composemodel.SkippedWritableLayer{
-			Service:   ref.Service,
-			Replica:   ref.Replica,
-			Container: ref.Name,
-			Reason:    composemodel.SkipReasonExcluded,
-			Detail:    decision.Source,
-		})
 	}
 	return layers, skipped
+}
+
+// newImageGoneContainers are the ids of the containers whose image the introspection could not
+// read: a rebuild moved its tag away and the daemon dropped it.
+func newImageGoneContainers(introspection composemodel.IntrospectionResult) map[string]bool {
+	gone := map[string]bool{}
+	for _, svc := range introspection.Project.Services {
+		for _, container := range svc.Containers {
+			if _, ok := introspection.Images[container.ImageID()]; !ok {
+				gone[container.ID] = true
+			}
+		}
+	}
+	return gone
 }
 
 // imageCaptureContainers returns the containers whose image capturePolicy takes, and one
@@ -206,16 +234,17 @@ func newImageCaptures(introspection composemodel.IntrospectionResult, containers
 }
 
 // newImageRefs is the container's own ref, then every tag of its image not already named,
-// each spelled as Docker does: Podman prefixes docker.io/.
+// each spelled as Docker does: Podman prefixes docker.io/. The arcave/…:sp- tag a rollback put on
+// it is no name of it.
 func newImageRefs(containerRef string, repoTags []string) []string {
 	var refs []string
 	if containerRef != "" {
 		refs = []string{containerRef}
 	}
 	for _, repoTag := range repoTags {
-		tag := string(model.ImageRef(repoTag).Familiar())
-		if !slices.Contains(refs, tag) {
-			refs = append(refs, tag)
+		tag := model.ImageRef(repoTag).Familiar()
+		if !slices.Contains(refs, string(tag)) && !composemodel.IsRestoredLayerTag(tag) {
+			refs = append(refs, string(tag))
 		}
 	}
 	return refs
