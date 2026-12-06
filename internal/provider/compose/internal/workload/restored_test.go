@@ -50,11 +50,11 @@ func TestRestored_Reap(t *testing.T) {
 			// Arrange
 			record := composetest.DemoRecord()
 			record.Detail.Stats = []composemodel.SnapshotStat{{Volume: anonVol}, {Volume: composetest.DemoVolume()}}
-			remover := &composetest.MockVolumeRemover{}
-			remover.On("RemoveVolume", mock.Anything, "9f8e7d").Return(tt.removeErr).Once()
+			daemon := &composetest.MockDaemon{}
+			daemon.On("RemoveVolume", mock.Anything, "9f8e7d").Return(tt.removeErr).Once()
 			restored := restoredWorkload{
 				vacant: vacantWorkload{
-					service:              newComposeWorkload(Deps{VolumeRemover: remover}),
+					service:              newComposeWorkload(Deps{Daemon: daemon}),
 					anonymousVolumeNames: map[string]string{anonVol.ObjectID: "9f8e7d", "volume-anon-app-1-kept": "kept"},
 				},
 				target: preparedSavepoint{Target: composemodel.Target{Savepoint: record}},
@@ -66,7 +66,7 @@ func TestRestored_Reap(t *testing.T) {
 
 			// Assert
 			assert.Equal(t, tt.wantWarn, recorder.Warnings)
-			remover.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 		})
 	}
 }

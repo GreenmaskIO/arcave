@@ -127,7 +127,7 @@ func TestLive_PrepareSavepoint(t *testing.T) {
 				SpecCodec:       codec,
 				BackendRegistry: registry,
 				ImageBackend:    images,
-				ImageLookup:     &composetest.MockImageLookup{},
+				Daemon:          &composetest.MockDaemon{},
 				Store:           store,
 			})
 			live := liveWorkload{service: svc, introspection: composetest.DemoIntrospectionWithContainers()}
@@ -210,7 +210,7 @@ func TestLive_PrepareSavepoint_LeftoverVolumes(t *testing.T) {
 				SavepointRepo:   repo,
 				SpecCodec:       codec,
 				BackendRegistry: registry,
-				ImageLookup:     &composetest.MockImageLookup{},
+				Daemon:          &composetest.MockDaemon{},
 				LeftoverVolumes: tt.policy,
 				Store:           store,
 			})
@@ -287,17 +287,17 @@ func TestLive_Teardown(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			daemon := &composetest.MockDaemon{}
 			runner := &composetest.MockComposeRunner{}
 			var calls []*mock.Call
 			if len(tt.wantWarnings) > 0 {
-				calls = append(calls, control.On("UnpauseContainers", mock.Anything, []string{composetest.DemoContainerID}).Return(tt.unpauseErr).Once())
+				calls = append(calls, daemon.On("UnpauseContainers", mock.Anything, []string{composetest.DemoContainerID}).Return(tt.unpauseErr).Once())
 			}
 			if tt.wantDown {
 				calls = append(calls, runner.On("Down", mock.Anything, composetest.DemoTargetSpec).Return(tt.downErr).Once())
 			}
 			mock.InOrder(calls...)
-			svc := newComposeWorkload(Deps{ComposeRunner: runner, ContainerControl: control})
+			svc := newComposeWorkload(Deps{ComposeRunner: runner, Daemon: daemon})
 			live := liveWorkload{service: svc, introspection: tt.introspection}
 			recorder := &composetest.StepRecorder{}
 
@@ -313,7 +313,7 @@ func TestLive_Teardown(t *testing.T) {
 				assert.NotNil(t, vacant)
 			}
 			assert.Equal(t, tt.wantWarnings, recorder.Warnings)
-			control.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 			runner.AssertExpectations(t)
 		})
 	}

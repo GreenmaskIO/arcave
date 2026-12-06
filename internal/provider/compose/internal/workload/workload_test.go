@@ -163,7 +163,7 @@ func TestProvider_Inspect_WalksALiveRollback(t *testing.T) {
 		SpecCodec:        codec,
 		BackendRegistry:  registry,
 		CaptureDefaults:  composetest.DemoCaptureDefaults,
-		VolumeRemover:    &composetest.MockVolumeRemover{},
+		Daemon:           &composetest.MockDaemon{},
 		Store:            store,
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -217,7 +217,7 @@ func TestProvider_Inspect_DiscardsAFailedColdStart(t *testing.T) {
 	codec := &composetest.MockCodec{}
 	inspector := &composetest.MockInspector{}
 	runner := &composetest.MockComposeRunner{}
-	remover := &composetest.MockVolumeRemover{}
+	daemon := &composetest.MockDaemon{}
 	mock.InOrder(
 		inspector.On("Introspect", mock.Anything).Return(composetest.DemoAbsentIntrospection(), nil).Once(),
 		expectRecordRead(repo, record),
@@ -229,7 +229,7 @@ func TestProvider_Inspect_DiscardsAFailedColdStart(t *testing.T) {
 		runner.On("Down", mock.Anything, composetest.DemoTargetSpec).Return(nil).Once(),
 		// The narrow read: a container left half-built must not hide the volumes.
 		inspector.On("ReadResources", mock.Anything).Return(composetest.ResourcesOfVolumes(now), nil).Once(),
-		remover.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
+		daemon.On("RemoveVolume", mock.Anything, "demo_cache").Return(nil).Once(),
 	)
 	svc := newComposeWorkload(Deps{
 		SavepointRepo:   repo,
@@ -237,8 +237,7 @@ func TestProvider_Inspect_DiscardsAFailedColdStart(t *testing.T) {
 		ComposeRunner:   runner,
 		SpecCodec:       codec,
 		BackendRegistry: registry,
-		VolumeRemover:   remover,
-		ImageLookup:     &composetest.MockImageLookup{},
+		Daemon:          daemon,
 		Store:           store,
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -261,7 +260,7 @@ func TestProvider_Inspect_DiscardsAFailedColdStart(t *testing.T) {
 	codec.AssertExpectations(t)
 	inspector.AssertExpectations(t)
 	runner.AssertExpectations(t)
-	remover.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 // A rollback without a capture, walked through the stages: the anonymous volume the live project
@@ -288,7 +287,7 @@ func TestProvider_Inspect_ReapsTheOrphanedAnonymousVolume(t *testing.T) {
 	codec := &composetest.MockCodec{}
 	inspector := &composetest.MockInspector{}
 	runner := &composetest.MockComposeRunner{}
-	remover := &composetest.MockVolumeRemover{}
+	daemon := &composetest.MockDaemon{}
 	mock.InOrder(
 		inspector.On("Introspect", mock.Anything).Return(introspection, nil).Once(),
 		expectRecordRead(repo, record),
@@ -299,7 +298,7 @@ func TestProvider_Inspect_ReapsTheOrphanedAnonymousVolume(t *testing.T) {
 		runner.On("Create", mock.Anything, composetest.DeployedFrom(composetest.DemoTargetSpec, composetest.DemoDeployment(record)), []string(nil)).Return(nil).Once(),
 		backend.On("Restore", mock.Anything, newRestoreOf(record)).Return(nil).Once(),
 		runner.On("Start", mock.Anything, composetest.DeployedFrom(composetest.DemoTargetSpec, composetest.DemoDeployment(record)), time.Minute).Return(nil).Once(),
-		remover.On("RemoveVolume", mock.Anything, "9f8e7d").Return(nil).Once(),
+		daemon.On("RemoveVolume", mock.Anything, "9f8e7d").Return(nil).Once(),
 	)
 	svc := newComposeWorkload(Deps{
 		SavepointRepo:   repo,
@@ -307,8 +306,7 @@ func TestProvider_Inspect_ReapsTheOrphanedAnonymousVolume(t *testing.T) {
 		ComposeRunner:   runner,
 		SpecCodec:       codec,
 		BackendRegistry: registry,
-		VolumeRemover:   remover,
-		ImageLookup:     &composetest.MockImageLookup{},
+		Daemon:          daemon,
 		Store:           store,
 	})
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -334,5 +332,5 @@ func TestProvider_Inspect_ReapsTheOrphanedAnonymousVolume(t *testing.T) {
 	inspector.AssertExpectations(t)
 	runner.AssertExpectations(t)
 	backend.AssertExpectations(t)
-	remover.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }

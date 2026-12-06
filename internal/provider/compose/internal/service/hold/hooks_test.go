@@ -40,7 +40,7 @@ func newTestHook(command string, onError composeconfig.HookOnError) *composemode
 }
 
 // expectExec expects command run once in the container id.
-func expectExec(control *composetest.MockContainerControl, id, command string) *mock.Call {
+func expectExec(control *composetest.MockDaemon, id, command string) *mock.Call {
 	return control.On("ExecInContainer", mock.Anything, id, composemodel.ExecSpec{Cmd: []string{command}}).Once()
 }
 
@@ -108,7 +108,7 @@ func TestNewHookTrigger(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			tt.want.control = control
 
 			// Act
@@ -125,7 +125,7 @@ func TestNewHookTrigger(t *testing.T) {
 func TestNewTriggersByMode_HooksFirst(t *testing.T) {
 	// Arrange
 	runner := &composetest.MockComposeRunner{}
-	control := &composetest.MockContainerControl{}
+	control := &composetest.MockDaemon{}
 	pre := newTestHook("pre", composeconfig.HookOnErrorFail)
 	plan := composemodel.Plan{Project: demoSpec, Services: []composemodel.ServiceHold{
 		{Service: "db", Mode: composeconfig.CaptureModeStop, Running: []composemodel.ContainerRef{dbReplica1}, PreCapture: pre},
@@ -248,7 +248,7 @@ func TestRunHooks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			for _, target := range tt.targets {
 				expectExec(control, target.ref.ID, "hook").Return(tt.results[target.ref.ID], tt.errs[target.ref.ID])
 			}
@@ -300,7 +300,7 @@ func TestRunHooks_Timeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			hook := composemodel.Hook{Command: []string{"hook"}, Timeout: time.Millisecond, OnError: tt.onError}
 			expectExec(control, "db1", "hook").
 				Run(func(args mock.Arguments) { <-args.Get(0).(context.Context).Done() }).
@@ -326,7 +326,7 @@ func TestRunHooks_Timeout(t *testing.T) {
 // An interrupt of the workflow is no hook's failure: it is returned as it is.
 func TestRunHooks_Interrupt(t *testing.T) {
 	// Arrange
-	control := &composetest.MockContainerControl{}
+	control := &composetest.MockDaemon{}
 	hook := *newTestHook("hook", composeconfig.HookOnErrorContinue)
 	ctx, cancel := context.WithCancel(composetest.NewTestContext())
 	expectExec(control, "db1", "hook").
@@ -346,7 +346,7 @@ func TestRunHooks_Interrupt(t *testing.T) {
 // An interrupt outranks a hook's failure, whichever target it came on.
 func TestRunHooks_InterruptOutranksAFailure(t *testing.T) {
 	// Arrange
-	control := &composetest.MockContainerControl{}
+	control := &composetest.MockDaemon{}
 	hook := *newTestHook("hook", composeconfig.HookOnErrorFail)
 	ctx, cancel := context.WithCancel(composetest.NewTestContext())
 	expectExec(control, "db1", "hook").Return(exitedWith(3, "boom"), nil)
@@ -385,7 +385,7 @@ func TestHookTrigger_beforeCapture(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			for _, target := range tt.pre {
 				expectExec(control, target.ref.ID, "hook").Return(composemodel.ExecResult{}, nil)
 			}
@@ -420,7 +420,7 @@ func TestTriggers(t *testing.T) {
 		name          string
 		db, web       hooks
 		webIdle       []composemodel.IdleReplica
-		expect        func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl)
+		expect        func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon)
 		wantBeforeErr string
 		wantOutcome   Outcome
 		wantAfterErr  string
@@ -431,7 +431,7 @@ func TestTriggers(t *testing.T) {
 			name: "a failed pre-capture hook holds nothing, and the post-capture hooks run after the start",
 			db:   hooks{pre: newTestHook("db-pre", fail), post: newTestHook("db-post", fail)},
 			web:  hooks{pre: newTestHook("web-pre", fail)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				expectExec(control, "db1", "db-pre").Return(exitedWith(3, "not ready"), nil)
 				expectExec(control, "web1", "web-pre").Return(composemodel.ExecResult{}, nil)
 				unpause := control.On("UnpauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -445,7 +445,7 @@ func TestTriggers(t *testing.T) {
 		{
 			name: "a failed stop after the pre-capture hooks captures nothing, and brings everything back",
 			db:   hooks{pre: newTestHook("db-pre", fail), post: newTestHook("db-post", fail)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				pre := expectExec(control, "db1", "db-pre").Return(composemodel.ExecResult{}, nil)
 				stop := runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), errBoom).Once()
 				unpause := control.On("UnpauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -459,7 +459,7 @@ func TestTriggers(t *testing.T) {
 		{
 			name: "a pre-capture failure let through holds on, and is recorded",
 			db:   hooks{pre: newTestHook("db-pre", continuing)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				pre := expectExec(control, "db1", "db-pre").Return(exitedWith(3, "boom"), nil)
 				stop := runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), nil).Once()
 				pause := control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -482,7 +482,7 @@ func TestTriggers(t *testing.T) {
 		{
 			name: "a post-capture failure let through is only a warning",
 			web:  hooks{post: newTestHook("web-post", continuing)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				stop := runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), nil).Once()
 				pause := control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
 				unpause := control.On("UnpauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -498,7 +498,7 @@ func TestTriggers(t *testing.T) {
 			name:    "a replica frozen on entry skips its pre-capture hook, and runs its post-capture one once resumed",
 			web:     hooks{pre: newTestHook("web-pre", fail), post: newTestHook("web-post", fail)},
 			webIdle: []composemodel.IdleReplica{{Ref: webReplica2, State: "paused"}},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				pre := expectExec(control, "web1", "web-pre").Return(composemodel.ExecResult{}, nil)
 				stop := runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), nil).Once()
 				pause := control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -519,7 +519,7 @@ func TestTriggers(t *testing.T) {
 			name: "a failed post-capture hook fails the release, every other run",
 			db:   hooks{post: newTestHook("db-post", fail)},
 			web:  hooks{post: newTestHook("web-post", fail)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), nil).Once()
 				control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
 				control.On("UnpauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -534,7 +534,7 @@ func TestTriggers(t *testing.T) {
 			name: "a failed start runs the post-capture hooks all the same, a replica not up skipped",
 			db:   hooks{post: newTestHook("db-post", fail)},
 			web:  hooks{post: newTestHook("web-post", fail)},
-			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockContainerControl) {
+			expect: func(runner *composetest.MockComposeRunner, control *composetest.MockDaemon) {
 				runner.On("StopServices", mock.Anything, demoSpec, []string{"db"}).Return([]string(nil), nil).Once()
 				control.On("PauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
 				control.On("UnpauseContainers", mock.Anything, []string{"web1"}).Return(nil).Once()
@@ -552,7 +552,7 @@ func TestTriggers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &composetest.MockComposeRunner{}
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			tt.expect(runner, control)
 			plan := composemodel.Plan{Project: demoSpec, Services: []composemodel.ServiceHold{
 				{Service: "db", Mode: composeconfig.CaptureModeStop, Running: []composemodel.ContainerRef{dbReplica1},

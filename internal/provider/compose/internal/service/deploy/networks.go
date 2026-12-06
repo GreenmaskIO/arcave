@@ -31,7 +31,7 @@ func (s *Deployer) keepSharedNetworks(ctx context.Context, project *types.Projec
 		if network.External {
 			continue
 		}
-		containers, err := s.networkReader.ReadNetworkContainers(ctx, network.Name)
+		containers, err := s.daemon.ReadNetworkContainers(ctx, network.Name)
 		if err != nil {
 			return nil, fmt.Errorf("read the containers on network %s: %w", network.Name, err)
 		}

@@ -138,17 +138,17 @@ func TestProvider_rebuildDivergentReplicas(t *testing.T) {
 			built.Project.Services = []composemodel.Service{svc}
 			inspector := &composetest.MockInspector{}
 			inspector.On("Introspect", mock.Anything).Return(built, nil).Once()
-			rebuilder := &composetest.MockContainerRebuilder{}
+			daemon := &composetest.MockDaemon{}
 			calls := make([]*mock.Call, 0, len(tt.want))
 			for _, w := range tt.want {
-				calls = append(calls, rebuilder.On("RecreateWithImage", mock.Anything, createdID(w.created),
+				calls = append(calls, daemon.On("RecreateWithImage", mock.Anything, createdID(w.created),
 					composemodel.ReplicaIdentity{Name: composetest.DemoContainerName(w.recorded), Number: w.recorded},
 					imageOf(replicas, w.recorded)).
 					Return("rebuilt", nil).Once())
 			}
 			// A name is claimed only once the container holding it has been rebuilt away.
 			mock.InOrder(calls...)
-			s := New(Deps{ComposeReader: inspector, ContainerRebuilder: rebuilder})
+			s := New(Deps{ComposeReader: inspector, Daemon: daemon})
 			ctx := zerolog.Nop().WithContext(context.Background())
 
 			// Act
@@ -161,7 +161,7 @@ func TestProvider_rebuildDivergentReplicas(t *testing.T) {
 				require.NoError(t, err)
 			}
 			inspector.AssertExpectations(t)
-			rebuilder.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 		})
 	}
 }
@@ -171,8 +171,8 @@ func TestProvider_rebuildDivergentReplicas(t *testing.T) {
 func TestProvider_rebuildDivergentReplicas_CreatedAsRecorded(t *testing.T) {
 	// Arrange
 	inspector := &composetest.MockInspector{}
-	rebuilder := &composetest.MockContainerRebuilder{}
-	s := New(Deps{ComposeReader: inspector, ContainerRebuilder: rebuilder})
+	daemon := &composetest.MockDaemon{}
+	s := New(Deps{ComposeReader: inspector, Daemon: daemon})
 	replicas := []recordedReplica{
 		{service: composetest.DemoService, number: 2, image: composetest.DemoRestoredTag(1)},
 		{service: composetest.DemoService, number: 1, image: composetest.DemoRestoredTag(1)},
@@ -184,7 +184,7 @@ func TestProvider_rebuildDivergentReplicas_CreatedAsRecorded(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	inspector.AssertExpectations(t)
-	rebuilder.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 func TestProvider_rebuildDivergentReplicas_WarnsOnARenumberedReplica(t *testing.T) {
@@ -195,10 +195,10 @@ func TestProvider_rebuildDivergentReplicas_WarnsOnARenumberedReplica(t *testing.
 	}}}
 	inspector := &composetest.MockInspector{}
 	inspector.On("Introspect", mock.Anything).Return(built, nil).Once()
-	rebuilder := &composetest.MockContainerRebuilder{}
-	rebuilder.On("RecreateWithImage", mock.Anything, createdID(2),
+	daemon := &composetest.MockDaemon{}
+	daemon.On("RecreateWithImage", mock.Anything, createdID(2),
 		composemodel.ReplicaIdentity{Name: composetest.DemoContainerName(3), Number: 3}, composetest.DemoRestoredTag(3)).Return("rebuilt", nil).Once()
-	s := New(Deps{ComposeReader: inspector, ContainerRebuilder: rebuilder})
+	s := New(Deps{ComposeReader: inspector, Daemon: daemon})
 	logs := &composetest.SyncBuffer{}
 	ctx := zerolog.New(logs).WithContext(context.Background())
 
@@ -213,7 +213,7 @@ func TestProvider_rebuildDivergentReplicas_WarnsOnARenumberedReplica(t *testing.
 	assert.Contains(t, logs.String(),
 		`"service":"db","replica":3,"created_replica":2,"message":"compose numbers replicas without gaps`)
 	inspector.AssertExpectations(t)
-	rebuilder.AssertExpectations(t)
+	daemon.AssertExpectations(t)
 }
 
 // createdID is the id of the container compose created as replica n.

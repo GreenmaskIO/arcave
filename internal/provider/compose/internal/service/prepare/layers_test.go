@@ -155,7 +155,7 @@ func TestPreparer_requireImages(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			project := &types.Project{Services: types.Services{"db": {Name: "db", Image: "local:1", PullPolicy: tt.policy}}}
-			lookup := &composetest.MockImageLookup{}
+			lookup := &composetest.MockDaemon{}
 			if tt.present != nil {
 				lookup.On("ImageRefExists", mock.Anything, "local:1").Return(*tt.present, nil).Once()
 			}

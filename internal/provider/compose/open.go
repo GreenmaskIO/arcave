@@ -215,7 +215,6 @@ func openSurveyor(
 	if err != nil {
 		return nil, fmt.Errorf("initialise compose: %w", err)
 	}
-	engine := docker.NewEngine(daemon.api)
 	return workload.New(workload.Deps{
 		ComposeReader: introspect.NewReader(daemon.api, composeProject),
 		ComposeRunner: composeclient.NewClient(composeAPI, composeclient.Options{
@@ -224,10 +223,7 @@ func openSurveyor(
 			Events:          composeOutput.events,
 			SinkFromContext: newComposeEventSink,
 		}),
-		NetworkReader:  engine,
-		VolumeRemover:  engine,
-		ProjectRemover: engine,
-		LayerTags:      engine,
+		Daemon: docker.NewEngine(daemon.api),
 		LayerOrigin: composemodel.LayerOrigin{
 			ArcaveProject:  cfg.ArcaveProject,
 			ComposeProject: composeProject,
@@ -304,24 +300,16 @@ func openWorkload(
 		ComposeReader:    introspect.NewReader(profile.API, composeProject),
 		ImageBackend:     imageBackend,
 		ComposeRunner:    composeRunner,
-		ContainerControl: profile.Engine,
-		NetworkReader:    profile.Engine,
-		VolumeRemover:    profile.Engine,
-		ProjectRemover:   profile.Engine,
-		// The per-replica half of a layer restore: what compose's one image per
-		// service cannot express, the engine rebuilds container by container.
-		ContainerRebuilder: profile.Engine,
-		ImageLookup:        profile.Engine,
-		ProjectAssembler:   profile.Assembler,
-		SpecCodec:          composespec.NewCodec(),
-		BackendRegistry:    backendRegistry,
-		CaptureDefaults:    newCaptureDefaults(settings),
-		LeftoverVolumes:    settings.Compose.LeftoverVolumesPolicy(),
-		DaemonVersion:      profile.Version,
-		MinDaemonMajor:     profile.MinDaemonMajor,
-		Store:              store,
-		LayerTags:          profile.Engine,
-		LayerOrigin:        origin,
-		Concurrency:        cfg.Concurrency,
+		Daemon:           profile.Engine,
+		ProjectAssembler: profile.Assembler,
+		SpecCodec:        composespec.NewCodec(),
+		BackendRegistry:  backendRegistry,
+		CaptureDefaults:  newCaptureDefaults(settings),
+		LeftoverVolumes:  settings.Compose.LeftoverVolumesPolicy(),
+		DaemonVersion:    profile.Version,
+		MinDaemonMajor:   profile.MinDaemonMajor,
+		Store:            store,
+		LayerOrigin:      origin,
+		Concurrency:      cfg.Concurrency,
 	}), nil
 }

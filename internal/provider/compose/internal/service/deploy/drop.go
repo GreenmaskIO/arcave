@@ -98,7 +98,7 @@ func (s *Deployer) Drop(ctx context.Context, before composemodel.ComposeProjectR
 	var refusals []error
 	removeContainers := func(names []string) {
 		for _, name := range names {
-			if err := s.projectRemover.RemoveContainer(ctx, name); err != nil {
+			if err := s.daemon.RemoveContainer(ctx, name); err != nil {
 				log.Debug().Err(err).Str("container", name).Msg("container of the compose project left")
 				refusals = append(refusals, err)
 			}
@@ -120,14 +120,14 @@ func (s *Deployer) Drop(ctx context.Context, before composemodel.ComposeProjectR
 	// The containers first: they hold the volumes and the networks.
 	removeContainers(left.Containers)
 	for _, name := range left.Volumes {
-		if err := s.volumeRemover.RemoveVolume(ctx, name); err != nil {
+		if err := s.daemon.RemoveVolume(ctx, name); err != nil {
 			log.Debug().Err(err).Str("volume", name).Msg("volume of the compose project left")
 			refusals = append(refusals, err)
 		}
 	}
 	networkRefusals := map[string]error{}
 	for _, name := range left.Networks {
-		if err := s.projectRemover.RemoveNetwork(ctx, name); err != nil {
+		if err := s.daemon.RemoveNetwork(ctx, name); err != nil {
 			log.Debug().Err(err).Str("network", name).Msg("network of the compose project left")
 			networkRefusals[name] = err
 		}
@@ -156,7 +156,7 @@ func (s *Deployer) Drop(ctx context.Context, before composemodel.ComposeProjectR
 // project: once it is down no container runs on one, whichever session it was restored in. A tag
 // that will not come off is a notice; one already gone is nothing.
 func (s *Deployer) RemoveRestoredLayers(ctx context.Context) ([]model.ImageRef, []model.Notice) {
-	tagged, err := s.layerTags.ListLayerImages(ctx)
+	tagged, err := s.daemon.ListLayerImages(ctx)
 	if err != nil {
 		notice := fmt.Sprintf("the restored layer tags are left behind: %s", err)
 		progress.Current(ctx).WarnInResult(notice)
@@ -177,7 +177,7 @@ func (s *Deployer) RemoveRestoredLayers(ctx context.Context) ([]model.ImageRef, 
 	)
 	for _, ref := range refs {
 		tagCtx, step := progress.Run(ctx, progress.Step{Kind: kindTag, Name: string(ref)})
-		err := s.layerTags.RemoveImageRef(tagCtx, ref)
+		err := s.daemon.RemoveImageRef(tagCtx, ref)
 		switch {
 		case errors.Is(err, composemodel.ErrImageRefNotFound):
 			step.End(nil)

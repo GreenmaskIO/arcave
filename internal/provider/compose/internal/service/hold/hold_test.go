@@ -265,7 +265,7 @@ func TestStopTrigger_beforeCapture(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &composetest.MockComposeRunner{}
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			var calls []*mock.Call
 			if len(tt.pausedOnEntry) > 0 {
 				calls = append(calls, control.On("UnpauseContainers", mock.Anything, []string{"db1"}).
@@ -345,7 +345,7 @@ func TestStopTrigger_afterCapture(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &composetest.MockComposeRunner{}
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			var calls []*mock.Call
 			if tt.wantAwait != nil {
 				calls = append(calls, control.On("AwaitHealthProbes", mock.Anything, tt.wantAwait).
@@ -404,7 +404,7 @@ func TestPauseTrigger_beforeCapture(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			if tt.wantPause != nil {
 				control.On("PauseContainers", mock.Anything, tt.wantPause).Return(tt.pauseErr).Once()
 			}
@@ -462,7 +462,7 @@ func TestPauseTrigger_afterCapture(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			if tt.wantUnpause != nil {
 				control.On("UnpauseContainers", mock.Anything, tt.wantUnpause).Return(tt.unpauseErr).Once()
 			}
@@ -486,7 +486,7 @@ func TestPauseTrigger_afterCapture(t *testing.T) {
 
 func TestLiveTrigger_afterCapture(t *testing.T) {
 	// Arrange
-	control := &composetest.MockContainerControl{}
+	control := &composetest.MockDaemon{}
 	control.On("UnpauseContainers", mock.Anything, []string{"worker1"}).Return(nil).Once()
 	trigger := liveTrigger{control: control, pausedOnEntry: []composemodel.ContainerRef{workerReplica1}}
 	recorder := &composetest.WarnedRecorder{}
@@ -565,7 +565,7 @@ func TestNewTriggersByMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			runner := &composetest.MockComposeRunner{}
-			control := &composetest.MockContainerControl{}
+			control := &composetest.MockDaemon{}
 			plan := composemodel.Plan{Project: demoSpec, Services: tt.services}
 
 			// Act

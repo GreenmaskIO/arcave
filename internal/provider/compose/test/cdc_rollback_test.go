@@ -428,7 +428,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 			BackendRegistry:  registry,
 			CaptureDefaults:  newCaptureDefaults(composeconfig.SnapshotBackendCDC),
 			ComposeReader:    stubInspector{result: introspectionOf(e.volumes)},
-			VolumeRemover:    stubVolumeRemover{},
+			Daemon:           stubDaemon{MockDaemon: &composetest.MockDaemon{}},
 		}),
 	})
 	return svc, composeProjectStore
@@ -597,10 +597,13 @@ func (s stubAssembler) Parse(context.Context, []byte) (*types.Project, error) {
 	return s.project, nil
 }
 
-// stubVolumeRemover is a no-op: these fixtures mount named volumes only.
-type stubVolumeRemover struct{}
+// stubDaemon removes no volume, these fixtures mounting named volumes only; any other call to the
+// engine fails as unexpected.
+type stubDaemon struct {
+	*composetest.MockDaemon
+}
 
-func (stubVolumeRemover) RemoveVolume(context.Context, string) error { return nil }
+func (stubDaemon) RemoveVolume(context.Context, string) error { return nil }
 
 // stubInspector reports the project this test built by hand, keeping compose
 // file resolution out of a test about the backend.

@@ -73,61 +73,67 @@ func ResourcesOfVolumes(introspection composemodel.IntrospectionResult) composem
 	return composemodel.ComposeProjectResources{Volumes: names}
 }
 
-// MockNetworkReader doubles networkReader.
-type MockNetworkReader struct{ mock.Mock }
+// MockDaemon doubles the engine a workload reaches past compose: the pause and the exec of a
+// hold, the image lookup of a prepare, and what a deploy resumes, rebuilds, reads and removes.
+type MockDaemon struct{ mock.Mock }
 
-func (m *MockNetworkReader) ReadNetworkContainers(ctx context.Context, name string) ([]string, error) {
-	args := m.Called(ctx, name)
-	return args.Get(0).([]string), args.Error(1)
+func (m *MockDaemon) PauseContainers(ctx context.Context, ids []string) error {
+	return m.Called(ctx, ids).Error(0)
 }
 
-// MockVolumeRemover doubles volumeRemover.
-type MockVolumeRemover struct{ mock.Mock }
-
-func (m *MockVolumeRemover) RemoveVolume(ctx context.Context, name string) error {
-	return m.Called(ctx, name).Error(0)
+func (m *MockDaemon) UnpauseContainers(ctx context.Context, ids []string) error {
+	return m.Called(ctx, ids).Error(0)
 }
 
-// MockProjectRemover doubles projectRemover.
-type MockProjectRemover struct{ mock.Mock }
-
-func (m *MockProjectRemover) RemoveContainer(ctx context.Context, name string) error {
-	return m.Called(ctx, name).Error(0)
+func (m *MockDaemon) AwaitHealthProbes(ctx context.Context, ids []string) error {
+	return m.Called(ctx, ids).Error(0)
 }
 
-func (m *MockProjectRemover) RemoveNetwork(ctx context.Context, name string) error {
-	return m.Called(ctx, name).Error(0)
+func (m *MockDaemon) ExecInContainer(
+	ctx context.Context, id string, spec composemodel.ExecSpec,
+) (composemodel.ExecResult, error) {
+	args := m.Called(ctx, id, spec)
+	result, _ := args.Get(0).(composemodel.ExecResult)
+	return result, args.Error(1)
 }
 
-// MockLayerTags doubles layerTags.
-type MockLayerTags struct{ mock.Mock }
-
-func (m *MockLayerTags) ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error) {
-	args := m.Called(ctx)
-	images, _ := args.Get(0).([]composemodel.TaggedImage)
-	return images, args.Error(1)
-}
-
-func (m *MockLayerTags) RemoveImageRef(ctx context.Context, ref model.ImageRef) error {
-	return m.Called(ctx, ref).Error(0)
-}
-
-// MockContainerRebuilder doubles containerRebuilder.
-type MockContainerRebuilder struct{ mock.Mock }
-
-func (m *MockContainerRebuilder) RecreateWithImage(
+func (m *MockDaemon) RecreateWithImage(
 	ctx context.Context, containerID string, as composemodel.ReplicaIdentity, imageRef string,
 ) (string, error) {
 	args := m.Called(ctx, containerID, as, imageRef)
 	return args.String(0), args.Error(1)
 }
 
-// MockImageLookup doubles imageLookup.
-type MockImageLookup struct{ mock.Mock }
-
-func (m *MockImageLookup) ImageRefExists(ctx context.Context, ref string) (bool, error) {
+func (m *MockDaemon) ImageRefExists(ctx context.Context, ref string) (bool, error) {
 	args := m.Called(ctx, ref)
 	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockDaemon) ReadNetworkContainers(ctx context.Context, name string) ([]string, error) {
+	args := m.Called(ctx, name)
+	return args.Get(0).([]string), args.Error(1)
+}
+
+func (m *MockDaemon) RemoveVolume(ctx context.Context, name string) error {
+	return m.Called(ctx, name).Error(0)
+}
+
+func (m *MockDaemon) RemoveContainer(ctx context.Context, name string) error {
+	return m.Called(ctx, name).Error(0)
+}
+
+func (m *MockDaemon) RemoveNetwork(ctx context.Context, name string) error {
+	return m.Called(ctx, name).Error(0)
+}
+
+func (m *MockDaemon) ListLayerImages(ctx context.Context) ([]composemodel.TaggedImage, error) {
+	args := m.Called(ctx)
+	images, _ := args.Get(0).([]composemodel.TaggedImage)
+	return images, args.Error(1)
+}
+
+func (m *MockDaemon) RemoveImageRef(ctx context.Context, ref model.ImageRef) error {
+	return m.Called(ctx, ref).Error(0)
 }
 
 type MockAssembler struct{ mock.Mock }

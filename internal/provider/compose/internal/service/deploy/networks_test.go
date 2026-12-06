@@ -91,9 +91,9 @@ func TestDeployer_composeCreate(t *testing.T) {
 				Services: types.Services{composetest.DemoService: {Name: composetest.DemoService}},
 				Networks: maps.Clone(tt.networks),
 			}
-			reader := &composetest.MockNetworkReader{}
+			daemon := &composetest.MockDaemon{}
 			for network, containers := range tt.containers {
-				reader.On("ReadNetworkContainers", mock.Anything, network).Return(containers, tt.readErr).Once()
+				daemon.On("ReadNetworkContainers", mock.Anything, network).Return(containers, tt.readErr).Once()
 			}
 			runner := &composetest.MockComposeRunner{}
 			if tt.wantErr == nil {
@@ -101,7 +101,7 @@ func TestDeployer_composeCreate(t *testing.T) {
 					return assert.ObjectsAreEqual(tt.wantCreate, created.Networks)
 				}), []string{composetest.DemoVolumeName}).Return(nil).Once()
 			}
-			s := New(Deps{ComposeRunner: runner, NetworkReader: reader})
+			s := New(Deps{ComposeRunner: runner, Daemon: daemon})
 
 			// Act
 			err := s.composeCreate(context.Background(), project, []string{composetest.DemoVolumeName})
@@ -113,7 +113,7 @@ func TestDeployer_composeCreate(t *testing.T) {
 				require.NoError(t, err)
 			}
 			assert.Equal(t, tt.networks, project.Networks, "the project handed in is left as it is")
-			reader.AssertExpectations(t)
+			daemon.AssertExpectations(t)
 			runner.AssertExpectations(t)
 		})
 	}
