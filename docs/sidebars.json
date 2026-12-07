@@ -350,58 +350,84 @@
             },
             {
               "type": "doc",
-              "id": "providers/compose/what_a_savepoint_holds",
-              "label": "What a savepoint holds"
-            },
-            {
-              "type": "doc",
               "id": "providers/compose/requirements",
               "label": "Requirements"
             },
             {
-              "type": "doc",
-              "id": "providers/compose/capture_modes",
-              "label": "Capture modes"
+              "type": "category",
+              "label": "Taking a savepoint",
+              "collapsed": false,
+              "items": [
+                {
+                  "type": "doc",
+                  "id": "providers/compose/what_a_savepoint_holds",
+                  "label": "What a savepoint holds"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/capture_labels",
+                  "label": "Choosing what is captured"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/capture_modes",
+                  "label": "Holding services still"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/hooks",
+                  "label": "Pre- and post-capture hooks"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/backends",
+                  "label": "Volume backends"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/images_and_layers",
+                  "label": "Images and container layers"
+                }
+              ]
             },
             {
-              "type": "doc",
-              "id": "providers/compose/hooks",
-              "label": "Hooks"
+              "type": "category",
+              "label": "Rolling back",
+              "collapsed": false,
+              "items": [
+                {
+                  "type": "doc",
+                  "id": "providers/compose/rollback_and_deployment",
+                  "label": "Rollback and deployment"
+                }
+              ]
             },
             {
-              "type": "doc",
-              "id": "providers/compose/capture_labels",
-              "label": "Capture labels"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/backends",
-              "label": "Backends"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/rollback_and_deployment",
-              "label": "Rollback and deployment"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/configuration",
-              "label": "Configuration"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/output",
-              "label": "Output"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/troubleshooting",
-              "label": "Troubleshooting"
-            },
-            {
-              "type": "doc",
-              "id": "providers/compose/internals",
-              "label": "Internals"
+              "type": "category",
+              "label": "Compose reference",
+              "collapsed": false,
+              "items": [
+                {
+                  "type": "doc",
+                  "id": "providers/compose/configuration",
+                  "label": "Configuration keys"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/output",
+                  "label": "Output and savepoint detail"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/troubleshooting",
+                  "label": "Troubleshooting"
+                },
+                {
+                  "type": "doc",
+                  "id": "providers/compose/internals",
+                  "label": "Storage layout and gc"
+                }
+              ]
             }
           ]
         }
@@ -413,38 +439,43 @@
       "items": [
         {
           "type": "doc",
+          "id": "release_notes/arcave_0_1_0",
+          "label": "v0.1.0"
+        },
+        {
+          "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_7",
-          "label": "arcave 0.1.0-alpha.7"
+          "label": "v0.1.0-alpha.7"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_6",
-          "label": "arcave 0.1.0-alpha.6"
+          "label": "v0.1.0-alpha.6"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_5",
-          "label": "arcave 0.1.0-alpha.5"
+          "label": "v0.1.0-alpha.5"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_4",
-          "label": "arcave 0.1.0-alpha.4"
+          "label": "v0.1.0-alpha.4"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_3",
-          "label": "arcave 0.1.0-alpha.3"
+          "label": "v0.1.0-alpha.3"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_2",
-          "label": "arcave 0.1.0-alpha.2"
+          "label": "v0.1.0-alpha.2"
         },
         {
           "type": "doc",
           "id": "release_notes/arcave_0_1_0_alpha_1",
-          "label": "arcave 0.1.0-alpha.1"
+          "label": "v0.1.0-alpha.1"
         }
       ]
     }

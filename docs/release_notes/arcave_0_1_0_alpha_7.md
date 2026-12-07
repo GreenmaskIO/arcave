@@ -4,7 +4,7 @@ description: The compose project locked on its daemon, the interrupted-rollback 
 keywords: [arcave release notes, 0.1.0-alpha.7, changelog, compose project lock, head marker, savepoint parent, inflight marker, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.7
+# v0.1.0-alpha.7
 
 arcave 0.1.0-alpha.7 was released on 2026-12-06. Two checkouts, sessions or stores working on one compose project no longer run over each other: arcave locks the compose project on its daemon and keeps its interrupted-rollback marker there. A savepoint records the savepoint it was taken over and the runtime it was taken on, and a rollback goes through over a rebuilt image.
 

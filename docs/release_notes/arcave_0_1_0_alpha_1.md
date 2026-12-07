@@ -4,7 +4,7 @@ description: The first public release of arcave, with savepoints and rollback fo
 keywords: [arcave release notes, 0.1.0-alpha.1, changelog, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.1
+# v0.1.0-alpha.1
 
 arcave 0.1.0-alpha.1 was released on 2026-10-19. It is the first public release of arcave.
 

@@ -4,7 +4,7 @@ description: Client-side store encryption, cdc over docker exec by default, and 
 keywords: [arcave release notes, 0.1.0-alpha.3, changelog, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.3
+# v0.1.0-alpha.3
 
 arcave 0.1.0-alpha.3 was released on 2026-11-05. Encrypt the store on your own machine, run `cdc` without opening a port, and store smaller `fullcopy` savepoints by default.
 

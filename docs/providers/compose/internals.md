@@ -1,10 +1,10 @@
 ---
-title: Internals
+title: Compose provider storage and gc
 description: How the compose provider names and shares what it stores — object ids, shared blobs, cdc repositories — and how gc finds and deletes the compose provider's garbage.
 keywords: [arcave internals, compose provider, object id, shared blobs, restic, gc, garbage collection]
 ---
 
-# Internals
+# Compose provider storage and gc
 
 ## A savepoint's directory
 

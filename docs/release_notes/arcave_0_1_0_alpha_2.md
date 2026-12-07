@@ -4,7 +4,7 @@ description: arcave gc, one store shared between machines, and a live progress t
 keywords: [arcave release notes, 0.1.0-alpha.2, changelog, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.2
+# v0.1.0-alpha.2
 
 arcave 0.1.0-alpha.2 was released on 2026-10-31. Clean up after yourself with `arcave gc`, share one store between machines, and watch what each command is doing as it runs.
 

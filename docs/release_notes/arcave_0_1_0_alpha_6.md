@@ -4,7 +4,7 @@ description: Capture modes and hooks for savepoints without a restart, arcave up
 keywords: [arcave release notes, 0.1.0-alpha.6, changelog, capture modes, docker pause, capture hooks, arcave up, arcave down, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.6
+# v0.1.0-alpha.6
 
 arcave 0.1.0-alpha.6 was released on 2026-11-18. Take a savepoint without restarting a service, prepare the application for it with hooks, and end an environment or bring it back from a savepoint with `arcave down` and `arcave up`.
 

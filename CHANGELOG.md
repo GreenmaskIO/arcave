@@ -1,5 +1,52 @@
 # Changelog
 
+## v0.1.0 — 2026-12-10
+
+**arcave 0.1.0 is the first release of arcave: ephemeral environments and branching on the infrastructure you already run.**
+
+arcave grows out of [Greenmask](https://github.com/GreenmaskIO/greenmask). Greenmask provisions databases at the logical level: an anonymized subset of production, dumped and restored. arcave provisions at the physical level, and the whole infrastructure rather than one database. That matters more now that agents write the code: they need environments close to production, and development already runs on infrastructure of its own, not on production's.
+
+arcave saves the whole live state of a running environment — its data, its services and its configuration — and puts it back in one command. [Docker Compose](https://www.greenmask.io/docs/arcave/providers/compose/overview/) is the one provider supported so far.
+
+> [!WARNING]
+> arcave is in heavy development. We are actively refining its commands, output
+> and storage format, and will likely introduce major breaking changes prior to
+> a stable release.
+
+![arcave: savepoint, break, rollback](https://raw.githubusercontent.com/GreenmaskIO/arcave/v0.1.0/docs/assets/demo/base-cycle.gif)
+
+```shell
+arcave savepoint create before-migration
+# ...run the migration, the test suite, the agent...
+arcave rollback before-migration
+```
+
+### What arcave does
+
+- **[Whole-project savepoints](https://www.greenmask.io/docs/arcave/concepts/savepoints/)**: every volume, every container's filesystem and the compose spec, in one savepoint.
+- **[Rollback with a way back](https://www.greenmask.io/docs/arcave/concepts/rollback/)**: a rollback first saves the state it replaces, and restores it if it fails.
+- **[Environments from any savepoint](https://www.greenmask.io/docs/arcave/reference/cli/up/)**: `arcave down` removes the environment, `arcave up` builds it again.
+- **[Sessions and branching](https://www.greenmask.io/docs/arcave/concepts/sessions/)**: independent lines of savepoints in one project; fork one to branch off it.
+- **[Consistent capture](https://www.greenmask.io/docs/arcave/providers/compose/capture_modes/)**: services are stopped for a savepoint by default, or paused, with hooks to checkpoint first.
+- **[Incremental volume backups](https://www.greenmask.io/docs/arcave/providers/compose/backends/)**: the `cdc` backend, built on [restic](https://restic.net), writes only the chunks of a volume that changed since the last savepoint.
+- **[Deduplicated images and container layers](https://www.greenmask.io/docs/arcave/providers/compose/images_and_layers/)**: an image and the data containers' writable layers share are stored once in your storage, however many savepoints hold them.
+- **[Your storage, encrypted](https://www.greenmask.io/docs/arcave/concepts/storage/)**: a local directory, S3, Azure Blob or SFTP, optionally encrypted with your age key.
+- **[Built for agents](https://www.greenmask.io/docs/arcave/reference/mcp/)**: `arcave mcp` serves savepoints, rollback and sessions as MCP tools.
+
+It is made for [testing destructive migrations, prod-like data, agents in a sandbox and a session per git branch](https://www.greenmask.io/docs/arcave/use_cases/), each a step-by-step walkthrough.
+
+### Get started
+
+```shell
+curl -fsSL https://greenmask.io/arcave/install.sh | bash
+```
+
+Then follow [Getting started](https://www.greenmask.io/docs/arcave/getting_started/). arcave runs on Linux and macOS, against Docker 25 or newer, or Podman; see [Requirements](https://www.greenmask.io/docs/arcave/providers/compose/requirements/) and [Limitations](https://www.greenmask.io/docs/arcave/reference/limitations/).
+
+### Thanks
+
+To everyone who ran the alphas and told us where they broke. Tell us what you build with it: [Discord](https://discord.com/invite/rKBKvDECfd), [Issues](https://github.com/GreenmaskIO/arcave/issues), [Documentation](https://www.greenmask.io/docs/arcave/).
+
 ## v0.1.0-alpha.7 — 2026-12-06
 
 Two checkouts, sessions or stores working on one compose project no longer run over each other: arcave locks the compose project on its daemon and keeps its interrupted-rollback marker there. A savepoint records the savepoint it was taken over and the runtime it was taken on, and a rollback goes through over a rebuilt image.

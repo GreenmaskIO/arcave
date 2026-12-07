@@ -109,9 +109,9 @@ snapshot:
 # changelog.disable would drop that file too.
 
 release:
-  # Not `auto`: every alpha tag (v0.1.0-alpha.1) would become a GitHub pre-release,
-  # which /releases/latest skips, and install.sh resolves the latest release there.
-  # The alpha status is stated in the tag and the release notes instead.
+  # Not `auto`: a tag with a pre-release suffix (v0.2.0-rc.1) would become a GitHub
+  # pre-release, which /releases/latest skips, and install.sh resolves the latest
+  # release there. Such a status is stated in the tag and the release notes instead.
   prerelease: false
   # The licence and readme ride along as their own release assets. They used to
   # travel inside the tar.gz via `archives.files`, which the `binary` format
