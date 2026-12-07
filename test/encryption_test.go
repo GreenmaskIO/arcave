@@ -140,7 +140,7 @@ func TestEncryption_OnlyAWriterMarksAnEmptyProject(t *testing.T) {
 func newEncryptionEnv(t *testing.T) []string {
 	t.Helper()
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
 	require.NoError(t, err)
 	return []string{"ARCAVE_ENCRYPTION_ENABLED=true", "ARCAVE_ENCRYPTION_KEY=" + identity.String()}
 }
