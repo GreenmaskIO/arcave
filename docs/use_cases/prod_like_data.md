@@ -14,7 +14,7 @@ Migrations, demos and agents fail on real data in ways an empty schema never sho
 production. [Greenmask](/docs/greenmask) is a dump and restore tool for PostgreSQL that subsets and anonymizes the
 data on the way out. The example runs on MusicBrainz, and the page shows the output of every command.
 
-![Set up the data once, start from it every time. Once: Greenmask takes a small slice of the 4 GB production database and hides the personal data in it; only that anonymized 76.6 MiB dump leaves production. It is loaded into your dev database — 600 MB, 15% of production, all anonymized — and saved as savepoint v1.0. Every time: your feature, a demo and an AI agent each start from v1.0; when a migration breaks the data, you roll back to v1.0, with no new dump and no reload.](../assets/prod-like-data-on-light.svg)
+![Set up the data once, start from it every time. Once: Greenmask takes a small slice of the 4 GB production database and hides the personal data in it; only that anonymized 78.7 MiB dump leaves production. It is loaded into your dev database — 600 MB, 15% of production, all anonymized — and saved as savepoint v1.0. Every time: your feature, a demo and an AI agent each start from v1.0; when a migration breaks the data, you roll back to v1.0, with no new dump and no reload.](../assets/prod-like-data-on-light.svg)
 
 There are two compose projects. `source` plays production: it holds the source database and is not an arcave
 project. `dev` is your dev database, the environment arcave saves. Only the anonymized dump crosses from one to the
@@ -49,7 +49,7 @@ cd arcave/examples/prod-like-data
 ## Part 1. Prepare the data
 
 What you get: an anonymized dump of a MusicBrainz subset in `dumps/` — about 8 thousand of its 262 thousand artists,
-76.6 MiB compressed, taken from a 3.6 GB database with Greenmask.
+78.7 MiB compressed, taken from a 3.6 GB database with Greenmask.
 
 <video src={require('../assets/demo/prod-like-dump.mp4').default} muted playsInline controls preload="metadata" width="100%" />
 
@@ -79,13 +79,9 @@ That is more than an environment needs, and its `editor` table holds the nicknam
 
 ### 1.2 Get Greenmask ready
 
-Greenmask runs from a container. The example builds its image: the Greenmask release with the PostgreSQL 19 clients
-added.
-
-{/* TODO: drop the build line, and examples/prod-like-data/greenmask-pg19, once a Greenmask release ships the PostgreSQL 19 clients. */}
+Greenmask runs from a container, on its release image.
 
 ```shell title="Docker Compose · source/"
-docker compose build greenmask
 alias greenmask='docker compose run --rm --quiet greenmask'
 ```
 
@@ -157,18 +153,18 @@ greenmask validate --data --diff --transformed-only \
 ```text title="stdout"
 "musicbrainz"."editor"
 +-----------+--------+--------------+-------------------------------+
-| %LINENUM% |   ID   |     NAME     |         MEMBER SINCE          |
+| %LineNum% |   id   |     name     |          member_since         |
 +-----------+--------+--------------+-------------------------------+
 | 0         | 153545 | Lotheric     | 2005-10-06 23:42:44.458335+00 |
-+           +--------+--------------+-------------------------------+
+|           +--------+--------------+-------------------------------+
 |           | 153545 | 4i8hia7zdt9e | 2001-01-06 16:48:32.442207Z   |
 +-----------+--------+--------------+-------------------------------+
 | 1         | 192108 | mudcrow      | 2006-01-14 19:22:00.203398+00 |
-+           +--------+--------------+-------------------------------+
+|           +--------+--------------+-------------------------------+
 |           | 192108 | k9zfgb2iskaj | 2007-09-30 01:17:44.748389Z   |
 +-----------+--------+--------------+-------------------------------+
 | 2         | 220921 | soda0289     | 2006-04-23 23:08:15.983579+00 |
-+           +--------+--------------+-------------------------------+
+|           +--------+--------------+-------------------------------+
 |           | 220921 | fcuks0xnx66d | 2002-10-18 03:29:20.324887Z   |
 +-----------+--------+--------------+-------------------------------+
 ```
@@ -187,11 +183,11 @@ greenmask list-dumps
 ```
 
 ```text title="stdout"
-+---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-------------+
-|      ID       |         DATE         |    DATABASE    |   SIZE    | COMPRESSED SIZE | DURATION | TRANSFORMED | STATUS | DESCRIPTION |
-+---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-------------+
-| 1796301446741 | 2026-12-03T12:37:27Z | musicbrainz_db | 276.5 MiB | 76.6 MiB        | 00:00:15 | true        | done   |             |
-+---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-------------+
++---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-----------+-------------+
+|       ID      |         DATE         |    DATABASE    |    SIZE   | COMPRESSED SIZE | DURATION | TRANSFORMED | STATUS | ENCRYPTED | DESCRIPTION |
++---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-----------+-------------+
+| 1796301446741 | 2026-12-03T12:37:27Z | musicbrainz_db | 276.5 MiB | 78.7 MiB        | 00:00:15 | true        | done   | false     |             |
++---------------+----------------------+----------------+-----------+-----------------+----------+-------------+--------+-----------+-------------+
 ```
 
 The dump is a directory in `dumps/`, named by its ID. Nothing after this step reads the source database.
