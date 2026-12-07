@@ -1,0 +1,17 @@
+# The smallest environment worth saving: one PostgreSQL with its data in a named volume.
+name: myapp
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: demo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:            # over TCP: the first start's temporary server has the socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      retries: 10
+
+volumes:
+  pgdata: {}

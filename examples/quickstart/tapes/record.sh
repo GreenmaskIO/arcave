@@ -16,7 +16,7 @@
 # Records the docs' terminal demos with vhs into docs/assets/demo/.
 #
 #   examples/quickstart/tapes/record.sh              # every tape
-#   examples/quickstart/tapes/record.sh base-cycle   # one tape
+#   examples/quickstart/tapes/record.sh sessions     # one tape
 #
 # Each tape runs against a fresh copy of examples/quickstart in /tmp/arcave-tapes, as compose
 # project `myapp` on port 18080, so a demo you have running in examples/quickstart is left alone.
@@ -39,7 +39,11 @@ else
   TAPES=()
   for tape in "$TAPES_DIR"/*.tape; do
     name=$(basename "$tape" .tape)
-    [ "$name" = common ] || TAPES+=("$name")
+    # The others have a recorder of their own: getting-started.record.sh, prod-like.record.sh, agent-sandbox.record.sh.
+    case "$name" in
+      common | base-cycle | getting-started | prod-like-* | agent-sandbox) ;;
+      *) TAPES+=("$name") ;;
+    esac
   done
 fi
 

@@ -15,10 +15,17 @@ LDFLAGS := -X main.version=$(ARCAVE_VERSION) -X main.commit=$(ARCAVE_COMMIT) -X 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/arcave ./cmd/arcave
 
-# The docs' terminal recordings (docs/assets/demo/), re-recorded with vhs against a
-# scratch copy of examples/quickstart; TAPE=base-cycle records one.
+# The docs' terminal recordings (docs/assets/demo/), re-recorded with vhs against scratch
+# copies of examples/getting-started and examples/quickstart; TAPE=sessions records one.
 demo-media:
+ifeq ($(TAPE),)
+	examples/quickstart/tapes/getting-started.record.sh
+	examples/quickstart/tapes/record.sh
+else ifneq ($(filter $(TAPE),getting-started base-cycle),)
+	examples/quickstart/tapes/getting-started.record.sh $(TAPE)
+else
 	examples/quickstart/tapes/record.sh $(TAPE)
+endif
 
 # The docs/ tree rendered with the stock Docusaurus theme; the published site has its own
 # config and styles.
