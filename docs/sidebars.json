@@ -262,8 +262,38 @@
         },
         {
           "type": "doc",
-          "id": "reference/mcp/session",
-          "label": "session tools"
+          "id": "reference/mcp/session_create",
+          "label": "session_create"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_list",
+          "label": "session_list"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_show",
+          "label": "session_show"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_remove",
+          "label": "session_remove"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_set",
+          "label": "session_set"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_unset",
+          "label": "session_unset"
+        },
+        {
+          "type": "doc",
+          "id": "reference/mcp/session_current",
+          "label": "session_current"
         }
       ]
     },

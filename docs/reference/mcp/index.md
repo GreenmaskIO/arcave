@@ -22,7 +22,15 @@ Every tool runs the workflow the CLI runs, under the same rules: the project is 
 | [`down`](down.md) | Ends the environment arcave deployed. | [`arcave down`](../cli/down.md) |
 | [`gc`](gc.md) | Finds and deletes garbage; a dry run by default. | [`arcave gc`](../cli/gc.md) |
 | [`status`](status.md) | Shows what runs for the environment. | [`arcave status`](../cli/status.md) |
-| [`session_list`, `session_show`, `session_create`, `session_remove`, `session_current`, `session_set`, `session_unset`](session.md) | Create, list, remove and switch sessions. | [`arcave session`](../cli/session.md) |
+| [`session_create`](session_create.md) | Creates a session, empty or forked from another. | [`arcave session create`](../cli/session_create.md) |
+| [`session_list`](session_list.md) | Lists the sessions. | [`arcave session list`](../cli/session_list.md) |
+| [`session_show`](session_show.md) | Shows one session. | [`arcave session show`](../cli/session_show.md) |
+| [`session_remove`](session_remove.md) | Removes a session. | [`arcave session remove`](../cli/session_remove.md) |
+| [`session_set`](session_set.md) | Makes a session the current one. | [`arcave session set`](../cli/session_set.md) |
+| [`session_unset`](session_unset.md) | Clears the current session. | [`arcave session unset`](../cli/session_unset.md) |
+| [`session_current`](session_current.md) | Shows the session a call works in. | [`arcave session current`](../cli/session_current.md) |
+
+The `session_*` tools reach no Docker daemon and take no `compose_project`: a [session](../../concepts/sessions.md) holds every compose project of the arcave project.
 
 ## Which session a call works in
 

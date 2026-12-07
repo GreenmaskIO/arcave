@@ -169,15 +169,10 @@ func listDocumentedTools(t *testing.T) []*mcpsdk.Tool {
 	return listed.Tools
 }
 
-// readToolSection reads the part of the reference documenting tool, and the level its
-// Arguments, Result and Errors headings sit at.
+// readToolSection reads the page documenting tool, and the level its Arguments, Result and
+// Errors headings sit at.
 func readToolSection(t *testing.T, tool string) (string, int) {
 	t.Helper()
-	if strings.HasPrefix(tool, "session_") {
-		content, err := os.ReadFile(filepath.Join(referenceDir, "mcp", "session.md"))
-		require.NoError(t, err)
-		return findSection(t, string(content), 2, "`"+tool+"`"), 3
-	}
 	content, err := os.ReadFile(filepath.Join(referenceDir, "mcp", tool+".md"))
 	require.NoError(t, err)
 	return string(content), 2
