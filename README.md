@@ -72,6 +72,15 @@ arcave rollback before-migration
 
 For more details, visit the [Documentation](https://www.greenmask.io/docs/arcave?utm_source=github&utm_medium=repo&utm_campaign=oss) — start with [Getting started](https://www.greenmask.io/docs/arcave/getting_started?utm_source=github&utm_medium=repo&utm_campaign=oss), and read the [Limitations](https://www.greenmask.io/docs/arcave/reference/limitations?utm_source=github&utm_medium=repo&utm_campaign=oss) before you build a workflow on arcave.
 
+## Supported Providers
+
+A provider is the kind of environment arcave saves and restores.
+
+| Provider | Status |
+|---|---|
+| [Docker Compose](https://www.greenmask.io/docs/arcave/providers/compose/overview?utm_source=github&utm_medium=repo&utm_campaign=oss) — on Docker or Podman | Supported |
+| Other providers | In development |
+
 ## Requirements
 
 *   **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave.

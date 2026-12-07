@@ -1,4 +1,5 @@
 # The base cycle: take a savepoint, break the data, roll back.
+# Recorded by getting-started.record.sh against examples/getting-started: up, five notes in, arcave initialised.
 
 Source "common.tape"
 Output "base-cycle.gif"
@@ -8,7 +9,7 @@ Output "base-cycle.mp4"
 Set PlaybackSpeed 1.4
 
 Set TypingSpeed 15ms
-Type "docker compose exec postgres psql -U postgres demo -c 'select id, text from notes'"
+Type "docker compose exec postgres psql -U postgres demo -c 'select * from notes'"
 Enter
 Wait
 Sleep 1.5s
@@ -34,7 +35,7 @@ Type "docker compose exec postgres psql -U postgres demo -c 'drop table notes'"
 Enter
 Wait
 Set TypingSpeed 15ms
-Type "docker compose exec postgres psql -U postgres demo -c 'select id, text from notes'"
+Type "docker compose exec postgres psql -U postgres demo -c 'select * from notes'"
 Enter
 Wait
 Sleep 1.5s
@@ -53,7 +54,7 @@ Wait
 Show
 
 Set TypingSpeed 15ms
-Type "docker compose exec postgres psql -U postgres demo -c 'select id, text from notes'"
+Type "docker compose exec postgres psql -U postgres demo -c 'select * from notes'"
 Enter
 Wait
 Sleep 4s
