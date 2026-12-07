@@ -53,9 +53,9 @@ const (
 // What an incremental restore does with a file that is already there. Ignored by
 // RestoreModeWipe.
 const (
-	// OverwriteIfChanged compares content and rewrites only what differs.
+	// OverwriteIfChanged is OverwriteAlways that trusts a file whose size and mtime match.
 	OverwriteIfChanged = "if-changed"
-	// OverwriteAlways rewrites every file the snapshot carries.
+	// OverwriteAlways checks every file's content and writes back only the parts that differ.
 	OverwriteAlways = "always"
 )
 
@@ -118,8 +118,7 @@ const (
 
 // The bounds arcave gives compose when it stops and starts the compose project. They live
 // here rather than in the compose client because they are project config: the client
-// applies them, but the user names them, and cmd/arcave advertises them as the
-// --wait-timeout/--stop-timeout defaults.
+// applies them, but the user names them.
 const (
 	// DefaultWaitTimeout bounds the health-check wait after a start. Without a
 	// bound a service that never becomes healthy (a crash-looping container with
@@ -318,8 +317,7 @@ type Docker struct {
 // turns when a service is slow: a savepoint that reports nothing for two minutes
 // and a database killed mid-shutdown are both fixed from here.
 type Compose struct {
-	// WaitTimeout bounds the health-check wait after a start. Every command that
-	// restarts the compose project advertises it as --wait-timeout; a request naming its own
+	// WaitTimeout bounds the health-check wait after a start; a request naming its own
 	// bound (an MCP tool call) overrides it.
 	WaitTimeout time.Duration `yaml:"wait_timeout" mapstructure:"wait_timeout"`
 	// StopTimeout is the least time a container gets to exit on its own before

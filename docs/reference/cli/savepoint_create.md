@@ -24,7 +24,7 @@ The sequence is [the savepoint flow](../../internals/how_it_works.md#the-savepoi
 | `--name` | — | The savepoint's name. Equivalent to the positional argument. |
 | `--description` | — | What this savepoint is being taken before. |
 
-Neither is a config key: both are per-run values. Global flags apply, and [`--wait-timeout`](index.md#global-flags) matters most here — it bounds the health-check wait after the restart; raise it for a compose project slower than two minutes to come back (`--wait-timeout 5m`). `--log-level debug` shows a slow capture as it unfolds.
+Neither is a config key: both are per-run values. Global flags apply. The health-check wait after the restart is the provider's to bound: for a compose project slower than two minutes to come back, raise [`compose.wait_timeout`](../../providers/compose/configuration.md#compose) (`ARCAVE_COMPOSE_WAIT_TIMEOUT=5m`). `--log-level debug` shows a slow capture as it unfolds.
 
 The name may be a positional argument, `--name`, or both. Both is an error only when they disagree:
 

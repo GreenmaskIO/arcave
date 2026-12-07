@@ -66,7 +66,7 @@ func runRollback(cmd *cobra.Command, args []string) error {
 }
 
 func init() {
-	// The wait before a revert is compose.wait_timeout, set by rootCmd's persistent --wait-timeout.
+	// The wait before a revert is compose.wait_timeout, a config key with no flag.
 	flags := rollbackCmd.Flags()
 	flags.BoolFunc("safety-snapshot",
 		"Capture the live volumes and writable layers first, so the rollback can be undone. Without either flag, rollback.safety_snapshot decides (true unless set)",

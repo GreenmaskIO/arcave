@@ -62,7 +62,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 }
 
 func init() {
-	// The health-check bound is compose.wait_timeout, set by rootCmd's persistent --wait-timeout.
+	// The health-check bound is compose.wait_timeout, a config key with no flag.
 	upCmd.Flags().BoolVar(&upForce, "force", false,
 		"Drop every container, volume and network of the compose project first, with no backup")
 	rootCmd.AddCommand(upCmd)

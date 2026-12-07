@@ -1,10 +1,10 @@
 ---
-title: Configuration
+title: Compose provider configuration
 description: What the compose provider adds to the arcave configuration — naming the compose project, its flags, the docker, compose, snapshot, writable_layers, capture and backends sections, and the Docker variables it reads.
 keywords: [arcave configuration, compose provider, ARCAVE_COMPOSE_PROJECT_NAME, docker, compose, snapshot, writable_layers, capture, backends, cdc, restic, DOCKER_HOST]
 ---
 
-# Configuration
+# Compose provider configuration
 
 ## Naming the project
 
@@ -45,9 +45,9 @@ Both compose projects store under the tenant `project.name` from the config file
 
 | Flag | Default | Config key | Description |
 |---|---|---|---|
-| `--wait-timeout` | `2m0s` | `compose.wait_timeout` | How long to wait for services to become healthy after they are started. |
-| `--stop-timeout` | `10s` | `compose.stop_timeout` | The least time a container gets to exit on its own before it is killed; a service's `stop_grace_period` raises it. |
-| `--compose-progress` | `log` | `compose.progress` | Where compose's own progress goes: `log`, `tty` or `quiet`. |
+| `--provider-progress` | `log` | `compose.progress` | Where compose's own progress goes: `log`, `tty` or `quiet`. |
+
+Every other key of the compose provider is set in `.arcave/config.yaml` or through its `ARCAVE_<KEY>` variable, with no flag of its own: `ARCAVE_COMPOSE_WAIT_TIMEOUT=5m arcave rollback latest` raises the health-check wait for one run.
 
 ## `docker`
 
@@ -79,9 +79,9 @@ How patient arcave is with the project, how loudly compose reports its own progr
 
 | Key | Flag | Default | Description |
 |---|---|---|---|
-| `compose.wait_timeout` | `--wait-timeout` | `2m0s` | How long to wait for services to become healthy after a start. |
-| `compose.stop_timeout` | `--stop-timeout` | `10s` | The least time a container gets to exit on its own before it is killed; a service's `stop_grace_period` raises it. |
-| `compose.progress` | `--compose-progress` | `log` | Where compose's own progress goes: `log`, `tty` or `quiet`. |
+| `compose.wait_timeout` | — | `2m0s` | How long to wait for services to become healthy after a start. |
+| `compose.stop_timeout` | — | `10s` | The least time a container gets to exit on its own before it is killed; a service's `stop_grace_period` raises it. |
+| `compose.progress` | `--provider-progress` | `log` | Where compose's own progress goes: `log`, `tty` or `quiet`. |
 | `compose.leftover_volumes` | — | `overwrite` | What a rollback does when the compose project has no containers but still owns named volumes the savepoint restores into: `overwrite` them, each named in the result's warnings and `leftover_volumes`, or `refuse`. |
 
 **`wait_timeout` must be positive.** "Wait forever" is not on offer: it is exactly the failure this bound exists to turn into an error, since a crash-looping container with `restart: always` would otherwise hold a savepoint open indefinitely.
@@ -199,7 +199,7 @@ unsupported backends.fullcopy.compression "gzip" (supported: zstd, none)
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `restore_mode` | string | `incremental` | `incremental` writes over the live data, sending only what differs and deleting what the savepoint does not carry. `wipe` clears the mount and writes it back whole. |
-| `overwrite` | string | `always` | Governs an incremental restore only. `always` rewrites every file the savepoint carries; `if-changed` compares content and rewrites only what differs. |
+| `overwrite` | string | `always` | Governs an incremental restore only. `always` checks the content of every file the savepoint carries and writes back only the parts that differ; `if-changed` skips that check for a file whose size and modification time match. |
 | `image` | string | `restic/restic:0.19.1` | The restic image every one-shot container runs. `--delete`/`--overwrite` need restic 0.17 or newer; under `stdio` it needs a shell too, see below the table. |
 | `transport` | string | `stdio` | How a restic container reaches its repository: `stdio`, over the Docker API, or `tcp`, over a loopback server. |
 | `server_address` | string | `127.0.0.1:0` | `tcp` only. What arcave's restic server binds. Must be `host:port`. |
@@ -207,7 +207,7 @@ unsupported backends.fullcopy.compression "gzip" (supported: zstd, none)
 | `container_host` | string | `host.docker.internal` | `tcp` only. That server's hostname **as the container sees it**, on the bridge path. Ignored under host networking. |
 | `network_mode` | string | `auto` | `tcp` only. How a restic container reaches the server: `auto`, `host` or `bridge`. |
 
-With the defaults, a restore writes over the live data and rewrites every file the savepoint carries — `overwrite: if-changed` is what turns that into a comparison.
+With the defaults, a restore writes over the live data: it reads every file the savepoint carries, writes back only the parts that differ, and deletes what the savepoint does not carry. `overwrite: if-changed` saves the reading for files whose size and modification time match.
 
 **What `transport` decides.** restic in its container needs a way to its repository, which arcave keeps in your storage.
 

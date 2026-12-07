@@ -141,8 +141,7 @@ func TestResolveConfig(t *testing.T) {
 			},
 		},
 		{
-			// The compose bounds are config keys reached through root-persistent
-			// flags, so the same precedence has to hold for them as for log.level.
+			// The compose keys take the same precedence as log.level.
 			name:      "the compose section comes from the file",
 			file:      "compose:\n  wait_timeout: 5m\n  stop_timeout: 45s\n  progress: tty\n",
 			wantFound: true,
@@ -153,18 +152,18 @@ func TestResolveConfig(t *testing.T) {
 			},
 		},
 		{
-			name:      "a changed --wait-timeout beats the file",
-			file:      "compose:\n  wait_timeout: 5m\n",
-			flags:     map[string]string{"wait-timeout": "30s"},
+			name:      "a changed --provider-progress beats the file",
+			file:      "compose:\n  progress: quiet\n",
+			flags:     map[string]string{"provider-progress": composeconfig.ProgressTTY},
 			wantFound: true,
 			verify: func(t *testing.T, _ string, cfg config.Config) {
-				assert.Equal(t, 30*time.Second, cfg.ComposeProvider.Compose.WaitTimeout)
+				assert.Equal(t, composeconfig.ProgressTTY, cfg.ComposeProvider.Compose.Progress)
 			},
 		},
 		{
 			// The flag's own default is the *lowest* precedence source, so an
-			// unchanged --wait-timeout must not overwrite the file's value.
-			name:      "an unchanged --compose-progress leaves the file's mode alone",
+			// unchanged --provider-progress must not overwrite the file's value.
+			name:      "an unchanged --provider-progress leaves the file's mode alone",
 			file:      "compose:\n  progress: quiet\n",
 			wantFound: true,
 			verify: func(t *testing.T, _ string, cfg config.Config) {
@@ -355,7 +354,7 @@ func testViper(root string) *viper.Viper {
 }
 
 // boundFlags returns a flag set carrying the flags a command may bind — the
-// root-persistent log and compose flags — each bound to v exactly as the
+// root-persistent log and provider flags — each bound to v exactly as the
 // real commands do. Only changed flags override lower-precedence sources.
 func boundFlags(t *testing.T, v *viper.Viper) *pflag.FlagSet {
 	t.Helper()
@@ -363,15 +362,11 @@ func boundFlags(t *testing.T, v *viper.Viper) *pflag.FlagSet {
 	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 	fs.String("log-level", "", "")
 	fs.String("log-format", utils.DefaultLogFormat, "")
-	fs.Duration("wait-timeout", composeconfig.DefaultWaitTimeout, "")
-	fs.Duration("stop-timeout", composeconfig.DefaultStopTimeout, "")
-	fs.String("compose-progress", composeconfig.ProgressLog, "")
+	fs.String("provider-progress", composeconfig.ProgressLog, "")
 	viperBind(v, fs, map[string]string{
-		"log-level":        "log.level",
-		"log-format":       "log.format",
-		"wait-timeout":     "compose.wait_timeout",
-		"stop-timeout":     "compose.stop_timeout",
-		"compose-progress": "compose.progress",
+		"log-level":         "log.level",
+		"log-format":        "log.format",
+		"provider-progress": "compose.progress",
 	})
 	return fs
 }

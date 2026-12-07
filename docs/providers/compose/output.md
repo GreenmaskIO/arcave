@@ -1,10 +1,10 @@
 ---
-title: Output
+title: Compose provider output
 description: "The compose provider's part of arcave's output — compose's own events in the progress, and a savepoint record's detail: volumes, writable layers, images and what it does not cover."
 keywords: [arcave output, compose provider, detail, not_covered, writable layers, images, compose events]
 ---
 
-# Output
+# Compose provider output
 
 ## Compose's events
 
@@ -17,7 +17,7 @@ INF rollback[sp1]/rollback.apply/compose.start msg=Healthy resource=container:my
 
 so `--log-level debug` is how you watch a slow start unfold. In the `--progress json` stream an event about an object carries `resource`, and `"settled": true` once the object has reached its outcome while the step goes on. A `warned` event carries `"in_result": true` when the result repeats the warning — what a savepoint leaves out, a safety snapshot kept, what a gc could not judge or held back.
 
-`--compose-progress tty` hands the terminal to compose's own renderer instead — under `--progress log` only, since two renderers cannot share one terminal; `--compose-progress quiet` drops those events altogether.
+`--provider-progress tty` hands the terminal to compose's own renderer instead — under `--progress log` only, since two renderers cannot share one terminal; `--provider-progress quiet` drops those events altogether.
 
 ## Step kinds
 
