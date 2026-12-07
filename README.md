@@ -7,11 +7,11 @@
   </picture>
 </a>
 
-## Ephemeral environments and branching for your Docker Compose project
+## Ephemeral environments and branching on the infrastructure you already run
 
-**arcave** saves the whole live state of a running Compose project — every volume, every container filesystem, and the compose spec itself — and puts it back in one command. Get your environment to the state you want, save it, and come back to it whenever you need.
+**arcave** saves the whole live state of a running environment — its data, its services and its configuration — and puts it back in one command. Get your environment to the state you want, save it, and come back to it whenever you need.
 
-It works on any Compose project, on the Docker you already have.
+It works with whatever services your environment runs. Today arcave works with Docker.
 
 ![arcave: savepoint, break, rollback](docs/assets/demo/base-cycle.gif)
 

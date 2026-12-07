@@ -76,7 +76,7 @@ var (
 
 var rootCmd = &cobra.Command{
 	Use:   "arcave",
-	Short: "Local environment lifecycle manager for stateful Docker Compose applications",
+	Short: "Ephemeral environments and branching on the infrastructure you already run",
 	// Setting Version is what gives the tree its --version flag. Go resolves the
 	// initialisation order from the dependency, so the stamps above are already
 	// filled when this literal is evaluated. It is the one output that is not

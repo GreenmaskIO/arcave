@@ -1,6 +1,6 @@
 ---
 title: About arcave
-description: arcave gives you ephemeral environments for a Docker Compose project — save the whole state, come back to it, and branch off any saved point. Plain Docker, any project, one binary.
+description: arcave gives you ephemeral environments on the infrastructure you already run — save the whole state of an environment, come back to it, and branch off any saved point. Today it works with Docker.
 keywords: [arcave, docker compose, ephemeral environments, savepoint, rollback, environment branching, sessions, stateful development, AI agents]
 sidebar_label: About
 slug: /
@@ -24,21 +24,21 @@ import ArcaveLockup from './assets/arcave-lockup-brand-on-light.svg';
 
 # About
 
-**Ephemeral environments and branching for your Docker Compose project.**
+**Ephemeral environments and branching on the infrastructure you already run.**
 
 Your code is versioned. The state your environment accumulates is not — and that asymmetry is why a bad migration costs an afternoon.
 
 <video src={require('./assets/demo/base-cycle.mp4').default} autoPlay loop muted playsInline controls width="100%" />
 
-**arcave** gives a Docker Compose project the semantics you already have for code: save the whole state, come back to it, and branch off any saved point. It does not save your source tree; it saves the live environment underneath it — the volumes, the container filesystems, and the compose specification the project was running under.
+**arcave** gives an environment the semantics you already have for code: save the whole state, come back to it, and branch off any saved point. It does not save your source tree; it saves the live environment underneath it — its data, its services and its configuration.
 
 ![A static environment drifts through seeds, migrations and half-reverted hotfixes until the only way back is to rebuild it; with arcave, sessions branch off a baseline line of named savepoints and move back inside their own line.](./assets/ephemeral-environments-on-light.svg)
 
-**It runs on the Docker you already have.** No ZFS, no copy-on-write filesystem, no storage appliance, no Docker daemon to reconfigure. Two things: Docker, and the arcave binary.
+**It runs on the infrastructure you already have.** No ZFS, no copy-on-write filesystem, no storage appliance, nothing to reconfigure. Today arcave works with Docker.
 
-**Any compose project.** Postgres, MySQL, Kafka, Redis, MinIO, your own services — whatever is in your compose file. There is no allowlist, because arcave reads the project your daemon is running rather than guessing at what the services are.
+**Any services.** Postgres, MySQL, Kafka, Redis, MinIO, your own services — whatever the environment runs. There is no allowlist, because arcave reads the environment that is running rather than guessing at what the services are.
 
-Bring the project up, get it to a [production-like state with real data](use_cases/prod_like_data.md), save it — and come back to that state in seconds instead of rebuilding it. Try a migration, an experiment, an agent session; when it goes wrong, go back. People and agents do the same thing at different speeds.
+Bring the environment up, get it to a [production-like state with real data](use_cases/prod_like_data.md), save it — and come back to that state in one command instead of rebuilding it. Try a migration, an experiment, an agent session; when it goes wrong, go back. People and agents do the same thing at different speeds.
 
 ```shell title="The whole idea"
 arcave savepoint create before-migration
