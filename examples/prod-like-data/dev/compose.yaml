@@ -24,15 +24,13 @@ services:
 
   greenmask:                # a tool, not a service: `docker compose run --rm greenmask <command>`; `up` leaves it out
     profiles: ["tools"]
-    # TODO: drop the build and use ${GREENMASK_IMAGE} once a greenmask release ships the PostgreSQL 19 clients
-    build:                  # greenmask with PostgreSQL 19 clients, see ../greenmask-pg19/Dockerfile
-      context: ../greenmask-pg19
-      args: {GREENMASK_IMAGE: "${GREENMASK_IMAGE}"}
-    image: musicbrainz-greenmask:pg19
+    image: ${GREENMASK_IMAGE}
+    entrypoint: ["bash", "/greenmask-entrypoint.sh"]   # greenmask, minus one repeated warning: see the script
     environment:
       GREENMASK_CONFIG: /etc/greenmask/restore.yml
     volumes:
       - ./greenmask/restore.yml:/etc/greenmask/restore.yml:ro
+      - ../greenmask-entrypoint.sh:/greenmask-entrypoint.sh:ro
       - ../dumps:/dumps:ro
     depends_on:
       db: {condition: service_healthy}

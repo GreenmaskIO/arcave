@@ -14,8 +14,6 @@ the output of every command, is [Prod-like data](https://www.greenmask.io/docs/a
 Needs Docker 25+, arcave, and about 10 GB of disk.
 
 ```shell
-# TODO: the build goes once Greenmask ships the PostgreSQL 19 clients
-docker compose -f source/compose.yaml build greenmask
 alias greenmask='docker compose run --rm --quiet greenmask'
 ```
 
@@ -65,7 +63,5 @@ The sample comes from [`ghcr.io/jinahya/musicbrainz-sample-db`](https://github.c
 an unofficial image of the official [sample dump](https://metabrainz.org/datasets) (data: MetaBrainz Foundation,
 CC BY-NC-SA 3.0 US). For a newer sample, change the tag in `source/.env`.
 
-`greenmask-pg19/` is a stopgap: the Greenmask image has PostgreSQL clients up to 18, so the example builds it with
-`postgresql-client-19` added. Its entrypoint also drops one warning Greenmask repeats on this database,
-`unable to register domain type … Name=earth`; everything else Greenmask prints passes through. TODO: drop the image and the build line once a
-Greenmask release ships the 19 clients.
+`greenmask-entrypoint.sh` runs Greenmask and drops one warning it repeats on this database,
+`unable to register domain type … Name=earth`; everything else Greenmask prints passes through.

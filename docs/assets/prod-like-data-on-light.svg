@@ -48,7 +48,7 @@ text{font-family:var(--sans)}
 .lane-f{font-size:22px;font-weight:700;fill:var(--brand);opacity:.55}
 </style>
 <title id="ttl">Prod-like data: set it up once, start from it every time</title>
-<desc id="desc">Once: Greenmask takes a small slice of the 4 GB production database and hides the personal data in it. Only that anonymized 76.6 MiB dump leaves production. It is loaded into your dev database, 600 MB, 15% of production, all anonymized, and saved as savepoint v1.0. Every time: a feature branch, a demo and an AI agent each start from v1.0. When a migration breaks the data, you roll back to v1.0, with no new dump and no reload.</desc>
+<desc id="desc">Once: Greenmask takes a small slice of the 4 GB production database and hides the personal data in it. Only that anonymized 78.7 MiB dump leaves production. It is loaded into your dev database, 600 MB, 15% of production, all anonymized, and saved as savepoint v1.0. Every time: a feature branch, a demo and an AI agent each start from v1.0. When a migration breaks the data, you roll back to v1.0, with no new dump and no reload.</desc>
 <defs>
   <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ink"/></marker>
   <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-brand"/></marker>
@@ -87,7 +87,7 @@ text{font-family:var(--sans)}
 <path class="doc" d="M560,234 H654 L680,260 V346 H560 Z"/>
 <path class="link" d="M654,234 V260 H680"/>
 <text class="num" x="620" y="290" text-anchor="middle">dump</text>
-<text class="num" x="620" y="322" text-anchor="middle">76.6 MiB</text>
+<text class="num" x="620" y="322" text-anchor="middle">78.7 MiB</text>
 
 <!-- ============ dev ============ -->
 <text class="small" x="710" y="278" text-anchor="middle">load</text>
