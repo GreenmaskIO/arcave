@@ -60,7 +60,7 @@ func TestParseKey(t *testing.T) {
 
 func newTestKey(t *testing.T) string {
 	t.Helper()
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // ParseKey takes X25519 keys only
 	require.NoError(t, err)
 	return identity.String()
 }
