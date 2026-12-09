@@ -78,8 +78,7 @@ func init() {
 
 	// Neither is bound to viper: --name would collide with `arcave init --name`
 	// on the shared "name" config key, conflating the project name with this
-	// savepoint's name. Both are per-run values, not project config — unlike
-	// --wait-timeout, which is a config key and lives on rootCmd.
+	// savepoint's name. Both are per-run values, not project config.
 
 	savepointCmd.AddCommand(savepointCreateCmd)
 }

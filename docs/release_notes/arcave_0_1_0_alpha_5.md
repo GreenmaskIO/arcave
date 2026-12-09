@@ -4,7 +4,7 @@ description: arcave status, session show, a safety snapshot named by its rollbac
 keywords: [arcave release notes, 0.1.0-alpha.5, changelog, status, sessions, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.5
+# v0.1.0-alpha.5
 
 arcave 0.1.0-alpha.5 was released on 2026-11-11. See what a compose project runs and which savepoint a rollback put there, look into one session, and name a safety snapshot by the rollback it was taken before.
 

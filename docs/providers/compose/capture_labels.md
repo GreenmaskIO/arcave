@@ -1,10 +1,10 @@
 ---
-title: Capture labels
+title: "Capture labels: choosing what is captured"
 description: The arcave.* compose labels that decide what a savepoint captures — per service, per mount and per volume — which backend captures it, how the labels and the config's capture defaults combine, and what a label arcave cannot read does.
 keywords: [arcave labels, capture policy, arcave.capture, arcave.mounts.exclude, arcave.hook.pre-capture, writable layer, docker compose labels, cdc]
 ---
 
-# Capture labels
+# Capture labels: choosing what is captured
 
 By default a savepoint captures everything: every named volume, bind mount and anonymous volume, every container's writable layer, and the image every service runs on. `arcave.*` labels in your compose file narrow that, unit by unit, and pick the backend a volume is captured by. The config's [`capture`](configuration.md#capture) section sets the same choices by kind, for everything no label names.
 

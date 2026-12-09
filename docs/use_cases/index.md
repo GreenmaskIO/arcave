@@ -24,5 +24,5 @@ A savepoint and a rollback both stop the compose project and start it again. Thi
 
 * [How arcave works](../internals/how_it_works.md) — what a savepoint and a rollback do.
 * [Pruning savepoints](../concepts/pruning_savepoints.md) — keeping the savepoints from filling the disk.
-* [Snapshot backends](../providers/compose/backends.md) — `fullcopy` or `cdc`, for when you take savepoints often.
+* [Volume backends](../providers/compose/backends.md) — `fullcopy` or `cdc`, for when you take savepoints often.
 * [Limitations](../reference/limitations.md) — where these workflows stop working.

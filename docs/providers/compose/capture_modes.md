@@ -1,10 +1,10 @@
 ---
-title: Capture modes
+title: "Capture modes: stop, pause, live"
 description: How a savepoint holds each service still while it copies the data — stop, pause or live — what each one guarantees, and how arcave brings a frozen or half-held compose project back to running.
 keywords: [arcave capture mode, docker pause, crash-consistent, savepoint without downtime, arcave.capture.mode, arcave.hook.pre-capture, capture hooks, postgres checkpoint, docker compose]
 ---
 
-# Capture modes
+# Capture modes: stop, pause, live
 
 A savepoint copies volumes while nothing writes to them. By default arcave gets there by stopping the services, which costs a restart: connections drop, caches go cold. The capture mode chooses how each service is held still instead.
 

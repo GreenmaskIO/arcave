@@ -37,7 +37,7 @@ func NewSavepointCreateHandler(svc savepointCreateService, printer printer) *Sav
 }
 
 // SavepointCreate creates a savepoint and prints its metadata as JSON. The health-check bound is
-// the provider's own (compose.wait_timeout, --wait-timeout).
+// the provider's own (compose.wait_timeout).
 func (h *SavepointCreateHandler) SavepointCreate(ctx context.Context, name, description string) error {
 	savepoint, err := h.svc.CreateSavepoint(ctx, model.CreateSavepointRequest{
 		Name:        name,

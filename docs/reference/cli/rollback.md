@@ -34,10 +34,10 @@ An environment with nothing running is rolled back too, with no safety snapshot.
 
 Without either flag, [`rollback.safety_snapshot`](../configuration.md#rollback) decides, and takes a safety snapshot unless set to `false`. Either flag overrides it for one run; they cannot be combined, and neither takes a value.
 
-The bound it waits on before deciding a start has failed is [`--wait-timeout`](index.md#global-flags), which is a config key and therefore lives on the root command.
+The bound it waits on before deciding a start has failed is the provider's: for a compose project, [`compose.wait_timeout`](../../providers/compose/configuration.md#compose). It is a config key with no flag, so one run raises it through its variable.
 
 ```shell
-arcave rollback latest --wait-timeout 5m
+ARCAVE_COMPOSE_WAIT_TIMEOUT=5m arcave rollback latest
 ```
 
 Raise it whenever a health check is slower than two minutes: a healthy-but-slow start otherwise reads as a failed rollback and triggers a replay you did not want.

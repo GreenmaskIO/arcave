@@ -1,10 +1,10 @@
 ---
-title: Hooks
+title: Capture hooks
 description: Commands arcave runs inside your services around a savepoint — arcave.hook.pre-capture and post-capture, when and how they run, what a failure does, and recipes for Postgres, Redis and MongoDB.
 keywords: [arcave hooks, arcave.hook.pre-capture, post-capture, capture hooks, postgres checkpoint, docker compose]
 ---
 
-# Hooks
+# Capture hooks
 
 ## Preparing the application
 

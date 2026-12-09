@@ -1,10 +1,10 @@
 ---
-title: Troubleshooting
+title: Compose provider troubleshooting
 description: The compose provider's errors — a missing or torn-down compose project, volumes, labels, hooks, health checks, the Docker daemon and the cdc backend — each with what happened and what to do.
 keywords: [arcave troubleshooting, compose provider, docker daemon, health check, hooks, cdc, restic]
 ---
 
-# Troubleshooting
+# Compose provider troubleshooting
 
 Each entry names the symptom as arcave reports it, what happened, and what to do.
 
@@ -114,7 +114,7 @@ Consider making the mount a named volume: it is addressable directly, survives c
 savepoint … committed; bringing the project back
 ```
 
-- **`… starting services: …`:** the services are stopped, paused, or unhealthy, or slower than [`--wait-timeout`](configuration.md#compose). Look at the project:
+- **`… starting services: …`:** the services are stopped, paused, or unhealthy, or slower than [`compose.wait_timeout`](configuration.md#compose). Look at the project:
 
   ```shell
   docker compose ps
@@ -128,7 +128,7 @@ savepoint … committed; bringing the project back
   `STATUS` names the service the wait ran out on: `health: starting` is one still inside its health check, `unhealthy` one that failed it. Fix an `unhealthy` service first; give a slow one more time:
 
   ```shell
-  arcave --log-level debug savepoint create retry --wait-timeout 5m
+  ARCAVE_COMPOSE_WAIT_TIMEOUT=5m arcave --log-level debug savepoint create retry
   ```
 
 - **`… post-capture hook of app-1 failed: exit 1: <its last line of stderr>`:** the hook ran after the project was back and failed; whatever it was to undo (a maintenance switch, a lock) may still be on. Run it by hand with `docker exec`, then fix it. Set its `arcave.hook.post-capture.on-error: continue` if a failure should only warn.
@@ -151,7 +151,7 @@ To take the savepoint despite a failing hook, set `arcave.hook.pre-capture.on-er
 `compose.wait_timeout` elapsed before every service reported healthy. On a rollback that triggers the automatic replay, so a healthy-but-slow project is rolled back for the wrong reason.
 
 ```shell title="Raise the bound for one run"
-arcave rollback latest --wait-timeout 5m
+ARCAVE_COMPOSE_WAIT_TIMEOUT=5m arcave rollback latest
 ```
 
 ```yaml title="Or for the project"

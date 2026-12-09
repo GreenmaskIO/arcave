@@ -10,7 +10,7 @@ keywords: [arcave CLI, command reference, global flags, docker compose, savepoin
 arcave [global flags] <command> [command flags] [arguments]
 ```
 
-Global flags are declared on the root command, so `arcave savepoint create --wait-timeout 5m` and `arcave --wait-timeout 5m savepoint create` are the same run.
+Global flags are declared on the root command, so `arcave savepoint create --log-level debug` and `arcave --log-level debug savepoint create` are the same run.
 
 ## Commands
 
@@ -43,7 +43,7 @@ Short aliases: `savepoint` also answers to `save` and `sp`, every `list` to `ls`
 | `-v`, `--version` | — | *(none)* | Print the version, commit and build date. |
 | `-h`, `--help` | — | *(none)* | Show help for the command. |
 
-The compose provider adds `--wait-timeout`, `--stop-timeout` and `--compose-progress`: see [Flags](../../providers/compose/configuration.md#flags).
+`--provider-progress` says where the provider's own progress goes; every other setting of a provider is a config key with no flag. For the compose provider see [Flags](../../providers/compose/configuration.md#flags).
 
 A flag carrying a **config key** can also be set in `.arcave/config.yaml` or through an `ARCAVE_<KEY>` variable; a changed flag beats the variable, which beats the file, which beats the default. See [Configuration](../configuration.md#precedence).
 

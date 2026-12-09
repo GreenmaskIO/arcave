@@ -4,7 +4,7 @@ description: Podman support, a rollback you can undo, rollbacks without a safety
 keywords: [arcave release notes, 0.1.0-alpha.4, changelog, Podman, Open-Source, Greenmask]
 ---
 
-# arcave 0.1.0-alpha.4
+# v0.1.0-alpha.4
 
 arcave 0.1.0-alpha.4 was released on 2026-11-08. Run arcave on Podman, undo a rollback, and skip the safety snapshot when a rollback has to be fast. arcave now drives compose 5.7.
 

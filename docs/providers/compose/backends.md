@@ -1,23 +1,50 @@
 ---
-title: Backends
+title: Volume backends
 description: How arcave moves and stores savepoint data — fullcopy and cdc for volumes, dedupcopy for container filesystems — which one suits how often you take a savepoint, and what cdc needs.
 keywords: [arcave backends, fullcopy, cdc, dedupcopy, incremental capture, restic, docker compose]
 ---
 
-# Backends
+# Volume backends
 
-## Snapshot backend
+A volume backend is how the data of one volume is stored at a savepoint and written back at a rollback. arcave ships two.
 
-A **snapshot backend** owns the read-and-write pipeline for one volume. arcave ships two:
+| Backend | A savepoint writes | A rollback writes back | Needs |
+|---|---|---|---|
+| `fullcopy` (default) | The whole volume, as one zstd-compressed archive. | The whole volume. | Nothing beyond Docker. |
+| `cdc` | Only the chunks that changed since the last savepoint. | Only the chunks that differ from the savepoint. | Pulls and runs `restic/restic` containers. |
 
-| Backend | How it captures |
+Take `fullcopy` for a small volume or an occasional savepoint. Take `cdc` when the volume is large and you save often: a savepoint then costs what changed, not what the volume holds.
+
+## What a savepoint writes
+
+A service does not rewrite its files whole. Postgres changes a few pages of a table's file; the rest of the file stays as it was. `cdc` cuts every file into chunks, around a megabyte each, and keeps each distinct chunk once, so a savepoint writes only the chunks that are new.
+
+![One volume at three savepoints. fullcopy writes all twelve chunks at every savepoint, thirty-six in all; cdc writes twelve at the first and only the changed two and one at the next, fifteen in all.](../../assets/volume-backends-on-light.svg)
+
+`fullcopy` has no memory of the savepoint before: every savepoint is a complete archive of the volume, and removing one frees exactly its own bytes.
+
+`cdc` keeps one [restic](https://restic.net) repository per volume, beside the savepoints rather than inside one. A savepoint is a list of chunks in it. Removing a savepoint frees nothing by itself; [`arcave gc`](../../reference/cli/gc.md) drops the chunks no savepoint lists any more. See [cdc repositories](internals.md#cdc-repositories).
+
+## What a rollback writes back
+
+The same holds in the other direction. A `fullcopy` rollback clears the volume and unpacks the archive. A `cdc` rollback reads the volume as it stands, compares it with the savepoint chunk by chunk, and writes back only the chunks that differ.
+
+![The volume stands at after-seed and is rolled back to baseline. fullcopy writes all twelve chunks back; cdc writes back the three that differ and leaves the other nine as they are.](../../assets/volume-rollback-on-light.svg)
+
+That is `backends.cdc.restore_mode: incremental`, the default. `wipe` clears the volume and writes it back whole, as `fullcopy` does. See [`backends.cdc`](configuration.md#backendscdc).
+
+## Choosing a backend
+
+| Where | What it sets |
 |---|---|
-| `fullcopy` | One archive per volume per savepoint, streamed through the Docker engine and zstd-compressed. Simple, portable, and every savepoint costs full size, compressed. |
-| `cdc` | Content-defined chunking into a per-volume restic repository that outlives any one savepoint. Only changed chunks are written. |
+| [`snapshot.backend`](configuration.md#snapshot) in `.arcave/config.yaml` | The backend of every volume no label names. `fullcopy` unless set. |
+| [`arcave.backend`](capture_labels.md#the-labels) on a named volume | The backend of that volume. |
+| [`arcave.mounts.fullcopy`, `arcave.mounts.cdc`](capture_labels.md#the-labels) on a service | The backend of the mounts listed. |
+| [`arcave.volume.backend`](capture_labels.md#the-labels) on a service | The backend of the service's binds and anonymous volumes. |
 
-`snapshot.backend` in the config says which backend a **new** savepoint uses, and an `arcave.*` label can pick another one per volume. A rollback reads the backend out of the record it is restoring, so changing the setting never orphans an existing savepoint. See [Configuration](configuration.md#snapshot).
+The choice applies to **new** savepoints. A rollback reads the backend out of the record it is restoring, so changing the setting never orphans an existing savepoint: switch to `cdc` today and still roll back to last week's `fullcopy` savepoints.
 
-Writable layers have a backend of their own, [`writable_layers.backend`](configuration.md#writable_layers): `dedupcopy`, the default, stores the layer data every savepoint shares once; `fullcopy` stores each layer whole.
+A volume backend captures volumes only. Images and containers' writable layers are stored their own way: see [Images and container layers](images_and_layers.md).
 
 ## For the `cdc` backend only
 
@@ -39,3 +66,4 @@ On Docker Desktop for macOS with VirtioFS file sharing, the `cdc` backend can fa
 
 * [Configuration](configuration.md#snapshot) — the `snapshot`, `writable_layers` and `backends` keys.
 * [Capture labels](capture_labels.md) — picking a backend per volume.
+* [Images and container layers](images_and_layers.md) — what is not a volume.

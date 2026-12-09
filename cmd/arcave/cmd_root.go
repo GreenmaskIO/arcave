@@ -257,17 +257,6 @@ func init() {
 		),
 	)
 
-	// The compose bounds are persistent flags on root, next to --log-level, for
-	// the same reason: they are *config keys*, and one viper key can hold exactly
-	// one flag binding. Declared per command they would collide — `savepoint
-	// create` and `rollback` both want --wait-timeout, and whichever init() ran
-	// last would silently own the key for both, so the other command's flag would
-	// parse and then be ignored. Declared once here, every command that restarts
-	// the compose project inherits them and the binding is unambiguous.
-	persistentFlags.Duration("wait-timeout", composeconfig.DefaultWaitTimeout,
-		"How long to wait for services to become healthy after they are started, e.g. 2m or 90s")
-	persistentFlags.Duration("stop-timeout", composeconfig.DefaultStopTimeout,
-		"The least time a container gets to exit on its own before it is killed; a service's stop_grace_period raises it, e.g. 30s")
 	// Unbound, like --session: how one run renders, not what the project is.
 	persistentFlags.StringVar(&progressMode, "progress", "",
 		fmt.Sprintf("How progress is shown: %s (%s on a terminal, else %s), %s (a live tree on stderr), "+
@@ -276,15 +265,14 @@ func init() {
 	persistentFlags.StringVar(&resultFormat, "format", "",
 		fmt.Sprintf("How the result is printed on stdout: %s (%s on a terminal stdout, else %s), %s or %s (env %s)",
 			formatAuto, formatText, formatJSON, formatJSON, formatText, formatEnv))
-	persistentFlags.String("compose-progress", composeconfig.ProgressLog,
-		fmt.Sprintf("Where docker compose's own progress goes: %s (arcave log records), %s (compose's own renderer) or %s",
+	// Named for the provider, not for compose: the provider maps it onto its own key.
+	persistentFlags.String("provider-progress", composeconfig.ProgressLog,
+		fmt.Sprintf("Where the provider's own progress goes: %s (arcave log records), %s (the provider's own renderer) or %s",
 			composeconfig.ProgressLog, composeconfig.ProgressTTY, composeconfig.ProgressQuiet))
 
 	viperBind(cfgViper, persistentFlags, map[string]string{
-		"log-level":        "log.level",
-		"log-format":       "log.format",
-		"wait-timeout":     "compose.wait_timeout",
-		"stop-timeout":     "compose.stop_timeout",
-		"compose-progress": "compose.progress",
+		"log-level":         "log.level",
+		"log-format":        "log.format",
+		"provider-progress": "compose.progress",
 	})
 }
