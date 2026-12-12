@@ -78,7 +78,7 @@ proving arcave restored both named volumes and the anonymous volume together.
 ## How it works
 
 The store is `.arcave/storage/`, and everything this demo writes sits under
-`.arcave/storage/arcave/projects/demo/sessions/00000000-0000-0000-0000-000000000001/compose/arcave-demo/`
+`.arcave/storage/arcave/projects/quickstart/sessions/00000000-0000-0000-0000-000000000001/compose/arcave-demo/`
 — the arcave project (`init` names it after the directory), the `baseline`
 session, and the compose project. Below,
 `<root>` stands for that directory.
