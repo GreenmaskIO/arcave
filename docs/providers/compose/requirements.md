@@ -89,19 +89,19 @@ arcave is tested on projects brought up by `docker compose` through this socket.
 
 ## Container engines
 
-Tested on macOS arm64, 2026-11-02, with arcave's integration suites and a smoke of the built binary
+Tested on macOS arm64, 2026-12-10, with arcave's integration suites and a smoke of the built binary
 (savepoint, change, rollback, compare, gc) over each transport.
 
 | Engine | Version | `fullcopy` | `cdc`, `stdio` | `cdc`, `tcp` | Notes |
 |---|---|---|---|---|---|
-| Docker Desktop | Engine 29.8.2 | ✅ | ✅ | ✅ | |
-| Docker Engine on Linux | 29.8.2, in Docker Desktop's VM | ✅ | ✅ | ✅ | `network_mode: auto` picks the host network |
+| Docker Desktop | Engine 29.8.2 | ✅ | ✅ | ✅ | `cdc`, `tcp` as of 2026-11-02 |
+| Docker Engine on Linux | 29.9.2, Ubuntu 26.04 in Lima | ✅ | ✅ | ✅ | |
 | Docker Engine, rootless | 29.6.2, Ubuntu 26.04 in Lima | ✅ | ✅ | ✅ | |
 | Colima | 0.10.3, dockerd 29.5.2 | ✅ | ✅ | ✅ | |
 | OrbStack | 2.2.5, Engine 29.8.2 | ✅ | ✅ | ✅ | |
-| Podman, rootless and rootful | 6.1.4 | ✅ | ✅ | ✅ | retested 2026-11-03 on `podman machine`, behind TLS and mutual TLS 2026-11-06, older versions not tested; what Podman does not store — `sysctls`, a fixed address, `domainname` — is not put back: see [Some compose settings do not survive a rollback](rollback_and_deployment.md#some-compose-settings-do-not-survive-a-rollback) |
+| Podman, rootless and rootful | 6.1.4 | ✅ | ✅ | ✅ | on `podman machine`; behind TLS and mutual TLS 2026-11-06; older versions not tested; what Podman does not store — `sysctls`, a fixed address, `domainname` — is not put back: see [Some compose settings do not survive a rollback](rollback_and_deployment.md#some-compose-settings-do-not-survive-a-rollback) |
 
-Speed of a first backup and a full restore of 1 GiB, in seconds — `stdio` against `tcp`. `stdio` is bound by
+Measured 2026-11-02. Speed of a first backup and a full restore of 1 GiB, in seconds — `stdio` against `tcp`. `stdio` is bound by
 how fast the engine streams a `docker exec`, `tcp` by its network. The Podman rows measure the transport only:
 
 | Engine | backup, `stdio` / `tcp` | restore, `stdio` / `tcp` |
