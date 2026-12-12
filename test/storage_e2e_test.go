@@ -154,7 +154,7 @@ func runStorageE2E(t *testing.T, target storageTarget, backend storageE2EBackend
 	env := target.env
 	if encrypted {
 		arcaveProject += "-encrypted"
-		identity, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
+		identity, err := age.GenerateHybridIdentity()
 		require.NoError(t, err)
 		env = append(slices.Clone(env), "ARCAVE_ENCRYPTION_KEY="+identity.String())
 	}

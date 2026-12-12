@@ -17,22 +17,28 @@
 package storekey
 
 import (
+	"errors"
 	"fmt"
 
-	"filippo.io/age"
+	"github.com/greenmaskio/storages/encrypted"
 
 	"github.com/greenmaskio/arcave/internal/model"
 )
 
 // ParseKey parses a store key; none, or a malformed one, is model.ErrInvalidStoreKey, its
 // text left out.
-func ParseKey(key string) (*age.X25519Identity, error) {
+func ParseKey(key string) (encrypted.Key, error) {
 	if key == "" {
-		return nil, fmt.Errorf("%w: none set", model.ErrInvalidStoreKey)
+		return encrypted.Key{}, fmt.Errorf("%w: none set", model.ErrInvalidStoreKey)
 	}
-	identity, err := age.ParseX25519Identity(key)
+	storeKey, err := encrypted.ParseKey(key)
+	if errors.Is(err, encrypted.ErrInvalidKey) {
+		return encrypted.Key{}, fmt.Errorf(
+			"%w: not an age secret key (AGE-SECRET-KEY-PQ-1… or AGE-SECRET-KEY-1…): %w", model.ErrInvalidStoreKey, err,
+		)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: not an age X25519 identity", model.ErrInvalidStoreKey)
+		return encrypted.Key{}, fmt.Errorf("parse store key: %w", err)
 	}
-	return identity, nil
+	return storeKey, nil
 }

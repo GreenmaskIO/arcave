@@ -21,8 +21,8 @@ import (
 	"log/slog"
 	"os"
 
-	"filippo.io/age"
 	"github.com/greenmaskio/storages"
+	"github.com/greenmaskio/storages/encrypted"
 	"github.com/rs/zerolog/log"
 
 	"github.com/greenmaskio/arcave/internal/config"
@@ -355,7 +355,7 @@ func openArcaveProject(
 	var (
 		plain    storages.Storager
 		store    storages.Storager
-		identity *age.X25519Identity
+		storeKey encrypted.Key
 		err      error
 	)
 	if plain, err = storefactory.ArcaveProject(root, model.ArcaveProjectName(cfg.Project.Name)); err != nil {
@@ -371,19 +371,19 @@ func openArcaveProject(
 			writeAdmission: fixedAdmission{admission: storekey.NewPlainAdmission(markers)},
 		}, nil
 	}
-	if identity, err = storekey.ParseKey(cfg.Encryption.Key); err != nil {
+	if storeKey, err = storekey.ParseKey(cfg.Encryption.Key); err != nil {
 		return openedArcaveProject{}, newStoreKeyError(err)
 	}
 	contents := arcaveProjectContents{store: plain}
-	if err = storekey.RequireEncrypted(ctx, markers, contents, identity); err != nil {
+	if err = storekey.RequireEncrypted(ctx, markers, contents, storeKey); err != nil {
 		return openedArcaveProject{}, newStoreKeyError(err)
 	}
-	if store, err = storefactory.Encrypt(plain, identity, storeLogger); err != nil {
+	if store, err = storefactory.Encrypt(plain, storeKey, storeLogger); err != nil {
 		return openedArcaveProject{}, err
 	}
 	return openedArcaveProject{
 		store:          store,
-		writeAdmission: fixedAdmission{admission: storekey.NewEncryptedAdmission(markers, contents, identity)},
+		writeAdmission: fixedAdmission{admission: storekey.NewEncryptedAdmission(markers, contents, storeKey)},
 	}, nil
 }
 

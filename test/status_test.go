@@ -359,9 +359,9 @@ func TestStatus_StoreUnreadable(t *testing.T) {
 	t.Parallel()
 
 	// Arrange: the project is marked for one key, and status runs with another.
-	marking, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
+	marking, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
-	reading, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
+	reading, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 	env := newStatusEnv(t, "ARCAVE_ENCRYPTION_KEY="+marking.String())
 	env.run(t, "savepoint", "create", "sp1")

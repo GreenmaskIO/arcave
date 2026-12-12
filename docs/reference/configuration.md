@@ -221,7 +221,7 @@ Encrypts everything arcave writes to the store, on the host, before it leaves it
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `encryption.enabled` | bool | `false` | Encrypt the store. |
-| `encryption.key` | string | `""` | **Secret.** The [age](https://age-encryption.org) identity every object is encrypted to, `AGE-SECRET-KEY-1…`. Read from `ARCAVE_ENCRYPTION_KEY` in any project, file or no file. An encrypted store refuses to open without it; a plain one ignores it. |
+| `encryption.key` | string | `""` | **Secret.** The [age](https://age-encryption.org) secret key every object is encrypted to: `AGE-SECRET-KEY-PQ-1…` as `age-keygen` makes it, or an older `AGE-SECRET-KEY-1…`. Read from `ARCAVE_ENCRYPTION_KEY` in any project, file or no file. An encrypted store refuses to open without it; a plain one ignores it. |
 
 ```yaml
 encryption:
@@ -229,12 +229,15 @@ encryption:
 ```
 
 ```shell
-export ARCAVE_ENCRYPTION_KEY=AGE-SECRET-KEY-1…
+age-keygen -o key.txt
+export ARCAVE_ENCRYPTION_KEY="$(grep AGE-SECRET-KEY key.txt)"
 ```
 
-To encrypt a store: make a key with `age-keygen`, export it as `ARCAVE_ENCRYPTION_KEY=AGE-SECRET-KEY-1…`, and set `encryption.enabled: true` in `.arcave/config.yaml`. [`arcave init`](cli/init.md) writes no `encryption` section; the key stays in the environment, which beats a `key:` line in the file.
+To encrypt a store: make a key with `age-keygen`, export it as `ARCAVE_ENCRYPTION_KEY`, and set `encryption.enabled: true` in `.arcave/config.yaml`. [`arcave init`](cli/init.md) writes no `encryption` section; the key stays in the environment, which beats a `key:` line in the file.
 
 **The key is yours; arcave keeps no copy of it.** The store holds only its public half, in `projects/<project>/encryption.json`, which the first encrypted command that writes to the store puts there — a reading one, `status` or `savepoint list` say, never does. Every host sharing the store needs the same key. Each arcave project is encrypted to one key; every session and compose project of it shares it, so a fork copies encrypted objects as they are.
+
+**A store keeps the key it was first written with.** Switching an X25519 store to a post-quantum key is a different key, refused; there is no re-encryption. A post-quantum key adds about 1.6 KiB to every stored object.
 
 **Lose the key and the store is lost**, as with age and restic. There is no recovery key. Every object is a standard age file, so `age -d -i` decrypts one by hand with the key.
 

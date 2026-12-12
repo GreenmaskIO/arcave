@@ -123,7 +123,7 @@ Error: `the current session no longer exists`
 * `the store is encrypted to another key`
 * `the store is encrypted`
 
-Each is refused before anything is stopped. Export the key the store was encrypted to as `ARCAVE_ENCRYPTION_KEY`, in the form `AGE-SECRET-KEY-1…`, and keep `encryption.enabled: true` in the config. A lost key can't be recovered. See [`encryption`](configuration.md#encryption).
+Each is refused before anything is stopped. Export the key the store was encrypted to as `ARCAVE_ENCRYPTION_KEY`, in the form `AGE-SECRET-KEY-PQ-1…` as `age-keygen` makes it, or an older `AGE-SECRET-KEY-1…`, and keep `encryption.enabled: true` in the config. A lost key can't be recovered. See [`encryption`](configuration.md#encryption).
 
 ## Turning encryption on for a project with data
 
