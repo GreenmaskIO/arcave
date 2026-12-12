@@ -442,7 +442,6 @@ func TestParseLockVolume(t *testing.T) {
 	}{
 		{name: "every label reads back"},
 		{name: "a blank host reads", drop: string(labelHost)},
-		{name: "a blank session reads as none", drop: string(labelSession)},
 		{name: "no claim", drop: string(labelClaim), wantErr: string(labelClaim)},
 		{name: "no operation", drop: string(labelOperation), wantErr: string(labelOperation)},
 		{name: "a pid that is no number", set: map[string]string{string(labelPID): "x"}, wantErr: string(labelPID)},
@@ -469,11 +468,8 @@ func TestParseLockVolume(t *testing.T) {
 			}
 			require.NoError(t, err)
 			want := valid
-			switch tt.drop {
-			case string(labelHost):
+			if tt.drop == string(labelHost) {
 				want.Holder.Host = ""
-			case string(labelSession):
-				want.Holder.Session = model.SessionID{}
 			}
 			assert.Equal(t, want, parsed)
 		})
@@ -482,30 +478,3 @@ func TestParseLockVolume(t *testing.T) {
 
 // baselineSession is the default session, as the first savepoint create records it.
 var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
-
-// A down before the default session is created holds the lock with no session: it labels none and
-// reads back as none.
-func TestLockVolume_Labels_NoSession(t *testing.T) {
-	// Arrange
-	volume := lockVolume{
-		ComposeProject: testComposeProject,
-		Claim:          "019ae000-0000-7000-8000-000000000001",
-		Holder: model.ComposeProjectLockHolder{
-			Operation:     model.ComposeProjectLockOperationGarbageCollect,
-			Host:          "laptop",
-			PID:           42,
-			ArcaveVersion: "v0.1.0",
-			ArcaveProject: "demo-arcave",
-			AcquiredAt:    testAcquiredAt,
-		},
-	}
-
-	// Act
-	labels := volume.Labels()
-	parsed, err := parseLockVolume(labels)
-
-	// Assert
-	require.NoError(t, err)
-	assert.Empty(t, labels[string(labelSession)])
-	assert.Equal(t, volume, parsed)
-}

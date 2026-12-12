@@ -46,8 +46,7 @@ type DownDeps struct {
 	Head headMarkerClearer
 	// Sessions names Session in the result.
 	Sessions sessionLookup
-	// Session is the session the down runs in; zero for a default session not created yet, which
-	// owns no environment.
+	// Session is the session the down runs in.
 	Session        model.SessionID
 	ArcaveProject  model.ArcaveProjectName
 	ComposeProject model.DockerComposeProjectName
@@ -108,7 +107,7 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 	if err != nil {
 		return model.DownResult{}, err
 	}
-	session, err := s.readSession(ctx)
+	session, err := workflow.ReadSessionRef(ctx, s.sessions, s.session)
 	if err != nil {
 		return model.DownResult{}, err
 	}
@@ -151,14 +150,6 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 		RemovedTags:     removedTags,
 		Notices:         slices.Concat(networkNotices, markerNotices, headNotices, tagNotices),
 	}, nil
-}
-
-// readSession names the session the down runs in; the default one not created yet by its name alone.
-func (s *DownService) readSession(ctx context.Context) (model.SessionRef, error) {
-	if s.session.IsNil() {
-		return model.SessionRef{Name: model.DefaultSessionName}, nil
-	}
-	return workflow.ReadSessionRef(ctx, s.sessions, s.session)
 }
 
 // requireDownMarker refuses a down while an inflight marker stands: another compose project's

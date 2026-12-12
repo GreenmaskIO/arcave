@@ -74,8 +74,6 @@ var (
 	// ErrSessionNameTaken reports a name another session of the arcave project
 	// already carries.
 	ErrSessionNameTaken = errors.New("session name is already taken")
-	// ErrDefaultSessionDelete refuses to delete the default session, unless forced.
-	ErrDefaultSessionDelete = errors.New("the default session cannot be deleted")
 	// ErrDefaultSessionAbsent reports a default session no savepoint create has created yet.
 	ErrDefaultSessionAbsent = errors.New("no savepoint has been taken in the default session yet")
 	// ErrSessionTreeOccupied refuses a fork into a tree that already holds anything, or a copy

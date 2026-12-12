@@ -80,7 +80,7 @@ func TestSessionCreateHandler_SessionCreate(t *testing.T) {
 }
 
 func TestSessionRemoveHandler_SessionRemove(t *testing.T) {
-	refused := model.ErrDefaultSessionDelete
+	refused := model.ErrCurrentSessionDelete
 	tests := []struct {
 		name        string
 		req         model.RemoveSessionRequest

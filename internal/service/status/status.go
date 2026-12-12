@@ -190,7 +190,8 @@ func (s *Service) readHead(
 	case !found || marker.ArcaveProject != s.arcaveProject:
 		return nil, nil, nil
 	}
-	if _, held := model.FindSessionByID(view.sessions, marker.Session.ID.String()); view.sessionsRead && !held {
+	_, held := model.FindSessionByID(view.sessions, marker.Session.ID.String())
+	if view.sessionsRead && !held {
 		return nil, &marker, nil
 	}
 	return &model.HeadStatus{
@@ -213,12 +214,14 @@ func (s *Service) readStoreView(
 			storeUnreadable: newUnreadable(model.StatusUnreadableStore, err),
 		}, nil
 	}
+	var (
+		session           *model.SessionRef
+		sessionUnreadable *model.StatusUnreadable
+	)
 	sessions, listErr := s.newSessionReader(store).ListSessions(ctx)
 	if listErr != nil {
-		listErr = fmt.Errorf("listing sessions: %w", listErr)
-	}
-	session, sessionUnreadable, err := s.readResolvedSession(ctx, sessionref.Listed(sessions), listErr, ref)
-	if err != nil {
+		sessionUnreadable = newUnreadable(model.StatusUnreadableSession, fmt.Errorf("listing sessions: %w", listErr))
+	} else if session, sessionUnreadable, err = s.readResolvedSession(ctx, sessions, ref); err != nil {
 		return storeView{}, err
 	}
 	savepoint, err := s.readDeployedSavepoint(ctx, store, deployment)
@@ -233,16 +236,13 @@ func (s *Service) readStoreView(
 	}, nil
 }
 
-// readResolvedSession resolves ref among sessions as every command does, listErr being why they did
-// not list. A ref naming no session, several, or a keyword is the user's to fix and the error; any
-// other failure is one thing the status could not read. The default not created yet is named alone.
+// readResolvedSession resolves ref among sessions as every command does. A ref naming no session,
+// several, or a keyword is the user's to fix and the error; any other failure is one thing the
+// status could not read. The default not created yet is named alone.
 func (s *Service) readResolvedSession(
-	ctx context.Context, sessions sessionref.Listed, listErr error, ref string,
+	ctx context.Context, sessions []model.Session, ref string,
 ) (*model.SessionRef, *model.StatusUnreadable, error) {
-	if listErr != nil {
-		return nil, newUnreadable(model.StatusUnreadableSession, listErr), nil
-	}
-	session, err := sessionref.Resolve(ctx, sessions, s.current, ref)
+	session, err := sessionref.Resolve(ctx, sessionref.Listed(sessions), s.current, ref)
 	if errors.Is(err, model.ErrDefaultSessionAbsent) {
 		return &model.SessionRef{Name: model.DefaultSessionName}, nil, nil
 	}

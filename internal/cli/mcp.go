@@ -250,8 +250,8 @@ const (
 		"session_set (or pass session) and then rollback to one of its savepoints. A fork holds the project " +
 		"lock for its whole copy, so every other tool fails with a lock error until it finishes."
 	descSessionRemove = "Remove a session and every savepoint it holds, permanently. A compose project " +
-		"running from it is left as it is. The default session (baseline) is deleted only with force; the next savepoint_create makes it anew. The current " +
-		"session, and the one this server is pinned to, are refused unless force is set, which also resets the current session to baseline; force " +
+		"running from it is left as it is. The default session (baseline) goes like any other; the next savepoint_create makes it anew. The current " +
+		"session (baseline when none is set), and the one this server is pinned to, are refused unless force is set, which also resets the current session to baseline; force " +
 		"likewise removes a tree whose fork still looks alive — only when no fork is running."
 	descSessionSet = "Make a session the current one, by name or id: every later tool call that is given " +
 		"no session works in it — and so do the user's own arcave commands in this project directory, " +
@@ -357,6 +357,10 @@ func (h *MCPHandler) listSavepointsMCP(ctx context.Context, _ *mcpsdk.CallToolRe
 		return nil, listOutput{}, err
 	}
 	svc, release, err := h.openSavepointStoreService(ctx, in.ComposeProject, in.Session)
+	if errors.Is(err, model.ErrDefaultSessionAbsent) {
+		// The default session not created yet holds no savepoint.
+		return nil, listOutput{Savepoints: []model.Savepoint{}}, nil
+	}
 	if err != nil {
 		return nil, listOutput{}, err
 	}
@@ -645,7 +649,7 @@ func (h *MCPHandler) createSessionMCP(ctx context.Context, _ *mcpsdk.CallToolReq
 // sessionRemoveInput is session_remove's input schema.
 type sessionRemoveInput struct {
 	Session string `json:"session" jsonschema:"the session to remove, by name or id; a tree without a record by id only"`
-	Force   bool   `json:"force,omitempty" jsonschema:"also remove the default session, remove the current session, resetting the current session to baseline, or a tree whose fork still looks alive"`
+	Force   bool   `json:"force,omitempty" jsonschema:"also remove the current session, resetting the current session to baseline, the pinned one, or a tree whose fork still looks alive"`
 }
 
 // removeSessionMCP removes a session and reports the bytes it freed.

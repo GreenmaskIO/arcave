@@ -38,9 +38,8 @@ type ComposeProjectLockHolder struct {
 	PID           int
 	ArcaveVersion string
 	ArcaveProject ArcaveProjectName
-	// Session is zero for a down run before the default session is created.
-	Session    SessionID
-	AcquiredAt time.Time
+	Session       SessionID
+	AcquiredAt    time.Time
 }
 
 // ComposeProjectLocker takes one compose project's lock on its daemon, which every arcave reaching
@@ -65,14 +64,10 @@ type ComposeProjectLockedError struct {
 }
 
 func (m *ComposeProjectLockedError) Error() string {
-	session := ""
-	if !m.Holder.Session.IsNil() {
-		session = ", session " + m.Holder.Session.String()
-	}
 	return fmt.Sprintf("compose project %s is locked on the daemon by %s on %s (pid %d), "+
-		"arcave project %s%s, since %s",
+		"arcave project %s, session %s, since %s",
 		m.ComposeProject, m.Holder.Operation, m.Holder.Host, m.Holder.PID,
-		m.Holder.ArcaveProject, session, m.Holder.AcquiredAt.Format(time.RFC3339))
+		m.Holder.ArcaveProject, m.Holder.Session, m.Holder.AcquiredAt.Format(time.RFC3339))
 }
 
 // Is lets errors.Is match ErrComposeProjectLocked.

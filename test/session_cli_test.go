@@ -76,8 +76,8 @@ func TestSession_CurrentSessionErrors_NameTheCLIFix(t *testing.T) {
 }
 
 // Before the first savepoint create the default session does not exist: the listings are empty, the
-// current session is named alone, and what needs a savepoint says how to take one. Nothing reaches
-// a daemon.
+// current session is named alone, what needs the session says how to take a savepoint, and its name
+// names no session. Nothing reaches a daemon.
 func TestSession_BeforeTheFirstSavepoint(t *testing.T) {
 	t.Parallel()
 
@@ -103,6 +103,7 @@ func TestSession_BeforeTheFirstSavepoint(t *testing.T) {
 	current := string(run("session", "current", "--format", "text"))
 	rollback := refused("rollback", "-p", "demo", "latest")
 	removedSavepoint := refused("savepoint", "remove", "-p", "demo", "v1")
+	down := refused("down", "-p", "demo", "--force")
 	removed := refused("session", "remove", model.DefaultSessionName)
 
 	// Assert
@@ -111,7 +112,8 @@ func TestSession_BeforeTheFirstSavepoint(t *testing.T) {
 	assert.Equal(t, "Session baseline (not created yet) · current (default session)\n", current)
 	assert.Contains(t, rollback, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")
 	assert.Contains(t, removedSavepoint, model.ErrDefaultSessionAbsent.Error())
-	assert.Contains(t, removed, model.ErrDefaultSessionAbsent.Error())
+	assert.Contains(t, down, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")
+	assert.Contains(t, removed, model.ErrSessionNotFound.Error())
 	assert.NoDirExists(t, filepath.Join(env.storeDir(), "projects", env.arcaveProject, "sessions"),
 		"nothing was written")
 }

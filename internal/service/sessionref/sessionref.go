@@ -17,7 +17,6 @@ package sessionref
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/rs/zerolog"
@@ -43,7 +42,7 @@ type CurrentSessionReader interface {
 
 // Resolve finds the session ref names: by name first, then by id. "" is the current session, or the
 // default when no pointer is set; a pointer to a deleted session, a default not created yet and a
-// keyword ref are refused.
+// keyword ref are refused. A ref naming the default not created yet names no session.
 func Resolve(
 	ctx context.Context, sessions SessionLister, current CurrentSessionReader, ref string,
 ) (model.Session, error) {
@@ -64,7 +63,7 @@ func ResolveCurrent(
 		if err != nil {
 			return model.Session{}, model.CurrentSessionSource{}, err
 		}
-		session, err := findSessionByRef(listed, ref.Ref)
+		session, err := model.FindSessionByRef(listed, ref.Ref)
 		if err != nil {
 			return model.Session{}, model.CurrentSessionSource{}, err
 		}
@@ -101,34 +100,14 @@ func ResolveCurrent(
 	return model.Session{}, model.CurrentSessionSource{}, NewCurrentNotFoundError(id)
 }
 
-// findSessionByRef finds the session ref names among sessions; the default named before it is
-// created is model.ErrDefaultSessionAbsent, as when no ref names it.
-func findSessionByRef(sessions []model.Session, ref string) (model.Session, error) {
-	session, err := model.FindSessionByRef(sessions, ref)
-	if errors.Is(err, model.ErrSessionNotFound) && ref == model.DefaultSessionName {
-		return model.Session{}, model.ErrDefaultSessionAbsent
-	}
-	return session, err
-}
-
 // FindOverridden is the session the pointer, else the default, names among sessions, when a flag or
 // the environment chose another; nil when it is chosen, the pointer cannot be read or followed, or
 // the default is not created yet.
 func FindOverridden(
 	ctx context.Context, sessions []model.Session, current CurrentSessionReader, chosen model.SessionID,
 ) *model.SessionRef {
-	id, found, err := ReadCurrent(ctx, current)
+	session, err := findUnoverridden(ctx, sessions, current)
 	if err != nil {
-		zerolog.Ctx(ctx).Debug().Err(err).Msg("the overridden session is unknown")
-		return nil
-	}
-	var session model.Session
-	if found {
-		if session, found = model.FindSessionByID(sessions, id.String()); !found {
-			zerolog.Ctx(ctx).Debug().Err(NewCurrentNotFoundError(id)).Msg("the overridden session is unknown")
-			return nil
-		}
-	} else if session, err = FindDefault(sessions); err != nil {
 		zerolog.Ctx(ctx).Debug().Err(err).Msg("the overridden session is unknown")
 		return nil
 	}
@@ -139,6 +118,24 @@ func FindOverridden(
 		ID:   session.ID,
 		Name: session.Name,
 	}
+}
+
+// findUnoverridden is the session a command naming none works in: the pointer's, else the default.
+func findUnoverridden(
+	ctx context.Context, sessions []model.Session, current CurrentSessionReader,
+) (model.Session, error) {
+	id, found, err := ReadCurrent(ctx, current)
+	if err != nil {
+		return model.Session{}, err
+	}
+	if !found {
+		return FindDefault(sessions)
+	}
+	session, found := model.FindSessionByID(sessions, id.String())
+	if !found {
+		return model.Session{}, NewCurrentNotFoundError(id)
+	}
+	return session, nil
 }
 
 // FindDefault finds the default session among sessions; model.ErrDefaultSessionAbsent when no

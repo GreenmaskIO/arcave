@@ -53,8 +53,9 @@ func TestSessionService_RemoveSession_SessionLock(t *testing.T) {
 			locker := &mockLocker{}
 			expectLock(locker)
 			repo := &mockSessionRepo{}
+			// Twice: to resolve the ref, and, with no pointer, to tell the default.
 			repo.On("ListSessions", mock.Anything).
-				Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+				Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 			sessionLocker := &mockSessionLocker{}
 			grantedLock := &mockGrantedSessionLock{}
 			sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionRemove).Return(grantedLock, tt.lockErr).Once()

@@ -743,8 +743,9 @@ func TestSessionService_RemoveSession(t *testing.T) {
 	locker := &mockLocker{}
 	acquire := locker.On("Acquire", mock.Anything).Return(nil).Once()
 	repo := &mockSessionRepo{}
+	// Twice: to resolve the ref, and, with no pointer, to tell the default.
 	load := repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 	sessionLocker := &mockSessionLocker{}
 	grantedLock := &mockGrantedSessionLock{}
 	lock := sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionRemove).Return(grantedLock, nil).Once()
@@ -790,19 +791,19 @@ func TestSessionService_RemoveSession_Refused(t *testing.T) {
 		check func(t *testing.T, err error)
 	}{
 		{
-			name: "the default session",
+			name: "the default session with no pointer: the current one",
 			ref:  "baseline",
 			setup: func(repo *mockSessionRepo) {
-				repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+				repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Twice()
 			},
-			check: func(t *testing.T, err error) { require.ErrorIs(t, err, model.ErrDefaultSessionDelete) },
+			check: func(t *testing.T, err error) { require.ErrorIs(t, err, model.ErrCurrentSessionDelete) },
 		},
 		{
 			name: "a session that cannot be measured",
 			ref:  "exp",
 			setup: func(repo *mockSessionRepo) {
 				repo.On("ListSessions", mock.Anything).
-					Return([]model.Session{sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+					Return([]model.Session{sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 				repo.On("SessionSize", mock.Anything, demoSession).Return(int64(0), errSessionSize).Once()
 			},
 			check: func(t *testing.T, err error) { require.ErrorIs(t, err, errSessionSize) },
@@ -857,6 +858,8 @@ func TestSessionService_RemoveSession_Uncommitted(t *testing.T) {
 			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 			repo.On("ListUncommittedSessions", mock.Anything).Return([]model.SessionID{demoSession}, nil).Once()
 			if tt.wantErr == nil {
+				// With no pointer, the default is told apart from the tree.
+				repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 				repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 				expectSessionDeleted(repo, demoSession)
 			}
@@ -1138,25 +1141,49 @@ func TestSessionService_RemoveSession_NotCurrentKeepsThePointer(t *testing.T) {
 
 // A forced remove takes the default whole, its record too, and clears the pointer naming it: the
 // next savepoint create makes it anew.
-func TestSessionService_RemoveSession_ForcedDefault(t *testing.T) {
-	// Arrange
-	locker := &mockLocker{}
-	expectLock(locker)
-	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
-	repo.On("SessionSize", mock.Anything, baselineSession).Return(int64(10), nil).Once()
-	expectSessionDeleted(repo, baselineSession)
-	pointer := pointerAt(baselineSession)
-	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: pointer, Sessions: repo, Locker: locker})
+// The default session is removed as any other: refused only while it is the current one, which it
+// is with no pointer.
+func TestSessionService_RemoveSession_Default(t *testing.T) {
+	exp := sessionRecord(demoSession, "exp", sessionNow)
+	tests := []struct {
+		name    string
+		pointer *fakePointer
+		force   bool
+		// lists counts the listings: the ref's, and with no pointer the default's.
+		lists int
+		// wantPointer is the pointer left; nil for none.
+		wantPointer *model.SessionID
+	}{
+		{name: "forced, the pointer naming it: the pointer is cleared", pointer: pointerAt(baselineSession),
+			force: true, lists: 1},
+		{name: "forced, no pointer: nothing to clear", pointer: &fakePointer{}, force: true, lists: 2},
+		{name: "the pointer naming another: not forced", pointer: pointerAt(demoSession), lists: 1,
+			wantPointer: &demoSession},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			locker := &mockLocker{}
+			expectLock(locker)
+			repo := &mockSessionRepo{}
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord, exp}, nil).Times(tt.lists)
+			repo.On("SessionSize", mock.Anything, baselineSession).Return(int64(10), nil).Once()
+			expectSessionDeleted(repo, baselineSession)
+			svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: tt.pointer,
+				Sessions: repo, Locker: locker})
 
-	// Act
-	got, err := svc.RemoveSession(context.Background(), model.RemoveSessionRequest{Session: model.DefaultSessionName, Force: true})
+			// Act
+			got, err := svc.RemoveSession(context.Background(),
+				model.RemoveSessionRequest{Session: model.DefaultSessionName, Force: tt.force})
 
-	// Assert
-	require.NoError(t, err)
-	assert.Equal(t, model.RemoveSessionResponse{Session: baselineSession, Removed: true, FreedBytes: 10}, got)
-	assert.Nil(t, pointer.id)
-	repo.AssertExpectations(t)
+			// Assert
+			require.NoError(t, err)
+			assert.Equal(t, model.RemoveSessionResponse{Session: baselineSession, Removed: true, FreedBytes: 10}, got)
+			assert.Equal(t, tt.wantPointer, tt.pointer.id)
+			repo.AssertExpectations(t)
+			locker.AssertExpectations(t)
+		})
+	}
 }
 
 func TestSessionService_ListSessions_MarksTheCurrentSession(t *testing.T) {
@@ -1372,7 +1399,7 @@ func TestSessionService_RemoveSession_DeleteFailure(t *testing.T) {
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 	repo.On("DeleteSession", mock.Anything, demoSession).Return(errDelete).Once()
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo, Locker: locker})
@@ -1514,11 +1541,8 @@ func TestSessionService_CurrentSession(t *testing.T) {
 		sessions []model.Session
 		// unlisted is a resolve that reads no session record.
 		unlisted bool
-		// listedAgain is a default not created yet, named by an override: listed again for what it
-		// overrides.
-		listedAgain bool
-		want        model.CurrentSession
-		wantErr     error
+		want     model.CurrentSession
+		wantErr  error
 	}{
 		{
 			name:    "no ref, no pointer: the default",
@@ -1538,18 +1562,11 @@ func TestSessionService_CurrentSession(t *testing.T) {
 			},
 		},
 		{
-			name:        "--session names the default not created yet: its name alone, the pointer overridden",
-			ref:         model.CurrentSessionRef{Ref: model.DefaultSessionName, Source: model.SessionRefSourceFlag},
-			pointer:     pointerAt(demoSession),
-			sessions:    []model.Session{exp},
-			listedAgain: true,
-			want: model.CurrentSession{
-				Session: model.Session{Name: model.DefaultSessionName},
-				CurrentSource: model.CurrentSessionSource{
-					Source:    model.SessionRefSourceFlag,
-					Overrides: &model.SessionRef{ID: demoSession, Name: "exp"},
-				},
-			},
+			name:     "--session names the default not created yet: no such session",
+			ref:      model.CurrentSessionRef{Ref: model.DefaultSessionName, Source: model.SessionRefSourceFlag},
+			pointer:  pointerAt(demoSession),
+			sessions: []model.Session{exp},
+			wantErr:  model.ErrSessionNotFound,
 		},
 		{
 			name:    "no ref: the pointer",
@@ -1588,11 +1605,7 @@ func TestSessionService_CurrentSession(t *testing.T) {
 				if sessions == nil {
 					sessions = []model.Session{baselineSessionRecord, exp}
 				}
-				lists := 1
-				if tt.listedAgain {
-					lists = 2
-				}
-				repo.On("ListSessions", mock.Anything).Return(sessions, nil).Times(lists)
+				repo.On("ListSessions", mock.Anything).Return(sessions, nil).Once()
 			}
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: tt.pointer, Sessions: repo})
 

@@ -70,7 +70,7 @@ func newMCPFactories() cli.MCPFactories {
 func mcpSavepointServiceFactory(
 	ctx context.Context, composeProject, sessionRef string,
 ) (cli.MCPSavepointService, func(), error) {
-	return openMCPSavepointService(ctx, composeProject, sessionRef, absentDefaultRefuse)
+	return openMCPSavepointService(ctx, composeProject, sessionRef, false)
 }
 
 // mcpSavepointCreateServiceFactory is mcpSavepointServiceFactory for savepoint_create, which
@@ -78,16 +78,16 @@ func mcpSavepointServiceFactory(
 func mcpSavepointCreateServiceFactory(
 	ctx context.Context, composeProject, sessionRef string,
 ) (cli.MCPSavepointService, func(), error) {
-	return openMCPSavepointService(ctx, composeProject, sessionRef, absentDefaultCreate)
+	return openMCPSavepointService(ctx, composeProject, sessionRef, true)
 }
 
-// openMCPSavepointService wires the savepoint workflows for one tool call, absent saying what a
-// default session not created yet does.
+// openMCPSavepointService wires the savepoint workflows for one tool call; createDefault creates the
+// default session not created yet.
 func openMCPSavepointService(
-	ctx context.Context, composeProject, sessionRef string, absent absentDefault,
+	ctx context.Context, composeProject, sessionRef string, createDefault bool,
 ) (cli.MCPSavepointService, func(), error) {
 	var opened utils.Closers
-	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, absent,
+	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, createDefault,
 		model.DockerComposeProjectName(composeProject), &opened)
 	if err != nil {
 		opened.Release(ctx)

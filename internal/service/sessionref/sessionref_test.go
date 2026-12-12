@@ -102,8 +102,8 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// The default, which the first savepoint create creates, is absent before it, whether no ref or its
-// name names it; any other name is not found.
+// The default, which the first savepoint create creates, is absent before it when no ref names a
+// session; its name, like any other, names no session.
 func TestResolve_DefaultAbsent(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -111,7 +111,7 @@ func TestResolve_DefaultAbsent(t *testing.T) {
 		wantErr error
 	}{
 		{name: "no ref", ref: "", wantErr: model.ErrDefaultSessionAbsent},
-		{name: "by its name", ref: model.DefaultSessionName, wantErr: model.ErrDefaultSessionAbsent},
+		{name: "by its name", ref: model.DefaultSessionName, wantErr: model.ErrSessionNotFound},
 		{name: "another name", ref: "feat", wantErr: model.ErrSessionNotFound},
 	}
 	for _, tt := range tests {

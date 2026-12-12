@@ -209,12 +209,6 @@ func TestSessionFixError(t *testing.T) {
 		wantMCP string
 	}{
 		{
-			name:    "the default session",
-			err:     model.ErrDefaultSessionDelete,
-			wantCLI: "; pass --force to delete it, every savepoint it holds included; the next savepoint create makes it anew",
-			wantMCP: "; pass force to delete it, every savepoint it holds included; the next savepoint_create makes it anew",
-		},
-		{
 			name:    "the default session not created yet",
 			err:     fmt.Errorf("resolve session: %w", model.ErrDefaultSessionAbsent),
 			wantCLI: "; take one with 'arcave savepoint create'",

@@ -53,7 +53,7 @@ func runRollback(cmd *cobra.Command, args []string) error {
 	var opened utils.Closers
 	defer opened.Release(ctx)
 
-	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, absentDefaultRefuse, composeProject, &opened)
+	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, false, composeProject, &opened)
 	if err != nil {
 		return err
 	}

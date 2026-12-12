@@ -63,12 +63,8 @@ type lockVolume struct {
 	Holder model.ComposeProjectLockHolder
 }
 
-// Labels spells the claim out as its volume's labels; a holder in no session leaves its label blank.
+// Labels spells the claim out as its volume's labels.
 func (m lockVolume) Labels() map[string]string {
-	session := ""
-	if !m.Holder.Session.IsNil() {
-		session = m.Holder.Session.String()
-	}
 	return map[string]string{
 		string(labelComposeProject): m.ComposeProject.String(),
 		string(labelClaim):          m.Claim,
@@ -77,7 +73,7 @@ func (m lockVolume) Labels() map[string]string {
 		string(labelPID):            strconv.Itoa(m.Holder.PID),
 		string(labelArcaveVersion):  m.Holder.ArcaveVersion,
 		string(labelArcaveProject):  m.Holder.ArcaveProject.String(),
-		string(labelSession):        session,
+		string(labelSession):        m.Holder.Session.String(),
 		string(labelAcquiredAt):     m.Holder.AcquiredAt.UTC().Format(time.RFC3339Nano),
 		string(labelDescription): fmt.Sprintf("arcave service volume, holds no data: it locks compose "+
 			"project %s on this daemon while an arcave command works on it. Removing it interrupts that command.",
@@ -85,8 +81,8 @@ func (m lockVolume) Labels() map[string]string {
 	}
 }
 
-// parseLockVolume reads the claim a volume's labels spell out; the host, the arcave version and
-// the session (a down's before the default session exists) may be blank, every other is required.
+// parseLockVolume reads the claim a volume's labels spell out; the host and the arcave version
+// may be blank, every other label is required.
 func parseLockVolume(labels map[string]string) (lockVolume, error) {
 	get := func(key composemodel.SystemLabel) string { return labels[string(key)] }
 	var (
@@ -114,10 +110,8 @@ func parseLockVolume(labels map[string]string) (lockVolume, error) {
 	if err = arcaveProject.Validate(); err != nil {
 		return lockVolume{}, newLabelError(labelArcaveProject, err)
 	}
-	if value := get(labelSession); value != "" {
-		if session, err = model.ParseSessionID(value); err != nil {
-			return lockVolume{}, newLabelError(labelSession, err)
-		}
+	if session, err = model.ParseSessionID(get(labelSession)); err != nil {
+		return lockVolume{}, newLabelError(labelSession, err)
 	}
 	if acquiredAt, err = parseTime(get(labelAcquiredAt)); err != nil {
 		return lockVolume{}, newLabelError(labelAcquiredAt, err)

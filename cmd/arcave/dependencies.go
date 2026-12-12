@@ -44,8 +44,7 @@ import (
 )
 
 // sessionScope is the arcave project's store and the session a command works in, with the flock
-// beside the project root. sessionID is zero, and sessionLocker nil, for a default session not
-// created yet that the command opened with absentDefaultAllow.
+// beside the project root.
 type sessionScope struct {
 	arcaveProjectStore storages.Storager
 	writeAdmission     writeAdmission
@@ -55,22 +54,11 @@ type sessionScope struct {
 	projectLocker      *lock.Locker
 }
 
-// absentDefault is what opening a scope does when the default session is not created yet.
-type absentDefault int
-
-const (
-	// absentDefaultRefuse refuses with model.ErrDefaultSessionAbsent.
-	absentDefaultRefuse absentDefault = iota
-	// absentDefaultCreate creates it, as session create baseline does: only savepoint create.
-	absentDefaultCreate
-	// absentDefaultAllow opens the scope with no session: only down, which reads none.
-	absentDefaultAllow
-)
-
-// openSessionScope opens the arcave project's store and resolves sessionRef on it; absent says
-// what a default session not created yet does.
+// openSessionScope opens the arcave project's store and resolves sessionRef on it; a default
+// session not created yet is created when createDefault, else refused with
+// model.ErrDefaultSessionAbsent.
 func openSessionScope(
-	ctx context.Context, cfg config.Config, projectPath, sessionRef string, absent absentDefault,
+	ctx context.Context, cfg config.Config, projectPath, sessionRef string, createDefault bool,
 	opened *utils.Closers,
 ) (sessionScope, error) {
 	arcaveProject, err := openArcaveProjectStore(ctx, cfg, projectPath, opened)
@@ -80,17 +68,15 @@ func openSessionScope(
 	var (
 		sessions      = sessionrepo.New(arcaveProject.store)
 		projectLocker = lock.New(projectPath)
-		sessionLocker *sessionlock.Locker
 	)
 	session, err := resolveScopeSession(ctx, newSessionService(projectPath, arcaveProject, sessions, projectLocker),
-		sessionRef, absent)
+		sessionRef, createDefault)
 	if err != nil {
 		return sessionScope{}, fmt.Errorf("resolve session: %w", err)
 	}
-	if !session.ID.IsNil() {
-		if sessionLocker, err = newSessionLocker(arcaveProject.store, session.ID); err != nil {
-			return sessionScope{}, fmt.Errorf("open the session lock: %w", err)
-		}
+	sessionLocker, err := newSessionLocker(arcaveProject.store, session.ID)
+	if err != nil {
+		return sessionScope{}, fmt.Errorf("open the session lock: %w", err)
 	}
 	return sessionScope{
 		arcaveProjectStore: arcaveProject.store,
@@ -108,27 +94,20 @@ type scopeSessions interface {
 	CreateSession(ctx context.Context, req model.CreateSessionRequest) (model.Session, error)
 }
 
-// resolveScopeSession resolves sessionRef; a default session not created yet is refused, created
-// or the zero session, as absent says. Another arcave creating it first is found.
+// resolveScopeSession resolves sessionRef; a default session not created yet is created when
+// createDefault, else refused. Another arcave creating it first is found.
 func resolveScopeSession(
-	ctx context.Context, sessions scopeSessions, sessionRef string, absent absentDefault,
+	ctx context.Context, sessions scopeSessions, sessionRef string, createDefault bool,
 ) (model.Session, error) {
 	session, err := sessions.ResolveSession(ctx, sessionRef)
-	if !errors.Is(err, model.ErrDefaultSessionAbsent) {
+	if !createDefault || !errors.Is(err, model.ErrDefaultSessionAbsent) {
 		return session, err
 	}
-	switch absent {
-	case absentDefaultAllow:
-		return model.Session{}, nil
-	case absentDefaultCreate:
-		session, err = sessions.CreateSession(ctx, model.CreateSessionRequest{Name: model.DefaultSessionName})
-		if errors.Is(err, model.ErrSessionNameTaken) {
-			return sessions.ResolveSession(ctx, sessionRef)
-		}
-		return session, err
-	default:
-		return model.Session{}, err
+	session, err = sessions.CreateSession(ctx, model.CreateSessionRequest{Name: model.DefaultSessionName})
+	if errors.Is(err, model.ErrSessionNameTaken) {
+		return sessions.ResolveSession(ctx, sessionRef)
 	}
+	return session, err
 }
 
 // composeProjectScope is one compose project's store inside its session.
@@ -142,14 +121,14 @@ type composeProjectScope struct {
 
 // openComposeProjectScope descends from the session to composeProject's store.
 func openComposeProjectScope(
-	ctx context.Context, cfg config.Config, projectPath, sessionRef string, absent absentDefault,
+	ctx context.Context, cfg config.Config, projectPath, sessionRef string, createDefault bool,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (composeProjectScope, error) {
 	// Gated before the scope: a default session it creates is not left for a name it refuses.
 	if err := storefactory.ValidateComposeProjectName(composeProject); err != nil {
 		return composeProjectScope{}, err
 	}
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, absent, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, createDefault, opened)
 	if err != nil {
 		return composeProjectScope{}, err
 	}
@@ -169,13 +148,13 @@ func openComposeProjectScope(
 }
 
 // openSavepointService wires every savepoint workflow for composeProject in the session sessionRef
-// resolves to, the daemon connected; what it opens goes on opened. absent is absentDefaultCreate
-// for savepoint create alone.
+// resolves to, the daemon connected; what it opens goes on opened. createDefault is savepoint
+// create's alone.
 func openSavepointService(
-	ctx context.Context, projectPath string, cfg config.Config, sessionRef string, absent absentDefault,
+	ctx context.Context, projectPath string, cfg config.Config, sessionRef string, createDefault bool,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (*core.Service, error) {
-	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, absent, composeProject, opened)
+	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, createDefault, composeProject, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +199,7 @@ func openSavepointService(
 
 // openDownService wires down for composeProject in the session sessionRef resolves to: the daemon,
 // the marker, the flock and the session's record; no session lock or write admission, as a down
-// writes nothing to the store. A default session not created yet is no session.
+// writes nothing to the store.
 func openDownService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
@@ -228,7 +207,7 @@ func openDownService(
 	if err := storefactory.ValidateComposeProjectName(composeProject); err != nil {
 		return nil, err
 	}
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, absentDefaultAllow, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, false, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -261,22 +240,13 @@ func openDownService(
 	}), nil
 }
 
-// savepointStoreService is the savepoint workflows that read and delete in the store alone.
-type savepointStoreService interface {
-	ListSavepoints(ctx context.Context, req model.ListRequest) ([]model.Savepoint, error)
-	RemoveSavepoints(ctx context.Context, req model.RemoveRequest) (model.RemoveResult, error)
-}
-
 // openSavepointStoreService wires the savepoint workflows that read and delete in the store alone:
-// nothing that reaches the daemon is built. A default session not created yet lists nothing.
+// nothing that reaches the daemon is built.
 func openSavepointStoreService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
-) (savepointStoreService, error) {
-	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, absentDefaultRefuse, composeProject, opened)
-	if errors.Is(err, model.ErrDefaultSessionAbsent) {
-		return absentDefaultSavepoints{}, nil
-	}
+) (*core.SavepointStoreService, error) {
+	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, false, composeProject, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -289,17 +259,6 @@ func openSavepointStoreService(
 		ComposeProject: composeProject,
 		Sessions:       scope.sessions,
 	}), nil
-}
-
-// absentDefaultSavepoints is the store of a default session not created yet: it holds no savepoint.
-type absentDefaultSavepoints struct{}
-
-func (absentDefaultSavepoints) ListSavepoints(context.Context, model.ListRequest) ([]model.Savepoint, error) {
-	return nil, nil
-}
-
-func (absentDefaultSavepoints) RemoveSavepoints(context.Context, model.RemoveRequest) (model.RemoveResult, error) {
-	return model.RemoveResult{}, model.ErrDefaultSessionAbsent
 }
 
 // openStatusService wires status for composeProject; the store opens lazily, so one that fails
@@ -508,7 +467,7 @@ func storeKeyFix(err error) (string, bool) {
 func openGCService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string, opened *utils.Closers,
 ) (*gc.GarbageCollector, error) {
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, absentDefaultRefuse, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, false, opened)
 	if err != nil {
 		return nil, err
 	}

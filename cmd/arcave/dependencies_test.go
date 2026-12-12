@@ -79,7 +79,7 @@ func TestOpenSavepointStoreService(t *testing.T) {
 	_, err = sessions.CreateSession(ctx, model.CreateSessionRequest{Name: "exp"})
 	require.NoError(t, err)
 
-	scope, err := openComposeProjectScope(ctx, cfg, projectPath, "exp", absentDefaultRefuse, "demo", &opened)
+	scope, err := openComposeProjectScope(ctx, cfg, projectPath, "exp", false, "demo", &opened)
 	require.NoError(t, err)
 	savepoint := model.Savepoint{
 		ID:       "019e843e-1650-7000-8000-000000000000",
@@ -116,36 +116,25 @@ func TestOpenSavepointStoreService(t *testing.T) {
 	assert.False(t, exists, "the tree goes with the record")
 }
 
-// The default session not created yet is refused, left out, or created as session create baseline
-// creates it, which a second open finds.
+// The default session not created yet is refused, or created as session create baseline creates
+// it, which a second open finds.
 func TestOpenSessionScope(t *testing.T) {
 	tests := []struct {
-		name   string
-		absent absentDefault
-		verify func(t *testing.T, scope, again sessionScope, err, againErr error, listed []model.Session)
+		name          string
+		createDefault bool
+		verify        func(t *testing.T, scope, again sessionScope, err, againErr error, listed []model.Session)
 	}{
 		{
-			name:   "refused",
-			absent: absentDefaultRefuse,
-			verify: func(t *testing.T, _, _ sessionScope, err, againErr error, _ []model.Session) {
+			name: "refused",
+			verify: func(t *testing.T, _, _ sessionScope, err, againErr error, listed []model.Session) {
 				assert.ErrorIs(t, err, model.ErrDefaultSessionAbsent)
 				assert.ErrorIs(t, againErr, model.ErrDefaultSessionAbsent)
-			},
-		},
-		{
-			name:   "allowed: no session",
-			absent: absentDefaultAllow,
-			verify: func(t *testing.T, scope, _ sessionScope, err, againErr error, listed []model.Session) {
-				require.NoError(t, err)
-				require.NoError(t, againErr)
-				assert.True(t, scope.sessionID.IsNil())
-				assert.Nil(t, scope.sessionLocker)
 				assert.Empty(t, listed, "nothing is written")
 			},
 		},
 		{
-			name:   "created",
-			absent: absentDefaultCreate,
+			name:          "created",
+			createDefault: true,
 			verify: func(t *testing.T, scope, again sessionScope, err, againErr error, listed []model.Session) {
 				require.NoError(t, err)
 				require.NoError(t, againErr)
@@ -166,8 +155,8 @@ func TestOpenSessionScope(t *testing.T) {
 			t.Cleanup(func() { opened.Release(ctx) })
 
 			// Act
-			scope, err := openSessionScope(ctx, cfg, projectPath, "", tt.absent, &opened)
-			again, againErr := openSessionScope(ctx, cfg, projectPath, "", tt.absent, &opened)
+			scope, err := openSessionScope(ctx, cfg, projectPath, "", tt.createDefault, &opened)
+			again, againErr := openSessionScope(ctx, cfg, projectPath, "", tt.createDefault, &opened)
 
 			// Assert
 			listed := listSessions(t, ctx, projectPath, cfg, &opened)
@@ -191,8 +180,8 @@ func listSessions(t *testing.T, ctx context.Context, projectPath string, cfg con
 	return listed
 }
 
-// Before the default session is created, gc is refused and the savepoint store lists none and
-// removes none; neither creates it.
+// Before the default session is created, every service but savepoint create's is refused, and none
+// creates it.
 func TestOpenServices_DefaultAbsent(t *testing.T) {
 	// Arrange
 	ctx := zerolog.Nop().WithContext(context.Background())
@@ -203,16 +192,15 @@ func TestOpenServices_DefaultAbsent(t *testing.T) {
 
 	// Act
 	_, gcErr := openGCService(ctx, projectPath, cfg, "", &opened)
-	store, storeErr := openSavepointStoreService(ctx, projectPath, cfg, "", "demo", &opened)
-	require.NoError(t, storeErr)
-	listed, listErr := store.ListSavepoints(ctx, model.ListRequest{})
-	_, removeErr := store.RemoveSavepoints(ctx, model.RemoveRequest{Refs: []string{"v1"}})
+	_, storeErr := openSavepointStoreService(ctx, projectPath, cfg, "", "demo", &opened)
+	_, downErr := openDownService(ctx, projectPath, cfg, "", "demo", &opened)
+	_, savepointErr := openSavepointService(ctx, projectPath, cfg, "", false, "demo", &opened)
 
 	// Assert
 	assert.ErrorIs(t, gcErr, model.ErrDefaultSessionAbsent)
-	assert.NoError(t, listErr)
-	assert.Empty(t, listed)
-	assert.ErrorIs(t, removeErr, model.ErrDefaultSessionAbsent)
+	assert.ErrorIs(t, storeErr, model.ErrDefaultSessionAbsent)
+	assert.ErrorIs(t, downErr, model.ErrDefaultSessionAbsent)
+	assert.ErrorIs(t, savepointErr, model.ErrDefaultSessionAbsent)
 	assert.Empty(t, listSessions(t, ctx, projectPath, cfg, &opened), "nothing is written")
 }
 
@@ -243,7 +231,7 @@ func TestResolveScopeSession_CreatedByAnother(t *testing.T) {
 	)
 
 	// Act
-	got, err := resolveScopeSession(context.Background(), sessions, "", absentDefaultCreate)
+	got, err := resolveScopeSession(context.Background(), sessions, "", true)
 
 	// Assert
 	require.NoError(t, err)
@@ -261,7 +249,7 @@ func TestOpenSavepointService_DaemonUnreachable(t *testing.T) {
 	t.Cleanup(func() { opened.Release(ctx) })
 
 	// Act
-	svc, err := openSavepointService(ctx, projectPath, cfg, "", absentDefaultCreate, "demo", &opened)
+	svc, err := openSavepointService(ctx, projectPath, cfg, "", true, "demo", &opened)
 
 	// Assert
 	require.ErrorContains(t, err, "read the daemon version")
@@ -316,7 +304,7 @@ func TestOpenGCService_RetainsTheSafetySnapshots(t *testing.T) {
 			cfg.GC.SafetySnapshots.RetainRecent = &tt.retainRecent
 			var opened utils.Closers
 			t.Cleanup(func() { opened.Release(ctx) })
-			scope, err := openComposeProjectScope(ctx, cfg, projectPath, "", absentDefaultCreate, "demo", &opened)
+			scope, err := openComposeProjectScope(ctx, cfg, projectPath, "", true, "demo", &opened)
 			require.NoError(t, err)
 			for _, savepoint := range []model.Savepoint{
 				{ID: oldest, Labels: labels, Provider: "compose"},

@@ -267,7 +267,7 @@ func TestSession_Remove_Refused(t *testing.T) {
 	_, defaultErr := env.sessions.RemoveSession(env.ctx, model.RemoveSessionRequest{Session: model.DefaultSessionName})
 
 	// Assert
-	assert.ErrorIs(t, defaultErr, model.ErrDefaultSessionDelete)
+	assert.ErrorIs(t, defaultErr, model.ErrCurrentSessionDelete, "with no pointer the default session is the current one")
 	assert.DirExists(t, env.sessionDir(feat.ID), "a refused delete removes nothing")
 	assert.Equal(t, []string{model.DefaultSessionName, "feat"}, env.names(t))
 }
