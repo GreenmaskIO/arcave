@@ -17,6 +17,9 @@ package cdcbackend
 import (
 	"context"
 	"fmt"
+	"path"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,9 +44,6 @@ const (
 	strikeTimeout = 2 * time.Minute
 	// cancelGrace is how long a cancelled run may take to end.
 	cancelGrace = 15 * time.Second
-	// inflightPacks is how many packs restic uploads at once (its default
-	// rclone.connections); one more listed than that is one finished.
-	inflightPacks = 5
 )
 
 // A restic killed mid-pack fails the capture with its exit and leaves no
@@ -256,8 +256,8 @@ func waitForExec(ctx context.Context, cli *client.Client, containerID string) er
 	}
 }
 
-// waitForPacks returns once the repository holds a finished data pack: more
-// than restic can have in flight.
+// waitForPacks returns once the repository holds its first finished data pack;
+// a pack still uploading is listed as its store's dot-prefixed temporary file.
 func waitForPacks(ctx context.Context, repoStore storages.Storager) error {
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -266,7 +266,7 @@ func waitForPacks(ctx context.Context, repoStore storages.Storager) error {
 		if err != nil {
 			return err
 		}
-		if len(packs) > inflightPacks {
+		if slices.ContainsFunc(packs, isFinishedPack) {
 			return nil
 		}
 		select {
@@ -275,6 +275,11 @@ func waitForPacks(ctx context.Context, repoStore storages.Storager) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// isFinishedPack reports whether pack is renamed into place, not a temporary file.
+func isFinishedPack(pack storages.ObjectStat) bool {
+	return !strings.HasPrefix(path.Base(pack.Name), ".")
 }
 
 // oneShotsOn lists every one-shot container, running or not, mounting vol.
