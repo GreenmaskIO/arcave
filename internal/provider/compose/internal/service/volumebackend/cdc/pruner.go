@@ -44,7 +44,7 @@ func (s *Pruner) Forget(ctx context.Context, objectID string, ids []string) (*in
 	if err != nil {
 		return nil, err
 	}
-	resticRunner, err := s.repositories.newRunner(objectID)
+	resticRunner, err := s.repositories.newRunner(objectID, gcComposeProject)
 	if err != nil {
 		return nil, err
 	}

@@ -107,7 +107,7 @@ func oneShotContainers(t *testing.T, env *sessionEnv) []string {
 
 	containers, err := env.composeProject.daemon.ContainerList(env.ctx, client.ContainerListOptions{
 		All: true, Filters: make(client.Filters).
-			Add("label", "arcave.oneshot").
+			Add("label", "io.arcave.oneshot").
 			Add("volume", env.project+"_data"),
 	})
 	require.NoError(t, err)

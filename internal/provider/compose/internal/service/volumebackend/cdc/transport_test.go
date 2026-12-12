@@ -51,7 +51,13 @@ func TestRunner_run_Stdio(t *testing.T) {
 		}).Return(nil).Once()
 	logs := &strings.Builder{}
 	ctx := zerolog.New(logs).Level(zerolog.DebugLevel).WithContext(context.Background())
-	r := runner{containers: containers, image: demoImage, objectID: demoObjectID, transport: StdioTransport{Server: server}}
+	r := runner{
+		containers:     containers,
+		image:          demoImage,
+		objectID:       demoObjectID,
+		composeProject: demoProject,
+		transport:      StdioTransport{Server: server},
+	}
 
 	// Act
 	_, err := r.run(ctx, resticCmd{args: []string{"backup", "/m", "--json"}, binds: []string{"vol:/m:ro"}})
@@ -62,6 +68,7 @@ func TestRunner_run_Stdio(t *testing.T) {
 	require.Len(t, specs, 1)
 	spec := specs[0]
 	assert.Equal(t, demoImage, spec.Image)
+	assert.Equal(t, demoProject, spec.ComposeProject)
 	assert.Equal(t, []string{"/run/arcave/stdio.sh", "entrypoint"}, spec.Entrypoint)
 	assert.Equal(t, []string{"backup", "/m", "--json"}, spec.Cmd)
 	assert.Equal(t, []composemodel.OneShotFile{
@@ -108,6 +115,7 @@ func TestSnapshotter_Snapshot_Stdio(t *testing.T) {
 	require.Len(t, specs, 2)
 	for i, spec := range specs {
 		assert.True(t, isStdioSpec(spec), "run %d", i)
+		assert.Equal(t, demoProject, spec.ComposeProject, "run %d must name the volume's compose project", i)
 	}
 	runner.AssertExpectations(t)
 }

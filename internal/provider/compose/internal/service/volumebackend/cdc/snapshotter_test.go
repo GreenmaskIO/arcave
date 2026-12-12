@@ -140,6 +140,7 @@ func TestSnapshotter_Snapshot_CommandLine(t *testing.T) {
 			[]string{"RESTIC_REPOSITORY=" + demoRepoURL, "RESTIC_PASSWORD=" + resticPassword},
 			spec.Env, "run %d", i)
 		assert.False(t, spec.HostNetwork, "run %d: tcp keeps off the host network unless told", i)
+		assert.Equal(t, demoProject, spec.ComposeProject, "run %d must name the volume's compose project", i)
 	}
 	h.runner.AssertExpectations(t)
 }
@@ -265,6 +266,7 @@ func TestSnapshotter_newRunner(t *testing.T) {
 	require.True(t, ok)
 	got := transport.newRepositoryURL(resticRunner.objectID)
 	assert.Equal(t, demoRepoURL, got)
+	assert.Equal(t, demoProject, resticRunner.composeProject, "its containers must name the volume's compose project")
 	parsed, err := url.Parse(strings.TrimPrefix(got, "rest:"))
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(parsed.Path, "/"), "path = %q", parsed.Path)

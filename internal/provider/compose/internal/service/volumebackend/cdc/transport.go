@@ -59,8 +59,9 @@ type Transport interface {
 
 // resticRun is one restic command's container, whatever the transport.
 type resticRun struct {
-	image string
-	cmd   resticCmd
+	image          string
+	composeProject string
+	cmd            resticCmd
 	// log takes what a transport runs beside restic has to say.
 	log    *zerolog.Logger
 	stdout io.Writer
@@ -76,10 +77,11 @@ type StdioTransport struct {
 
 func (s StdioTransport) newOneShotSpec(objectID string, run resticRun) composemodel.OneShotSpec {
 	return composemodel.OneShotSpec{
-		Image:      run.image,
-		Files:      newStdioFiles(),
-		Entrypoint: []string{stdioScriptPath, "entrypoint"},
-		Cmd:        run.cmd.args,
+		Image:          run.image,
+		ComposeProject: run.composeProject,
+		Files:          newStdioFiles(),
+		Entrypoint:     []string{stdioScriptPath, "entrypoint"},
+		Cmd:            run.cmd.args,
 		Env: []string{
 			"RESTIC_REPOSITORY=" + stdioRepository,
 			"RESTIC_PASSWORD=" + resticPassword,
@@ -129,8 +131,9 @@ type TCPTransport struct {
 
 func (s TCPTransport) newOneShotSpec(objectID string, run resticRun) composemodel.OneShotSpec {
 	return composemodel.OneShotSpec{
-		Image: run.image,
-		Cmd:   run.cmd.args,
+		Image:          run.image,
+		ComposeProject: run.composeProject,
+		Cmd:            run.cmd.args,
 		Env: []string{
 			"RESTIC_REPOSITORY=" + s.newRepositoryURL(objectID),
 			"RESTIC_PASSWORD=" + resticPassword,

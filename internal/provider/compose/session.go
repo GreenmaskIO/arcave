@@ -75,7 +75,7 @@ func OpenSession(cfg Config, arcaveProjectStore storages.Navigator, id model.Ses
 		},
 		Daemon: engine,
 		NewComposeProjectLocker: func(composeProject model.DockerComposeProjectName) model.ComposeProjectLocker {
-			return newComposeProjectLocker(daemon.api, cfg, composeProject, id)
+			return newSweepingComposeProjectLocker(newDaemonLocker(daemon.api, cfg, composeProject, id), daemon.api, composeProject)
 		},
 		ArcaveProject: cfg.ArcaveProject,
 		Concurrency:   cfg.Concurrency,

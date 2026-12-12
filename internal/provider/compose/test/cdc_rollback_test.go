@@ -70,9 +70,9 @@ import (
 // It is guarded twice: -short skips it, and so does an unreachable daemon.
 
 const (
-	// cdcProject is the compose project name the container labels carry; arcave
+	// cdcProject prefixes the compose project name the container labels carry; arcave
 	// finds a volume's mount through them, and it is the compose project segment of the
-	// store root.
+	// store root. Each env suffixes it, as the compose project's lock is the daemon's.
 	cdcProject = "arcave-cdc-it"
 	// cdcArcaveProject opens cfg.Project.Name, spelled apart from cdcProject; each env suffixes it,
 	// as its inflight marker is the arcave project's on the shared daemon.
@@ -273,13 +273,14 @@ type cdcEnv struct {
 	volumes             []cdcVolume
 
 	// What serviceIn wires another session's service from.
-	arcaveProject string
-	inflight      compose.InflightMarkers
-	projectRoot   string
-	storageCfg    config.Storage
-	cdcCfg        composeconfig.CDCBackend
-	hostNetwork   bool
-	containerHost string
+	arcaveProject  string
+	composeProject string
+	inflight       compose.InflightMarkers
+	projectRoot    string
+	storageCfg     config.Storage
+	cdcCfg         composeconfig.CDCBackend
+	hostNetwork    bool
+	containerHost  string
 }
 
 // cdcVolume is one docker volume and the labelled container that mounts it.
@@ -296,6 +297,7 @@ func newCDCEnv(t *testing.T, cdcCfg composeconfig.CDCBackend) *cdcEnv {
 
 	cli := daemontest.NewClient(t)
 	suffix := daemontest.RandomSuffix(t)
+	composeProject := cdcProject + "-" + suffix
 	volumes := []cdcVolume{
 		{name: cdcProject + "-pgdata-" + suffix, service: "db", target: "/var/lib/postgresql/data"},
 		{name: cdcProject + "-assets-" + suffix, service: "app", target: "/srv/assets"},
@@ -308,7 +310,7 @@ func newCDCEnv(t *testing.T, cdcCfg composeconfig.CDCBackend) *cdcEnv {
 		// fill first: its RunOneShot pulls busybox, which the raw create below
 		// requires to be present already.
 		fill(t, engine, v.name)
-		createLabelledContainer(t, cli, v.service, v)
+		createLabelledContainer(t, cli, composeProject, v.service, v)
 	}
 
 	logs := &syncBuffer{}
@@ -320,9 +322,10 @@ func newCDCEnv(t *testing.T, cdcCfg composeconfig.CDCBackend) *cdcEnv {
 		engine:  engine,
 		volumes: volumes,
 
-		arcaveProject: arcaveProject,
-		inflight:      openInflightMarkers(t, arcaveProject, cdcProject),
-		projectRoot:   t.TempDir(),
+		arcaveProject:  arcaveProject,
+		composeProject: composeProject,
+		inflight:       openInflightMarkers(t, arcaveProject, composeProject),
+		projectRoot:    t.TempDir(),
 		storageCfg: config.Storage{
 			Type:      config.StorageTypeDirectory,
 			Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
@@ -387,7 +390,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 	// session — savepoints, a rollback's undo and the cdc repositories alike. The
 	// arcave project is named apart from the compose project, so an assertion on the tree shows
 	// both levels rather than one name standing in for two.
-	composeProjectStore, err := storefactory.New(t.Context(), e.storageCfg, e.projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(e.arcaveProject), session, cdcProject)
+	composeProjectStore, err := storefactory.New(t.Context(), e.storageCfg, e.projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(e.arcaveProject), session, model.DockerComposeProjectName(e.composeProject))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, composeProjectStore.Close()) })
 
@@ -407,7 +410,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 	}))
 	require.NoError(t, err)
 
-	spec := stubAssembler{project: &types.Project{Name: cdcProject}}
+	spec := stubAssembler{project: &types.Project{Name: e.composeProject}}
 	repo := sprepo.New(composeProjectStore)
 	svc := core.New(core.Deps{
 		Savepoints:           compose.NewStoreSavepoints(composeProjectStore),
@@ -417,10 +420,10 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 		WriteAdmission:       newPlainAdmission(e.arcaveProjectStore(t)),
 		ProjectLocker:        lock.New(e.projectRoot),
 		Inflight:             e.inflight,
-		Head:                 openHeadMarkers(t, cdcProject),
-		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, cdcProject, composelock.DefaultTiming),
+		Head:                 openHeadMarkers(t, e.composeProject),
+		ComposeProjectLocker: openComposeProjectLocker(t, e.arcaveProject, e.composeProject, composelock.DefaultTiming),
 		Session:              session,
-		ComposeProject:       cdcProject,
+		ComposeProject:       model.DockerComposeProjectName(e.composeProject),
 		Sessions:             sessionrepo.New(e.arcaveProjectStore(t)),
 		Workload: workload.New(workload.Deps{
 			SavepointRepo:    repo,
@@ -430,7 +433,7 @@ func (e *cdcEnv) serviceIn(t *testing.T, session model.SessionID) (*core.Service
 			SpecCodec:        spec,
 			BackendRegistry:  registry,
 			CaptureDefaults:  newCaptureDefaults(composeconfig.SnapshotBackendCDC),
-			ComposeReader:    stubInspector{result: introspectionOf(e.volumes)},
+			ComposeReader:    stubInspector{result: introspectionOf(e.composeProject, e.volumes)},
 			Daemon:           stubDaemon{MockDaemon: &composetest.MockDaemon{}},
 		}),
 	})
@@ -512,8 +515,8 @@ func (e *cdcEnv) mutate(t *testing.T, v cdcVolume) {
 }
 
 // introspectionOf is what the compose inspector would report for the volumes
-// this test created by hand.
-func introspectionOf(volumes []cdcVolume) composemodel.IntrospectionResult {
+// this test created by hand in composeProject.
+func introspectionOf(composeProject string, volumes []cdcVolume) composemodel.IntrospectionResult {
 	named := make([]composemodel.NamedVolume, 0, len(volumes))
 	services := make([]composemodel.Service, 0, len(volumes))
 	for _, v := range volumes {
@@ -525,7 +528,7 @@ func introspectionOf(volumes []cdcVolume) composemodel.IntrospectionResult {
 		services = append(services, composemodel.Service{Name: v.service, Image: daemontest.BusyboxImage})
 	}
 	return composemodel.IntrospectionResult{Project: composemodel.Project{
-		Name:     cdcProject,
+		Name:     composeProject,
 		Services: services,
 		Volumes:  named,
 	}}
@@ -654,10 +657,10 @@ func createVolume(t *testing.T, cli *client.Client, name string) {
 }
 
 // createLabelledContainer creates — never starts — a container carrying
-// compose's own labels and mounting v, which is how arcave locates a volume's
+// compose's own labels for composeProject and mounting v, which is how arcave locates a volume's
 // mount. Compose does not add those labels when it is called as a library
 // either; arcave stamps them itself.
-func createLabelledContainer(t *testing.T, cli *client.Client, service string, v cdcVolume) {
+func createLabelledContainer(t *testing.T, cli *client.Client, composeProject, service string, v cdcVolume) {
 	t.Helper()
 
 	created, err := cli.ContainerCreate(context.Background(), client.ContainerCreateOptions{
@@ -665,7 +668,7 @@ func createLabelledContainer(t *testing.T, cli *client.Client, service string, v
 			Image: daemontest.BusyboxImage,
 			Cmd:   []string{"sh", "-c", "sleep 3600"},
 			Labels: map[string]string{
-				"com.docker.compose.project": cdcProject,
+				"com.docker.compose.project": composeProject,
 				"com.docker.compose.service": service,
 			},
 		},

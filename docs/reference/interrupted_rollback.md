@@ -148,6 +148,8 @@ Not before. Until then it is the last copy of the pre-rollback state. `gc` refus
 | `restore-done` | Every volume was written back; only the start did not finish. A failed rollback of a project with no containers has removed what it created, so it reads `restoring` instead. |
 | `inconsistent` | The automatic replay failed too. The safety snapshot is retained and is the last copy of the pre-rollback state. |
 
+**A killed rollback leaves no container of arcave's own.** The containers arcave runs to move volume data stop and are removed by the daemon once the arcave that ran them is gone, so neither `arcave down` nor `docker compose down -v` is held up by them. One killed between its creation and its start never runs: the next arcave command that changes the compose project removes it. The volume one of them was writing is left partly written: the remedy is the same as above.
+
 **A rollback that took no safety snapshot** — of an environment with nothing running, or one run with `--no-safety-snapshot` — has nothing to return to. The error says so, and names the savepoint the rollback was applying:
 
 Error: `a rollback that took no safety snapshot was interrupted`

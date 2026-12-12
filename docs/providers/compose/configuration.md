@@ -200,7 +200,7 @@ unsupported backends.fullcopy.compression "gzip" (supported: zstd, none)
 |---|---|---|---|
 | `restore_mode` | string | `incremental` | `incremental` writes over the live data, sending only what differs and deleting what the savepoint does not carry. `wipe` clears the mount and writes it back whole. |
 | `overwrite` | string | `always` | Governs an incremental restore only. `always` checks the content of every file the savepoint carries and writes back only the parts that differ; `if-changed` skips that check for a file whose size and modification time match. |
-| `image` | string | `restic/restic:0.19.1` | The restic image every one-shot container runs. `--delete`/`--overwrite` need restic 0.17 or newer; under `stdio` it needs a shell too, see below the table. |
+| `image` | string | `restic/restic:0.19.1` | The restic image every one-shot container runs. `--delete`/`--overwrite` need restic 0.17 or newer; it needs a shell too, see below the table. |
 | `transport` | string | `stdio` | How a restic container reaches its repository: `stdio`, over the Docker API, or `tcp`, over a loopback server. |
 | `server_address` | string | `127.0.0.1:0` | `tcp` only. What arcave's restic server binds. Must be `host:port`. |
 | `server_scheme` | string | `http` | `tcp` only. The scheme the container fetches the repository over: `http`, or `https` for a TLS proxy in front of it. |
@@ -216,7 +216,7 @@ With the defaults, a restore writes over the live data: it reads every file the 
 | `stdio` | arcave serves the repository over a `docker exec` stream into the restic container. Nothing listens, no port is opened, and no network setting matters, so it works with any daemon arcave reaches, a remote `DOCKER_HOST` included. The default. Every byte goes through the daemon's `docker exec` stream, so a full restore runs slower than over `tcp` wherever the engine's network is faster than that stream — see the [measured speeds](requirements.md#container-engines). |
 | `tcp` | arcave runs a restic server on your loopback for the duration of a command, and the container dials it. Configured by the four keys below `transport`, which are read and checked only under it; the way to the network's speed, and the alternative wherever `stdio` does not run. |
 
-Under `stdio` a custom `image` must ship `/bin/sh`, `mkfifo` and `cat`: arcave copies a small shell script into each restic container, which starts restic, is restic's relay to its repository, and is the bridge arcave serves the repository through with `docker exec`. The default image, Alpine with busybox, does; a distroless or `scratch` restic image does not, and fails on the first command.
+A custom `image` must ship `/bin/sh`, `cat` and `sleep`: restic runs behind a small shell script that stops it and lets the daemon remove its container once arcave is gone. Under `stdio` it needs `mkfifo` too: arcave copies a second script into each restic container, which starts restic, is restic's relay to its repository, and is the bridge arcave serves the repository through with `docker exec`. The default image, Alpine with busybox, ships all of them; a distroless or `scratch` restic image does not, and fails on the first command.
 
 **Why port `0`.** The kernel picks the port. A fixed one would collide between two arcave processes — a CLI run and an `arcave mcp` server, or two projects — and would be a predictable address on your loopback for anything else on the machine.
 

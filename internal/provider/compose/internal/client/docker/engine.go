@@ -158,7 +158,7 @@ func (e *Engine) ResolveMountSource(ctx context.Context, volume composemodel.Vol
 	if err != nil {
 		return composemodel.MountSource{}, err
 	}
-	return mountSourceOf(mount)
+	return mountSourceOf(mount, volume.ComposeProject)
 }
 
 // OpenVolume streams the whole volume out as a tar, through a throwaway
@@ -169,20 +169,20 @@ func (e *Engine) ResolveMountSource(ctx context.Context, volume composemodel.Vol
 // The caller owns the returned stream: closing it removes the container, which
 // therefore outlives this call.
 func (e *Engine) OpenVolume(ctx context.Context, src composemodel.MountSource) (io.ReadCloser, error) {
-	id, err := startVolumeHolder(ctx, e.api, src)
+	holder, err := startVolumeHolder(ctx, e.api, src)
 	if err != nil {
 		return nil, err
 	}
 
 	// "/." asks for the directory's contents, so no member carries the mount's name.
-	copied, err := e.api.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: volumeHolderMount + "/."})
+	copied, err := e.api.CopyFromContainer(ctx, holder.id, client.CopyFromContainerOptions{SourcePath: volumeHolderMount + "/."})
 	if err != nil {
-		removeVolumeHolder(ctx, e.api, id)
+		removeVolumeHolder(ctx, e.api, holder)
 		return nil, fmt.Errorf("export volume %s: %w", src.Source, err)
 	}
 	return closeAfter{
 		ReadCloser: copied.Content,
-		after:      func() { removeVolumeHolder(ctx, e.api, id) },
+		after:      func() { removeVolumeHolder(ctx, e.api, holder) },
 	}, nil
 }
 
@@ -294,7 +294,8 @@ func matchMount(containers []container.Summary, replica int, target string) (mou
 // reusable one-shot container mechanism in oneshot.go, and exchanges no stdio.
 func wipeVolume(ctx context.Context, api dockerAPI, src composemodel.MountSource) error {
 	return runOneShotContainer(ctx, api, composemodel.OneShotSpec{
-		Image: VolumeToolsImage,
+		Image:          VolumeToolsImage,
+		ComposeProject: src.ComposeProject,
 		// find -mindepth 1 clears hidden entries too; -exec ... + batches the removal.
 		Cmd: []string{"find", wipeMountPath, "-mindepth", "1", "-maxdepth", "1",
 			"-exec", "rm", "-rf", "{}", "+"},
@@ -303,22 +304,31 @@ func wipeVolume(ctx context.Context, api dockerAPI, src composemodel.MountSource
 	})
 }
 
-// mountSourceOf is what reaches a resolved mount's backing storage: volumes by
-// volume name, bind mounts by host path. The one place a daemon-side mount
+// mountSourceOf is what reaches a resolved mount's backing storage of
+// composeProject: volumes by volume name, bind mounts by host path. The one place a daemon-side mount
 // becomes a MountSource, so what a lookup answers cannot disagree with what the
 // compose project answers directly.
-func mountSourceOf(mount mountInfo) (composemodel.MountSource, error) {
-	var src composemodel.MountSource
+func mountSourceOf(mount mountInfo, composeProject string) (composemodel.MountSource, error) {
+	var (
+		sourceType composemodel.MountSourceType
+		source     string
+	)
 	switch mount.Type {
 	case "volume":
-		src = composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: mount.Name}
+		sourceType = composemodel.MountSourceVolume
+		source = mount.Name
 	case "bind":
-		src = composemodel.MountSource{Type: composemodel.MountSourceBind, Source: mount.Source}
+		sourceType = composemodel.MountSourceBind
+		source = mount.Source
 	default:
 		return composemodel.MountSource{}, fmt.Errorf("unsupported mount type %q", mount.Type)
 	}
-	if src.Source == "" {
+	if source == "" {
 		return composemodel.MountSource{}, fmt.Errorf("cannot resolve backing storage for %q mount", mount.Type)
 	}
-	return src, nil
+	return composemodel.MountSource{
+		Type:           sourceType,
+		Source:         source,
+		ComposeProject: composeProject,
+	}, nil
 }

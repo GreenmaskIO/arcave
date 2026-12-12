@@ -15,126 +15,251 @@
 package docker
 
 import (
-	"bytes"
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
+	"time"
 
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	"github.com/rs/zerolog"
-	"golang.org/x/sync/errgroup"
 )
 
-// oneShotLabel marks every throwaway container arcave creates, so one a killed run
-// left behind can be found: `docker ps -a --filter label=arcave.oneshot`.
-const oneShotLabel = "arcave.oneshot"
+// oneShotLabel marks every throwaway container arcave creates, and
+// oneShotComposeProjectLabel names the compose project one works for, so one a
+// killed run left behind can be found: `docker ps -a --filter label=io.arcave.oneshot`.
+const (
+	oneShotLabel               = "io.arcave.oneshot"
+	oneShotComposeProjectLabel = "io.arcave.oneshot.compose-project"
+)
 
-// newOneShotLabels is the label set of a throwaway container.
-func newOneShotLabels() map[string]string {
-	return map[string]string{oneShotLabel: "true"}
+// The guard's place in every one-shot container: a directory of its own, apart
+// from whatever the spec's Files put in.
+const (
+	guardDir  = "/run/arcave-guard"
+	guardPath = guardDir + "/guard.sh"
+)
+
+// createTimeout bounds a one-shot container's create, which runs past a cancelled
+// run so the daemon's answer names what to remove.
+const createTimeout = 30 * time.Second
+
+// maxOutputTailBytes bounds how much of a failed container's output its error
+// carries: enough to diagnose, not enough to flood a JSON result or an agent's context.
+const maxOutputTailBytes = 8 << 10 // 8 KiB
+
+// volumeHolderCmd is what the volume holder runs: it holds the volume until its
+// stdin, arcave's attach, ends.
+var volumeHolderCmd = []string{"cat"}
+
+// guardScript is the main process of every one-shot container; its header says how
+// it ends the run when arcave's stream goes.
+//
+//go:embed guard.sh
+var guardScript []byte
+
+var errNoOneShotCmd = errors.New("a one-shot container needs a command")
+
+// oneShotRemover is what RemoveOneShots asks of the daemon.
+type oneShotRemover interface {
+	ContainerList(ctx context.Context, options client.ContainerListOptions) (client.ContainerListResult, error)
+	ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error)
 }
 
-// attaches reports whether the run exchanges any stdio with the container.
-func attaches(spec composemodel.OneShotSpec) bool {
-	return spec.Stdin != nil || spec.Stdout != nil || spec.Stderr != nil
+// outputTail keeps the last limit bytes written to it, never failing a write.
+type outputTail struct {
+	limit int
+	buf   []byte
 }
 
-// runOneShotContainer runs one throwaway container to exit, its spec.Files
-// copied in before it starts and spec.Exec served while it runs, and always
-// removes it. A non-zero exit, carrying the container's output, outranks an exec
-// that could not start.
-func runOneShotContainer(ctx context.Context, api dockerAPI, spec composemodel.OneShotSpec) error {
-	if err := ensureImage(ctx, api, spec.Image); err != nil {
-		return err
+func (t *outputTail) Write(p []byte) (int, error) {
+	if len(p) >= t.limit {
+		t.buf = append(t.buf[:0], p[len(p)-t.limit:]...)
+		return len(p), nil
 	}
-	cfg, hostCfg := newOneShotConfig(spec)
-	created, err := api.ContainerCreate(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: hostCfg})
+	if over := len(t.buf) + len(p) - t.limit; over > 0 {
+		t.buf = append(t.buf[:0], t.buf[over:]...)
+	}
+	t.buf = append(t.buf, p...)
+	return len(p), nil
+}
+
+// lines is the tail as lines, none for an empty one.
+func (t *outputTail) lines() []string {
+	trimmed := strings.TrimSpace(string(t.buf))
+	if trimmed == "" {
+		return nil
+	}
+	return strings.Split(trimmed, "\n")
+}
+
+// volumeHolder is a running container holding a volume at volumeHolderMount for
+// the archive API to reach, its stdin attached.
+type volumeHolder struct {
+	id       string
+	attached client.HijackedResponse
+}
+
+// RemoveOneShots force-removes every one-shot container working for
+// composeProject. Only under its lock on the daemon: then none has a live owner.
+func RemoveOneShots(ctx context.Context, api oneShotRemover, composeProject string) error {
+	listed, err := api.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Filters: make(client.Filters).Add("label", oneShotComposeProjectLabel+"="+composeProject),
+	})
 	if err != nil {
-		return fmt.Errorf("create %s container: %w", spec.Image, err)
+		return fmt.Errorf("list one-shot containers of compose project %s: %w", composeProject, causeOf(ctx, err))
 	}
-	defer removeOneShotContainer(ctx, api, created.ID, spec.Image, "one-shot")
-
-	if len(spec.Files) > 0 {
-		if err := copyOneShotFiles(ctx, api, created.ID, spec.Files); err != nil {
-			return err
+	for _, summary := range listed.Items {
+		if err := removeContainer(ctx, api, summary.ID); err != nil {
+			return fmt.Errorf("remove one-shot container %s of compose project %s: %w",
+				summary.ID, composeProject, causeOf(ctx, err))
 		}
-	}
-
-	// The attach happens before the start, not after: a container started first
-	// can produce — and lose — output before anyone is listening.
-	var attached client.HijackedResponse
-	if attaches(spec) {
-		if attached, err = attachOneShotContainer(ctx, api, created.ID, spec); err != nil {
-			return err
-		}
-		defer attached.Close()
-		// Nothing in the copy watches ctx, so cancellation has to break the raw
-		// connection by hand — a container that goes quiet outlives any deadline.
-		stopOnCancel := context.AfterFunc(ctx, attached.Close)
-		defer stopOnCancel()
-	}
-
-	if _, err := api.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
-		return fmt.Errorf("start %s container: %w", spec.Image, err)
-	}
-
-	// An exec that could not start still lets an exited container's stdio be read:
-	// its stderr is what says why it exited.
-	var execErr error
-	if spec.Exec != nil {
-		stopExec, err := serveExec(ctx, api, created.ID, spec)
-		switch {
-		case err != nil && isContainerRunning(ctx, api, created.ID):
-			// A container waiting on its exec's peer would never exit.
-			if event := zerolog.Ctx(ctx).Debug(); event.Enabled() {
-				event.Err(err).Str("container", created.ID).Str("image", spec.Image).
-					Strs("container_output", containerOutput(ctx, api, created.ID)).
-					Msg("one-shot container exec not started")
-			}
-			return fmt.Errorf("serve %s container: %w", spec.Image, err)
-		case err != nil:
-			execErr = err
-		default:
-			defer stopExec()
-		}
-	}
-
-	if attaches(spec) {
-		if err := exchange(ctx, attached, spec); err != nil {
-			return err
-		}
-	}
-	if err := waitOneShotContainer(ctx, api, created.ID, spec.Image); err != nil {
-		if execErr != nil {
-			zerolog.Ctx(ctx).Debug().Err(execErr).Str("container", created.ID).Str("image", spec.Image).
-				Msg("one-shot container exec not started")
-		}
-		return err
-	}
-	if execErr != nil {
-		return fmt.Errorf("serve %s container: %w", spec.Image, execErr)
+		zerolog.Ctx(ctx).Info().Str("container", summary.ID).Str("image", summary.Image).
+			Str("compose_project", composeProject).Msg("removed a one-shot container an earlier run left")
 	}
 	return nil
 }
 
-// ensureImage pulls ref unless the daemon already has it. The pull stream is
-// drained rather than reported: the daemon only completes the pull once the
-// stream is consumed, and arcave has no progress UI to render it into.
-func ensureImage(ctx context.Context, api dockerAPI, ref string) error {
-	if _, err := api.ImageInspect(ctx, ref); err == nil {
-		return nil
-	} else if !cerrdefs.IsNotFound(err) {
-		return fmt.Errorf("inspect image %s: %w", ref, err)
+// runOneShotContainer runs one throwaway container to exit, spec.Cmd behind the
+// guard, spec.Files copied in before it starts and spec.Exec served while it runs.
+// The daemon removes it once it exits; a failed or cancelled run removes it itself.
+// A non-zero exit is a composemodel.ContainerExitError carrying the output's tail,
+// joined to the error of an exec that could not start.
+func runOneShotContainer(ctx context.Context, api dockerAPI, spec composemodel.OneShotSpec) error {
+	if len(spec.Cmd) == 0 {
+		return fmt.Errorf("run %s container: %w", spec.Image, errNoOneShotCmd)
+	}
+	inspected, err := ensureImage(ctx, api, spec.Image)
+	if err != nil {
+		return err
+	}
+	cfg, hostCfg := newOneShotConfig(spec, inspected)
+	containerID, err := createOneShotContainer(ctx, api, cfg, hostCfg)
+	if err != nil {
+		return err
+	}
+	removed := false
+	defer func() {
+		if !removed {
+			removeOneShotContainer(ctx, api, containerID, spec.Image, "one-shot")
+		}
+	}()
+
+	if err := copyOneShotFiles(ctx, api, containerID, append(newGuardFiles(), spec.Files...)); err != nil {
+		return err
+	}
+	// The attach happens before the start: output written before it is lost, and
+	// the guard's stdin is what keeps the work alive.
+	attached, err := attachOneShotContainer(ctx, api, containerID, spec.Image)
+	if err != nil {
+		return err
+	}
+	defer attached.Close()
+	// Closing the attach is how a cancelled run ends the work: the guard reads EOF.
+	stopOnCancel := context.AfterFunc(ctx, attached.Close)
+	defer stopOnCancel()
+
+	// Registered before the start: a wait on a container already gone never returns.
+	waitCtx, cancelWait := context.WithCancel(ctx)
+	defer cancelWait()
+	wait := api.ContainerWait(waitCtx, containerID, client.ContainerWaitOptions{Condition: container.WaitConditionRemoved})
+
+	if _, err := api.ContainerStart(ctx, containerID, client.ContainerStartOptions{}); err != nil {
+		return fmt.Errorf("start %s container: %w", spec.Image, err)
 	}
 
+	var execErr error
+	if spec.Exec != nil {
+		stopExec, err := serveExec(ctx, api, containerID, spec)
+		if err == nil {
+			defer stopExec()
+		} else {
+			// A process waiting on its exec's peer would never exit: the guard takes it down.
+			execErr = fmt.Errorf("serve %s container: %w", spec.Image, err)
+			closeStdin(ctx, &attached, spec.Image)
+		}
+	}
+
+	tail := &outputTail{limit: maxOutputTailBytes}
+	if err := readOneShotOutput(ctx, &attached, spec, tail); err != nil {
+		return err
+	}
+	statusCode, err := awaitOneShotRemoval(ctx, wait, spec.Image)
+	if err != nil {
+		return err
+	}
+	removed = true
+	if statusCode == 0 {
+		return execErr
+	}
+	output := tail.lines()
+	zerolog.Ctx(ctx).Debug().Str("container", containerID).Str("image", spec.Image).
+		Int64("status_code", statusCode).Strs("container_output", output).
+		Msg("one-shot container exited non-zero")
+	return errors.Join(execErr, &composemodel.ContainerExitError{
+		Image:      spec.Image,
+		StatusCode: statusCode,
+		Output:     output,
+	})
+}
+
+// withVolumeHolder runs fn against a volume holder with src mounted at
+// volumeHolderMount, and removes it when fn returns.
+func withVolumeHolder(
+	ctx context.Context, api dockerAPI, src composemodel.MountSource, fn func(id string) error,
+) error {
+	holder, err := startVolumeHolder(ctx, api, src)
+	if err != nil {
+		return err
+	}
+	defer removeVolumeHolder(ctx, api, holder)
+
+	return fn(holder.id)
+}
+
+// causeOf is err, or the cause ctx was cancelled with when that is what ended the call.
+func causeOf(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
+}
+
+// ensureImage inspects ref, pulling it first unless the daemon already has it. The
+// pull stream is drained rather than reported: the daemon only completes the pull
+// once the stream is consumed.
+func ensureImage(ctx context.Context, api dockerAPI, ref string) (image.InspectResponse, error) {
+	inspected, err := api.ImageInspect(ctx, ref)
+	if err == nil {
+		return inspected.InspectResponse, nil
+	}
+	if !cerrdefs.IsNotFound(err) {
+		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+
+	if err := pullImage(ctx, api, ref); err != nil {
+		return image.InspectResponse{}, err
+	}
+	inspected, err = api.ImageInspect(ctx, ref)
+	if err != nil {
+		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+	return inspected.InspectResponse, nil
+}
+
+// pullImage pulls ref and drains the pull stream.
+func pullImage(ctx context.Context, api dockerAPI, ref string) error {
 	rc, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("pull image %s: %w", ref, err)
@@ -151,67 +276,121 @@ func ensureImage(ctx context.Context, api dockerAPI, ref string) error {
 	return nil
 }
 
-// newOneShotConfig is the container and host config spec runs under.
-func newOneShotConfig(spec composemodel.OneShotSpec) (*container.Config, *container.HostConfig) {
-	cfg := &container.Config{
-		Image:        spec.Image,
-		Entrypoint:   spec.Entrypoint,
-		Cmd:          spec.Cmd,
-		Env:          spec.Env,
-		Labels:       newOneShotLabels(),
-		OpenStdin:    spec.Stdin != nil,
-		StdinOnce:    spec.Stdin != nil,
-		AttachStdin:  spec.Stdin != nil,
-		AttachStdout: spec.Stdout != nil,
-		AttachStderr: spec.Stderr != nil,
-		// Tty stays false even with stdio: the framed stream is what lets stdout
-		// and stderr be told apart on the way back.
+// newOneShotConfig is the container and host config spec runs under: the guard
+// in front of spec's entrypoint, or the image's when spec names none.
+func newOneShotConfig(
+	spec composemodel.OneShotSpec, inspected image.InspectResponse,
+) (*container.Config, *container.HostConfig) {
+	work := spec.Entrypoint
+	if len(work) == 0 && inspected.Config != nil {
+		work = inspected.Config.Entrypoint
 	}
-	var (
-		networkMode container.NetworkMode
-		logConfig   container.LogConfig
-	)
+	var networkMode container.NetworkMode
 	if spec.HostNetwork {
 		networkMode = network.NetworkHost
 	}
-	if spec.DiscardLog {
-		logConfig = container.LogConfig{Type: "none"}
+	cfg := &container.Config{
+		Image:        spec.Image,
+		Entrypoint:   append([]string{guardPath, "run", "--"}, work...),
+		Cmd:          spec.Cmd,
+		Env:          spec.Env,
+		Labels:       newOneShotLabels(spec.ComposeProject),
+		OpenStdin:    true,
+		StdinOnce:    true,
+		AttachStdin:  true,
+		AttachStdout: true,
+		AttachStderr: true,
+		// Tty stays false: the framed stream is what tells stdout and stderr apart.
 	}
 	hostCfg := &container.HostConfig{
 		Binds:       spec.Binds,
 		SecurityOpt: spec.SecurityOpt,
 		NetworkMode: networkMode,
-		LogConfig:   logConfig,
+		AutoRemove:  true,
+		// Nothing reads a one-shot's log: its output comes over the attach.
+		LogConfig: container.LogConfig{Type: "none"},
 	}
 	return cfg, hostCfg
+}
+
+// newOneShotLabels is the label set of a throwaway container working for
+// composeProject, empty for none.
+func newOneShotLabels(composeProject string) map[string]string {
+	labels := map[string]string{oneShotLabel: "true"}
+	if composeProject != "" {
+		labels[oneShotComposeProjectLabel] = composeProject
+	}
+	return labels
+}
+
+// newGuardFiles is the guard in its directory, copied into every one-shot container first.
+func newGuardFiles() []composemodel.OneShotFile {
+	return []composemodel.OneShotFile{
+		{Path: guardDir, Mode: fs.ModeDir | 0o755},
+		{Path: guardPath, Mode: 0o755, Content: guardScript},
+	}
+}
+
+// createOneShotContainer creates a one-shot container and returns its id. The
+// create outlives a cancelled ctx, bounded by createTimeout: the daemon finishes a
+// create its client abandoned, so only its answer names the container to remove.
+func createOneShotContainer(
+	ctx context.Context, api dockerAPI, cfg *container.Config, hostCfg *container.HostConfig,
+) (string, error) {
+	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), createTimeout)
+	defer cancel()
+	created, err := api.ContainerCreate(createCtx, client.ContainerCreateOptions{Config: cfg, HostConfig: hostCfg})
+	if err != nil {
+		return "", fmt.Errorf("create %s container: %w", cfg.Image, err)
+	}
+	if ctx.Err() != nil {
+		removeOneShotContainer(ctx, api, created.ID, cfg.Image, "one-shot")
+		return "", fmt.Errorf("create %s container: %w", cfg.Image, context.Cause(ctx))
+	}
+	return created.ID, nil
 }
 
 // removeOneShotContainer force-removes containerID, logging a failure under its
 // role. The removal outlives a cancelled run: on the run's own ctx the daemon
 // would refuse it, leaving the container behind with nobody to remove it.
 func removeOneShotContainer(ctx context.Context, api dockerAPI, containerID, image, role string) {
-	if _, err := api.ContainerRemove(
-		context.WithoutCancel(ctx), containerID, client.ContainerRemoveOptions{Force: true},
-	); err != nil {
+	if err := removeContainer(context.WithoutCancel(ctx), api, containerID); err != nil {
 		zerolog.Ctx(ctx).Error().Err(err).Str("container", containerID).Str("image", image).
 			Msgf("remove %s container", role)
 	}
 }
 
-// attachOneShotContainer attaches to the stdio spec exchanges with containerID.
+// removeContainer force-removes containerID; one already gone, or the daemon's
+// AutoRemove already under way, is no error.
+func removeContainer(ctx context.Context, api oneShotRemover, containerID string) error {
+	_, err := api.ContainerRemove(ctx, containerID, client.ContainerRemoveOptions{Force: true})
+	if err != nil && !cerrdefs.IsNotFound(err) && !cerrdefs.IsConflict(err) {
+		return err
+	}
+	return nil
+}
+
+// attachOneShotContainer attaches to containerID's stdin, stdout and stderr.
 func attachOneShotContainer(
-	ctx context.Context, api dockerAPI, containerID string, spec composemodel.OneShotSpec,
+	ctx context.Context, api dockerAPI, containerID, image string,
 ) (client.HijackedResponse, error) {
 	attached, err := api.ContainerAttach(ctx, containerID, client.ContainerAttachOptions{
 		Stream: true,
-		Stdin:  spec.Stdin != nil,
-		Stdout: spec.Stdout != nil,
-		Stderr: spec.Stderr != nil,
+		Stdin:  true,
+		Stdout: true,
+		Stderr: true,
 	})
 	if err != nil {
-		return client.HijackedResponse{}, fmt.Errorf("attach to %s container: %w", spec.Image, err)
+		return client.HijackedResponse{}, fmt.Errorf("attach to %s container: %w", image, err)
 	}
 	return attached.HijackedResponse, nil
+}
+
+// closeStdin half-closes the attach, so the guard reads EOF and takes the work down.
+func closeStdin(ctx context.Context, attached *client.HijackedResponse, image string) {
+	if err := attached.CloseWrite(); err != nil {
+		zerolog.Ctx(ctx).Debug().Err(err).Str("image", image).Msg("half-close one-shot container stdin")
+	}
 }
 
 // serveExec starts spec.Exec and runs Exec.Serve on its stream in the background.
@@ -243,215 +422,100 @@ func serveExec(ctx context.Context, api dockerAPI, containerID string, spec comp
 	}, nil
 }
 
-// isContainerRunning reports whether containerID still runs; a container the
-// daemon cannot inspect counts as running, so the caller does not wait on it.
-func isContainerRunning(ctx context.Context, api dockerAPI, containerID string) bool {
-	inspect, err := api.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
-	if err != nil || inspect.Container.State == nil {
-		return true
+// readOneShotOutput demultiplexes the container's output into the caller's
+// receivers until the container exits, keeping the tail of what the caller does
+// not read as data: stderr always, stdout when the caller takes none.
+func readOneShotOutput(
+	ctx context.Context, attached *client.HijackedResponse, spec composemodel.OneShotSpec, tail io.Writer,
+) error {
+	stdout := tail
+	if spec.Stdout != nil {
+		stdout = spec.Stdout
 	}
-	return inspect.Container.State.Running
-}
-
-// exchange pumps the caller's streams through the attached connection while the
-// container runs, and returns once both directions are done.
-//
-// The writer and the reader are concurrent on purpose: filling stdin before
-// reading any stdout deadlocks on any payload larger than the pipe buffer — the
-// container blocks writing output nobody drains, arcave blocks writing input nobody
-// reads, and neither ever gets to the other half.
-func exchange(ctx context.Context, attached client.HijackedResponse, spec composemodel.OneShotSpec) error {
-	var eg errgroup.Group
-
-	if spec.Stdin != nil {
-		eg.Go(func() error {
-			stdin := &recordingReader{r: spec.Stdin}
-			// A container that exits without draining its stdin (think `head`) fails
-			// this copy on the *write* side, which is not an error: the exit status
-			// decides that run's outcome. A failure to read the caller's own source
-			// is an error, and is the only one reported here.
-			if _, err := io.Copy(attached.Conn, stdin); err != nil && stdin.err != nil {
-				return fmt.Errorf("read %s container input: %w", spec.Image, stdin.err)
-			}
-			// Half-close so the process sees EOF on stdin rather than hanging.
-			if err := attached.CloseWrite(); err != nil {
-				zerolog.Ctx(ctx).Debug().Err(err).Str("image", spec.Image).
-					Msg("half-close one-shot container stdin")
-			}
-			return nil
-		})
+	stderr := tail
+	if spec.Stderr != nil {
+		stderr = io.MultiWriter(spec.Stderr, tail)
 	}
-
-	eg.Go(func() error {
-		stdout, stderr := spec.Stdout, spec.Stderr
-		if stdout == nil {
-			stdout = io.Discard
-		}
-		if stderr == nil {
-			stderr = io.Discard
-		}
-		if _, err := stdcopy.StdCopy(stdout, stderr, attached.Reader); err != nil {
-			return fmt.Errorf("read %s container output: %w", spec.Image, err)
-		}
-		return nil
-	})
-
-	if err := eg.Wait(); err != nil {
+	if _, err := stdcopy.StdCopy(stdout, stderr, attached.Reader); err != nil {
 		// A cancelled run breaks its own connection; report the cause, not the symptom.
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("%s container run cancelled: %w", spec.Image, ctxErr)
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s container run cancelled: %w", spec.Image, context.Cause(ctx))
 		}
-		return err
+		return fmt.Errorf("read %s container output: %w", spec.Image, err)
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s container run cancelled: %w", spec.Image, context.Cause(ctx))
 	}
 	return nil
 }
 
-// recordingReader remembers the error its source returned, so a failed io.Copy
-// can be attributed to the read side rather than to the write side.
-type recordingReader struct {
-	r   io.Reader
-	err error
-}
-
-func (rr *recordingReader) Read(p []byte) (int, error) {
-	n, err := rr.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
-		rr.err = err
-	}
-	return n, err
-}
-
-// waitOneShotContainer waits for containerID to exit; a non-zero exit is a
-// composemodel.ContainerExitError carrying the container's output.
-func waitOneShotContainer(ctx context.Context, api dockerAPI, containerID, image string) error {
-	wait := api.ContainerWait(ctx, containerID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+// awaitOneShotRemoval waits for the wait registered before the start: the
+// container's exit status, once the daemon has removed it.
+func awaitOneShotRemoval(ctx context.Context, wait client.ContainerWaitResult, image string) (int64, error) {
 	select {
 	case err := <-wait.Error:
-		return fmt.Errorf("wait for %s container: %w", image, err)
+		if ctx.Err() != nil {
+			return 0, fmt.Errorf("%s container run cancelled: %w", image, context.Cause(ctx))
+		}
+		return 0, fmt.Errorf("wait for %s container: %w", image, err)
 	case status := <-wait.Result:
-		if status.StatusCode == 0 {
-			return nil
+		if status.Error != nil && status.Error.Message != "" {
+			return 0, fmt.Errorf("wait for %s container: %s", image, status.Error.Message)
 		}
-		output := containerOutput(ctx, api, containerID)
-		zerolog.Ctx(ctx).Debug().
-			Str("container", containerID).
-			Str("image", image).
-			Strs("container_output", output).
-			Msg("one-shot container exited non-zero")
-		return &composemodel.ContainerExitError{
-			Image:      image,
-			StatusCode: status.StatusCode,
-			Output:     output,
-		}
+		return status.StatusCode, nil
 	}
 }
 
-// maxContainerOutputBytes bounds how much of a failed container's log is read
-// back into an error: enough to diagnose the failure, not enough to flood a JSON
-// result or the context of an agent reading an MCP tool result. Tail already
-// caps the line count at the daemon; this caps the bytes a few very long lines
-// could still add.
-const maxContainerOutputBytes = 8 << 10 // 8 KiB
-
-// containerOutput reads back what a failed container printed — bounded and
-// demultiplexed — so the exit error carries the daemon's own message the way the
-// CLI's combined output used to. It is best-effort: a failure to read the logs
-// must not replace the exit status being reported, so a problem comes back as a
-// single explanatory line rather than an error.
-func containerOutput(ctx context.Context, api dockerAPI, containerID string) []string {
-	// Tail bounds the read at the daemon. Tty is false for every one-shot run, so
-	// the stream is stdcopy-framed (an 8-byte header per frame) and must be
-	// demultiplexed — reading it raw would put the framing bytes into the message.
-	rc, err := api.ContainerLogs(ctx, containerID, client.ContainerLogsOptions{
-		ShowStdout: true,
-		ShowStderr: true,
-		Tail:       "200",
-	})
-	if err != nil {
-		return []string{"(logs unavailable: " + err.Error() + ")"}
-	}
-	defer func() {
-		if err := rc.Close(); err != nil {
-			zerolog.Ctx(ctx).Error().Err(err).Str("container", containerID).Msg("close container logs")
-		}
-	}()
-
-	// StdCopy writes one frame at a time on this goroutine, so a single buffer for
-	// both streams is safe; the error text does not need to tell stdout from stderr.
-	var buf bytes.Buffer
-	if _, err := stdcopy.StdCopy(&buf, &buf, io.LimitReader(rc, maxContainerOutputBytes)); err != nil {
-		return []string{"(logs unavailable: " + err.Error() + ")"}
-	}
-
-	trimmed := strings.TrimSpace(buf.String())
-	if trimmed == "" {
-		return nil
-	}
-	return strings.Split(trimmed, "\n")
-}
-
-// volumeHolderCmd is what the volume holder runs: it exists to hold the volume,
-// so it exits at once and is only ever copied in and out of.
-var volumeHolderCmd = []string{"true"}
-
-// withVolumeHolder runs fn against a volume holder with source mounted
-// at volumeHolderMount, and removes it when fn returns.
-func withVolumeHolder(
-	ctx context.Context, api dockerAPI, src composemodel.MountSource, fn func(id string) error,
-) error {
-	id, err := startVolumeHolder(ctx, api, src)
-	if err != nil {
-		return err
-	}
-	defer removeVolumeHolder(ctx, api, id)
-
-	return fn(id)
-}
-
-// startVolumeHolder creates a volume holder — a container that only holds source
-// at volumeHolderMount for the archive API to reach — runs it to exit, and
-// returns its id. The caller removes it with removeVolumeHolder: a stream copied
-// out of the container has to outlive the call that opened it.
+// startVolumeHolder starts a volume holder — `cat` on arcave's attach, which ends
+// with arcave — and returns it. The caller removes it with removeVolumeHolder: a
+// stream copied out of the container has to outlive the call that opened it.
 //
-// The run to exit is not ceremony: the daemon populates a volume when the
-// container that mounts it starts, so copying before that would read a mount
-// nothing has set up yet.
+// The start is not ceremony: the daemon populates a volume when the container that
+// mounts it starts, so copying before that would read a mount nothing has set up yet.
 func startVolumeHolder(
 	ctx context.Context, api dockerAPI, src composemodel.MountSource,
-) (string, error) {
+) (volumeHolder, error) {
 	if src.Source == "" {
-		return "", fmt.Errorf("cannot reach a %q volume with no source", src.Type)
+		return volumeHolder{}, fmt.Errorf("cannot reach a %q volume with no source", src.Type)
 	}
-	if err := ensureImage(ctx, api, VolumeToolsImage); err != nil {
-		return "", err
+	if _, err := ensureImage(ctx, api, VolumeToolsImage); err != nil {
+		return volumeHolder{}, err
 	}
 
-	created, err := api.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: VolumeToolsImage, Cmd: volumeHolderCmd, Labels: newOneShotLabels()},
-		HostConfig: &container.HostConfig{
-			Binds:       []string{src.Source + ":" + volumeHolderMount},
-			SecurityOpt: VolumeSecurityOpt,
-		},
+	id, err := createOneShotContainer(ctx, api, &container.Config{
+		Image:       VolumeToolsImage,
+		Cmd:         volumeHolderCmd,
+		Labels:      newOneShotLabels(src.ComposeProject),
+		OpenStdin:   true,
+		StdinOnce:   true,
+		AttachStdin: true,
+	}, &container.HostConfig{
+		Binds:       []string{src.Source + ":" + volumeHolderMount},
+		SecurityOpt: VolumeSecurityOpt,
+		AutoRemove:  true,
+		LogConfig:   container.LogConfig{Type: "none"},
 	})
 	if err != nil {
-		return "", fmt.Errorf("create %s container: %w", VolumeToolsImage, err)
+		return volumeHolder{}, err
 	}
-
-	if _, err := api.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
-		removeVolumeHolder(ctx, api, created.ID)
-		return "", fmt.Errorf("start %s container: %w", VolumeToolsImage, err)
+	attached, err := api.ContainerAttach(ctx, id, client.ContainerAttachOptions{Stream: true, Stdin: true})
+	if err != nil {
+		removeOneShotContainer(ctx, api, id, VolumeToolsImage, "volume holder")
+		return volumeHolder{}, fmt.Errorf("attach to %s container: %w", VolumeToolsImage, err)
 	}
-	wait := api.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
-	select {
-	case err := <-wait.Error:
-		removeVolumeHolder(ctx, api, created.ID)
-		return "", fmt.Errorf("wait for %s container: %w", VolumeToolsImage, err)
-	case <-wait.Result:
+	holder := volumeHolder{
+		id:       id,
+		attached: attached.HijackedResponse,
 	}
-	return created.ID, nil
+	if _, err := api.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+		removeVolumeHolder(ctx, api, holder)
+		return volumeHolder{}, fmt.Errorf("start %s container: %w", VolumeToolsImage, err)
+	}
+	return holder, nil
 }
 
-// removeVolumeHolder force-removes a volume holder, logging a failure.
-func removeVolumeHolder(ctx context.Context, api dockerAPI, containerID string) {
-	removeOneShotContainer(ctx, api, containerID, VolumeToolsImage, "volume holder")
+// removeVolumeHolder force-removes a volume holder and closes its attach, logging a failure.
+func removeVolumeHolder(ctx context.Context, api dockerAPI, holder volumeHolder) {
+	removeOneShotContainer(ctx, api, holder.id, VolumeToolsImage, "volume holder")
+	holder.attached.Close()
 }

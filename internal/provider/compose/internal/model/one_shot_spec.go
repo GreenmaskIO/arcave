@@ -20,13 +20,18 @@ import (
 	"io/fs"
 )
 
-// OneShotSpec describes a throwaway container run to completion, optionally
-// exchanging stdio with the caller. It lives in the provider's model because it crosses a seam:
+// OneShotSpec describes a throwaway container run to completion, its output handed to the
+// caller. Its process runs under a guard that takes it down when arcave's stream to the
+// container ends, so the container never outlives the arcave that ran it. It lives in the provider's model because it crosses a seam:
 // a backend declares the runner interface, docker.Engine implements it, and neither imports the
 // other.
 type OneShotSpec struct {
 	Image string
-	// Entrypoint, when set, replaces the image's entrypoint; Cmd becomes its arguments.
+	// ComposeProject is the compose project the run works for, empty for none: the
+	// container carries it, so the next workflow under that project's lock finds it.
+	ComposeProject string
+	// Entrypoint, when set, replaces the image's entrypoint; Cmd becomes its arguments
+	// and is required.
 	Entrypoint []string
 	Cmd        []string
 	// Env entries are "KEY=value", the daemon's own shape.
@@ -44,14 +49,8 @@ type OneShotSpec struct {
 	// loopback when no name for the host resolves (native Linux daemons).
 	HostNetwork bool
 
-	// DiscardLog keeps the daemon from logging the run, for output too large to keep
-	// twice; a failure then carries only what the attach's stderr gave the caller.
-	DiscardLog bool
-
-	// Stdin, when set, is streamed to the container's stdin, which is then
-	// half-closed so the process sees EOF. Stdout and Stderr receive the
-	// demultiplexed output. All three nil means no attach.
-	Stdin  io.Reader
+	// Stdout and Stderr receive the demultiplexed output; nil discards it. The
+	// process's stdin is the guard's, never the caller's.
 	Stdout io.Writer
 	Stderr io.Writer
 
