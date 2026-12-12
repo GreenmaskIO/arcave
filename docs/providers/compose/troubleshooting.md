@@ -100,11 +100,13 @@ docker compose up -d
 no container for service "app" replica 1 in project "myapp" mounts "/data" (is the project created?)
 ```
 
-An anonymous volume belongs to one replica and can only be reached through its container, and that container is gone.
+An anonymous volume belongs to one replica and can only be reached through its container, and that container went away while the command ran: a `docker rm` or a `docker compose down` from another terminal. The savepoint is not committed. Bring the project back and run the command again:
 
 ```shell
 docker compose up -d
 ```
+
+A replica removed before the command is not an error. `savepoint create` captures the replicas that are left, warns `some replicas of this service are gone`, and lists the gap in [`detail.not_covered.replica_gaps`](output.md#detailnot_covered); a rollback brings back exactly those replicas. Run `docker compose up -d` first to capture every replica.
 
 Consider making the mount a named volume: it is addressable directly, survives container removal, and is captured once however many services mount it.
 
@@ -207,12 +209,16 @@ Either way the daemon is a Docker older than 25: upgrade it — see [Docker 25 o
 ## Daemon unreachable
 
 ```text
-Cannot connect to the Docker daemon
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running
+Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```
 
-Error: `Cannot connect to the Docker daemon`
+Error: `failed to connect to the docker API`, `Cannot connect to the Docker daemon` or `permission denied while trying to connect to the docker API`
 
-`savepoint create` and `rollback` reach no daemon at the address they were given. Start the daemon, or point `DOCKER_HOST` or [`docker.host`](configuration.md#docker) at the one you use. On Podman this is the usual first error, since arcave does not read `CONTAINER_HOST`: see [Connecting to Podman](requirements.md#connecting-to-podman).
+arcave reaches no daemon at the address it was given. The first: there is no socket at that path — the daemon is not running, or the path is wrong. The second: something is there but no daemon answers — a stale socket, or a TCP address with nothing behind it. The third: the socket is there and your user may not open it. `savepoint create`, `rollback`, `up`, `down` and `status` stop on it before they change anything; `gc` leaves what lives on the daemon unjudged and exits `1`.
+
+Start the daemon, or point `DOCKER_HOST` or [`docker.host`](configuration.md#docker) at the one you use. On Podman this is the usual first error, since arcave does not read `CONTAINER_HOST`: see [Connecting to Podman](requirements.md#connecting-to-podman).
 
 ## Invalid capture label
 
@@ -296,7 +302,7 @@ The compose provider's rows of each command's errors. Every one of them is raise
 - **`unsupported image archive format`:** the daemon is older than Docker 25 — see [Requirements](requirements.md).
 - **`invalid capture policy label`:** fix the label — see [Capture labels](capture_labels.md#what-a-bad-label-does).
 - **`docker volume "…" does not exist`:** bring the project up once to create it.
-- **`no container for service "…" replica … mounts "…"`:** create the project: `docker compose up -d`.
+- **`no container for service "…" replica … mounts "…"`:** a replica's container was removed while the savepoint was being taken: `docker compose up -d`, then take it again.
 - **`no stateful volumes found; nothing to capture`:** give the project a volume, or stop leaving every one out by label.
 - **`two volumes address the same object id`:** rename one of the two.
 - **`pre-capture hook of … failed`:** nothing was captured — see [A hook failed](#a-hook-failed).

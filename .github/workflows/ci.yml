@@ -38,6 +38,9 @@ jobs:
       - name: e2e import check
         run: make lint-e2e-imports
 
+      - name: repository link check
+        run: make lint-repo-links
+
   unit:
     name: Unit tests
     runs-on: ubuntu-latest

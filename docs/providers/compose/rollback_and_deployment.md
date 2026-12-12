@@ -127,6 +127,10 @@ arcave reads the running project, and a network the compose project once created
 
 When a rollback fails after building the project and arcave puts the previous state back, the anonymous volumes of the containers it built and then removed stay in Docker. They hold nothing the project needs; remove them by name with `docker volume rm`.
 
+### A bind the daemon can only read fails the rollback after the stop
+
+A rollback writes into a bind mount's host directory only once the project is stopped, and nothing checks beforehand that the daemon may write there. When the daemon sees the directory read-only — a VM that mounts your home directory without write access, such as a Lima instance — the restore fails with `Read-only file system`, the revert fails on the same bind, and the compose project is left `inconsistent`; a recovery to the safety snapshot fails the same way. Make the directory writable to the daemon, or move the bind inside the VM, then take the environment down with [`arcave down --force`](../../reference/cli/down.md) and bring it up with [`arcave up`](../../reference/cli/up.md).
+
 ### A volume added since the savepoint stays
 
 A rollback removes the containers and networks the savepoint does not declare, and never a volume. A named volume of the compose project that was added after the savepoint was taken stays in Docker with its data, mounted by nothing. The rollback's result names each one in a `volume-undeclared` notice, on a terminal, in the JSON and in the MCP tool's answer alike. The next savepoint captures it, so it travels on from savepoint to savepoint until you remove it with `docker volume rm`. An [`arcave down`](../../reference/cli/down.md) removes it with the rest.
