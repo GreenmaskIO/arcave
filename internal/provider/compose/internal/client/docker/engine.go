@@ -29,12 +29,12 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// composeProjectLabel and composeServiceLabel are set by Docker Compose on
-// every container it creates.
+// The labels Docker Compose sets on every container it creates.
 const (
 	composeProjectLabel = "com.docker.compose.project"
 	composeServiceLabel = "com.docker.compose.service"
 	composeNumberLabel  = "com.docker.compose.container-number"
+	composeImageLabel   = "com.docker.compose.image"
 )
 
 // VolumeToolsImage is the throwaway image every volume operation runs; it carries

@@ -16,6 +16,7 @@ package utils
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,21 +24,29 @@ import (
 
 func TestNewLogger(t *testing.T) {
 	tests := []struct {
-		name    string
-		level   string
-		format  string
-		wantErr error
+		name      string
+		level     string
+		format    string
+		color     bool
+		wantColor bool
+		wantErr   error
 	}{
 		{name: "text", level: "info", format: LogFormatText},
+		{name: "colored text", level: "info", format: LogFormatText, color: true, wantColor: true},
 		{name: "json", level: "debug", format: LogFormatJson},
 		{name: "unknown level", level: "verbose", format: LogFormatText, wantErr: errUnknownLogLevel},
 		{name: "unknown format", level: "info", format: "yaml", wantErr: errUnknownLogFormat},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv("NO_COLOR", "")
 			var out bytes.Buffer
 
-			logger, err := NewLogger(tt.level, tt.format, &out)
+			// Act
+			logger, err := NewLogger(tt.level, tt.format, tt.color, &out)
+
+			// Assert
 
 			if tt.wantErr != nil {
 				assert.ErrorIs(t, err, tt.wantErr)
@@ -46,6 +55,7 @@ func TestNewLogger(t *testing.T) {
 			assert.NoError(t, err)
 			logger.Info().Msg("written where asked")
 			assert.Contains(t, out.String(), "written where asked")
+			assert.Equal(t, tt.wantColor, strings.Contains(out.String(), "\x1b["), "color")
 		})
 	}
 }

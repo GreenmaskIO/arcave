@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -196,6 +197,30 @@ func TestResolveLogLevel(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
 			got := resolveLogLevel(tt.mode, tt.level)
+
+			// Assert
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// The log is colored only on a stderr that takes color, and never under arcave mcp.
+func TestResolveLogColor(t *testing.T) {
+	tests := []struct {
+		name    string
+		isMCP   bool
+		profile colorprofile.Profile
+		want    bool
+	}{
+		{name: "a terminal", profile: colorprofile.ANSI256, want: true},
+		{name: "a file", profile: colorprofile.NoTTY},
+		{name: "NO_COLOR", profile: colorprofile.ASCII},
+		{name: "arcave mcp on a terminal", isMCP: true, profile: colorprofile.ANSI256},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := resolveLogColor(tt.isMCP, tt.profile)
 
 			// Assert
 			assert.Equal(t, tt.want, got)

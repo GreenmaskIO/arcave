@@ -22,6 +22,7 @@ import (
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -36,6 +37,8 @@ func TestEngine_RecreateWithImage(t *testing.T) {
 	// Arrange
 	api := &mockAPI{}
 	inspect := api.On("ContainerInspect", mock.Anything, replacedID, client.ContainerInspectOptions{}).Return(builtReplica(), nil).Once()
+	imageInspect := api.On("ImageInspect", mock.Anything, renumberedImage).
+		Return(image.InspectResponse{ID: renumberedImageID}, nil).Once()
 	remove := api.On("ContainerRemove", mock.Anything, replacedID,
 		client.ContainerRemoveOptions{RemoveVolumes: true}).Return(nil).Once()
 	var gotConfig *container.Config
@@ -52,24 +55,25 @@ func TestEngine_RecreateWithImage(t *testing.T) {
 		}).
 		Return(client.ContainerCreateResult{ID: "new"}, nil).Once()
 
-	// The container must be gone before its name is claimed again, and inspected
-	// before it is gone.
-	mock.InOrder(inspect, remove, create)
+	// The container must be gone before its name is claimed again, and it and its
+	// image inspected before it is gone.
+	mock.InOrder(inspect, imageInspect, remove, create)
 	e := &Engine{api: api}
 
 	// Act
-	id, err := e.RecreateWithImage(context.Background(), replacedID, renumbered, "arcave/demo-app-3:sp-019e843e-1650-7000-8000-000000000000")
+	id, err := e.RecreateWithImage(context.Background(), replacedID, renumbered, renumberedImage)
 
 	// Assert
 	require.NoError(t, err)
 	assert.Equal(t, "new", id)
-	assert.Equal(t, "arcave/demo-app-3:sp-019e843e-1650-7000-8000-000000000000", gotConfig.Image)
+	assert.Equal(t, renumberedImage, gotConfig.Image)
 	assert.Equal(t, "demo-app-2", gotConfig.Hostname)
 	assert.Equal(t, []string{"MODE=original"}, gotConfig.Env, "the environment goes over whole")
 	assert.Equal(t, map[string]string{
 		"com.docker.compose.container-number": "3",
+		"com.docker.compose.image":            renumberedImageID,
 		"com.docker.compose.service":          "app",
-	}, gotConfig.Labels, "the container number is the recorded one")
+	}, gotConfig.Labels, "the container number is the recorded one, the image the one it now runs on")
 	assert.Equal(t, []string{"back"}, gotHostConfig.Binds)
 	assert.Equal(t, []string{"NET_ADMIN"}, []string(gotHostConfig.CapAdd), "the host config goes over whole")
 	assert.Equal(t, &ocispec.Platform{OS: "linux", Architecture: "arm64"}, gotPlatform,
@@ -78,7 +82,7 @@ func TestEngine_RecreateWithImage(t *testing.T) {
 	endpoint := gotNetworking.EndpointsConfig["demo_back"]
 	require.NotNil(t, endpoint)
 	assert.Equal(t, []string{"demo-app-3", "app-alias"}, endpoint.Aliases,
-		"the alias compose gave by the old name answers to the new one")
+		"the alias compose gave by the old name answers to the new one; the old container's short id goes")
 	assert.Equal(t, map[string]string{"opt": "value"}, endpoint.DriverOpts)
 	assert.Empty(t, endpoint.NetworkID, "an endpoint the daemon assigned belongs to the container it replaces")
 	assert.Empty(t, endpoint.EndpointID)
@@ -108,6 +112,7 @@ func TestEngine_RecreateWithImage_Hostname(t *testing.T) {
 			replica.Config.Hostname = tt.hostname
 			api := &mockAPI{}
 			api.On("ContainerInspect", mock.Anything, replacedID, client.ContainerInspectOptions{}).Return(replica, nil).Once()
+			api.On("ImageInspect", mock.Anything, sameImage).Return(image.InspectResponse{ID: sameImageID}, nil).Once()
 			api.On("ContainerRemove", mock.Anything, replacedID, client.ContainerRemoveOptions{RemoveVolumes: true}).Return(nil).Once()
 			var got string
 			api.On("ContainerCreate", mock.Anything, matchCreateName("demo-app-2")).
@@ -116,7 +121,7 @@ func TestEngine_RecreateWithImage_Hostname(t *testing.T) {
 			e := &Engine{api: api}
 
 			// Act
-			_, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000")
+			_, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, sameImage)
 
 			// Assert
 			require.NoError(t, err)
@@ -131,6 +136,7 @@ func TestEngine_RecreateWithImage_AFailedCreateLeavesTheContainerRemoved(t *test
 	wantErr := errors.New("no such image")
 	api := &mockAPI{}
 	api.On("ContainerInspect", mock.Anything, replacedID, client.ContainerInspectOptions{}).Return(builtReplica(), nil).Once()
+	api.On("ImageInspect", mock.Anything, sameImage).Return(image.InspectResponse{ID: sameImageID}, nil).Once()
 	api.On("ContainerRemove", mock.Anything, replacedID, client.ContainerRemoveOptions{RemoveVolumes: true}).
 		Return(nil).Once()
 	api.On("ContainerCreate", mock.Anything, matchCreateName("demo-app-2")).
@@ -138,10 +144,27 @@ func TestEngine_RecreateWithImage_AFailedCreateLeavesTheContainerRemoved(t *test
 	e := &Engine{api: api}
 
 	// Act
-	id, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000")
+	id, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, sameImage)
 
 	// Assert
 	require.ErrorIs(t, err, wantErr)
+	assert.Empty(t, id)
+	api.AssertExpectations(t)
+}
+
+// An image the daemon does not hold is refused while the container is still there.
+func TestEngine_RecreateWithImage_AMissingImageRemovesNothing(t *testing.T) {
+	// Arrange
+	api := &mockAPI{}
+	api.On("ContainerInspect", mock.Anything, replacedID, client.ContainerInspectOptions{}).Return(builtReplica(), nil).Once()
+	api.On("ImageInspect", mock.Anything, sameImage).Return(image.InspectResponse{}, cerrdefs.ErrNotFound).Once()
+	e := &Engine{api: api}
+
+	// Act
+	id, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, sameImage)
+
+	// Assert
+	require.ErrorIs(t, err, cerrdefs.ErrNotFound)
 	assert.Empty(t, id)
 	api.AssertExpectations(t)
 }
@@ -162,7 +185,7 @@ func TestEngine_RecreateWithImage_RefusesNoReplicaIdentity(t *testing.T) {
 			e := &Engine{api: api}
 
 			// Act
-			_, err := e.RecreateWithImage(context.Background(), replacedID, tt.as, "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000")
+			_, err := e.RecreateWithImage(context.Background(), replacedID, tt.as, sameImage)
 
 			// Assert
 			require.ErrorContains(t, err, "no replica identity")
@@ -179,11 +202,42 @@ func TestEngine_RecreateWithImage_RefusesAContainerItCannotRebuild(t *testing.T)
 	e := &Engine{api: api}
 
 	// Act
-	_, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000")
+	_, err := e.RecreateWithImage(context.Background(), replacedID, sameReplica, sameImage)
 
 	// Assert
 	require.ErrorContains(t, err, "no configuration")
 	api.AssertExpectations(t)
+}
+
+// Podman and Docker API 1.44 report a container's short id as its alias; it must not
+// follow the container's replacement, while an alias the user declared stays.
+func TestRenamedAliases(t *testing.T) {
+	tests := []struct {
+		name    string
+		aliases []string
+		want    []string
+	}{
+		{name: "none", aliases: nil, want: nil},
+		{
+			name:    "the old container's short id goes",
+			aliases: []string{"demo-app-2", replacedID[:12], "app-alias"},
+			want:    []string{"demo-app-3", "app-alias"},
+		},
+		{
+			name:    "an alias the id starts with stays",
+			aliases: []string{replacedID[:4]},
+			want:    []string{replacedID[:4]},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := renamedAliases(tt.aliases, replacedID, "demo-app-2", "demo-app-3")
+
+			// Assert
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 // matchCreateName matches a ContainerCreate naming the container name.
@@ -194,6 +248,14 @@ func matchCreateName(name string) any {
 // replacedID is the container the fixup replaces; long enough for the daemon's
 // short-id hostname default to be recognisable.
 const replacedID = "cfbafac79192d0ea4de513a1b3a6a9d163d3274f32db5214d08c6e483597812e"
+
+// The images each replica is rebuilt on, and their ids.
+const (
+	sameImage         = "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000"
+	sameImageID       = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	renumberedImage   = "arcave/demo-app-3:sp-019e843e-1650-7000-8000-000000000000"
+	renumberedImageID = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+)
 
 // sameReplica rebuilds builtReplica as the replica it already is; renumbered as
 // the recorded replica 3 compose created as 2.
@@ -227,7 +289,7 @@ func builtReplica() container.InspectResponse {
 		NetworkSettings: &container.NetworkSettings{
 			Networks: map[string]*network.EndpointSettings{
 				"demo_back": {
-					Aliases:    []string{"demo-app-2", "app-alias"},
+					Aliases:    []string{"demo-app-2", replacedID[:12], "app-alias"},
 					DriverOpts: map[string]string{"opt": "value"},
 					NetworkID:  "netid",
 					EndpointID: "epid",

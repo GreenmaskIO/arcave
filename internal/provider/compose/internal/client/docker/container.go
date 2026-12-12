@@ -30,8 +30,13 @@ import (
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 )
 
+// shortIDLen is the length of the short container id the daemon reports as a default hostname
+// and alias.
+const shortIDLen = 12
+
 // RecreateWithImage rebuilds a stopped container from imageRef under the given name and replica
-// number, keeping its labels, host config and endpoints; its anonymous volumes are dropped.
+// number, keeping its labels, the image label set to imageRef's id, its host config and endpoints;
+// its anonymous volumes are dropped. An image the daemon does not hold is refused before the remove.
 func (e *Engine) RecreateWithImage(
 	ctx context.Context, containerID string, identity composemodel.ReplicaIdentity, imageRef string,
 ) (string, error) {
@@ -46,6 +51,10 @@ func (e *Engine) RecreateWithImage(
 	if inspect.Config == nil || inspect.HostConfig == nil {
 		return "", fmt.Errorf("container %s reports no configuration to rebuild it from", containerID)
 	}
+	image, err := e.api.ImageInspect(ctx, imageRef)
+	if err != nil {
+		return "", fmt.Errorf("inspect image %s: %w", imageRef, err)
+	}
 
 	// Config and HostConfig go over whole — environment, labels, healthcheck, mounts,
 	// capabilities, resources and the rest are the daemon's own account of a container
@@ -53,10 +62,10 @@ func (e *Engine) RecreateWithImage(
 	config := *inspect.Config
 	config.Image = imageRef
 	config.Hostname = declaredHostname(inspect)
-	config.Labels = renumberedLabels(inspect.Config.Labels, identity.Number)
+	config.Labels = newReplicaLabels(inspect.Config.Labels, identity.Number, image.ID)
 	hostConfig := *inspect.HostConfig
 	name := strings.TrimPrefix(inspect.Name, "/")
-	networking := newNetworkingConfig(inspect.NetworkSettings, name, identity.Name)
+	networking := newNetworkingConfig(inspect.NetworkSettings, inspect.ID, name, identity.Name)
 	platform := imagePlatform(inspect)
 
 	// The empty anonymous volumes compose made for this container go with it; the
@@ -78,21 +87,22 @@ func (e *Engine) RecreateWithImage(
 	return created.ID, nil
 }
 
-// renumberedLabels is labels, copied, with the container number set to number.
-func renumberedLabels(labels map[string]string, number int) map[string]string {
-	renumbered := make(map[string]string, len(labels)+1)
+// newReplicaLabels is labels, copied, with the container number set to number and the image
+// compose names set to imageID, the one the replica now runs on.
+func newReplicaLabels(labels map[string]string, number int, imageID string) map[string]string {
+	replica := make(map[string]string, len(labels)+2)
 	for k, v := range labels {
-		renumbered[k] = v
+		replica[k] = v
 	}
-	renumbered[composeNumberLabel] = strconv.Itoa(number)
-	return renumbered
+	replica[composeNumberLabel] = strconv.Itoa(number)
+	replica[composeImageLabel] = imageID
+	return replica
 }
 
 // declaredHostname drops a hostname the daemon derived from the container being
 // replaced — it defaults an empty one to the short id — so the replacement is
 // given its own rather than inheriting a name for a container that is gone.
 func declaredHostname(inspect container.InspectResponse) string {
-	const shortIDLen = 12
 	if len(inspect.ID) >= shortIDLen && inspect.Config.Hostname == inspect.ID[:shortIDLen] {
 		return ""
 	}
@@ -111,7 +121,7 @@ func imagePlatform(inspect container.InspectResponse) *ocispec.Platform {
 
 // newNetworkingConfig keeps what was declared, drops the addresses and ids the daemon
 // assigned, and renames the alias compose gave each endpoint from oldName to newName.
-func newNetworkingConfig(settings *container.NetworkSettings, oldName, newName string) *network.NetworkingConfig {
+func newNetworkingConfig(settings *container.NetworkSettings, oldID, oldName, newName string) *network.NetworkingConfig {
 	endpoints := map[string]*network.EndpointSettings{}
 	if settings != nil {
 		for name, endpoint := range settings.Networks {
@@ -121,7 +131,7 @@ func newNetworkingConfig(settings *container.NetworkSettings, oldName, newName s
 			declared := &network.EndpointSettings{
 				IPAMConfig: endpoint.IPAMConfig,
 				Links:      endpoint.Links,
-				Aliases:    renamedAliases(endpoint.Aliases, oldName, newName),
+				Aliases:    renamedAliases(endpoint.Aliases, oldID, oldName, newName),
 				MacAddress: endpoint.MacAddress,
 				DriverOpts: endpoint.DriverOpts,
 				GwPriority: endpoint.GwPriority,
@@ -135,17 +145,25 @@ func newNetworkingConfig(settings *container.NetworkSettings, oldName, newName s
 	return &network.NetworkingConfig{EndpointsConfig: endpoints}
 }
 
-// renamedAliases is aliases, copied, with oldName replaced by newName.
-func renamedAliases(aliases []string, oldName, newName string) []string {
+// renamedAliases is aliases, copied, with oldName replaced by newName and without the short id
+// of oldID, which Podman and Docker API 1.44 report as an alias of the container it names.
+func renamedAliases(aliases []string, oldID, oldName, newName string) []string {
 	if aliases == nil {
 		return nil
 	}
-	renamed := make([]string, len(aliases))
-	for i, alias := range aliases {
-		if alias == oldName {
+	oldShortID := ""
+	if len(oldID) >= shortIDLen {
+		oldShortID = oldID[:shortIDLen]
+	}
+	renamed := make([]string, 0, len(aliases))
+	for _, alias := range aliases {
+		switch alias {
+		case oldShortID:
+			continue
+		case oldName:
 			alias = newName
 		}
-		renamed[i] = alias
+		renamed = append(renamed, alias)
 	}
 	return renamed
 }
