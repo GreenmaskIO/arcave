@@ -31,7 +31,8 @@ import (
 )
 
 // RecreateWithImage rebuilds a stopped container from imageRef under the given name and replica
-// number, keeping its labels, host config and endpoints; its anonymous volumes are dropped.
+// number, keeping its labels, host config and endpoints, compose's image label naming imageRef's
+// id; its anonymous volumes are dropped.
 func (e *Engine) RecreateWithImage(
 	ctx context.Context, containerID string, identity composemodel.ReplicaIdentity, imageRef string,
 ) (string, error) {
@@ -46,6 +47,10 @@ func (e *Engine) RecreateWithImage(
 	if inspect.Config == nil || inspect.HostConfig == nil {
 		return "", fmt.Errorf("container %s reports no configuration to rebuild it from", containerID)
 	}
+	image, err := e.api.ImageInspect(ctx, imageRef)
+	if err != nil {
+		return "", fmt.Errorf("inspect image %s: %w", imageRef, err)
+	}
 
 	// Config and HostConfig go over whole — environment, labels, healthcheck, mounts,
 	// capabilities, resources and the rest are the daemon's own account of a container
@@ -54,9 +59,10 @@ func (e *Engine) RecreateWithImage(
 	config.Image = imageRef
 	config.Hostname = declaredHostname(inspect)
 	config.Labels = renumberedLabels(inspect.Config.Labels, identity.Number)
+	config.Labels[composeImageLabel] = image.ID
 	hostConfig := *inspect.HostConfig
 	name := strings.TrimPrefix(inspect.Name, "/")
-	networking := newNetworkingConfig(inspect.NetworkSettings, name, identity.Name)
+	networking := newNetworkingConfig(inspect, name, identity.Name)
 	platform := imagePlatform(inspect)
 
 	// The empty anonymous volumes compose made for this container go with it; the
@@ -92,11 +98,20 @@ func renumberedLabels(labels map[string]string, number int) map[string]string {
 // replaced — it defaults an empty one to the short id — so the replacement is
 // given its own rather than inheriting a name for a container that is gone.
 func declaredHostname(inspect container.InspectResponse) string {
-	const shortIDLen = 12
-	if len(inspect.ID) >= shortIDLen && inspect.Config.Hostname == inspect.ID[:shortIDLen] {
+	if inspect.Config.Hostname == shortID(inspect.ID) {
 		return ""
 	}
 	return inspect.Config.Hostname
+}
+
+// shortID is the first twelve characters of a container's id, the form the daemon gives it as a
+// default hostname and, on Podman, as a network alias.
+func shortID(containerID string) string {
+	const shortIDLen = 12
+	if len(containerID) < shortIDLen {
+		return containerID
+	}
+	return containerID[:shortIDLen]
 }
 
 // imagePlatform carries the platform of the image the container was created from,
@@ -109,19 +124,23 @@ func imagePlatform(inspect container.InspectResponse) *ocispec.Platform {
 	return inspect.ImageManifestDescriptor.Platform
 }
 
-// newNetworkingConfig keeps what was declared, drops the addresses and ids the daemon
-// assigned, and renames the alias compose gave each endpoint from oldName to newName.
-func newNetworkingConfig(settings *container.NetworkSettings, oldName, newName string) *network.NetworkingConfig {
+// newNetworkingConfig keeps what inspect's endpoints declared, drops the addresses and ids the
+// daemon assigned, the container's short id among the aliases included, and renames the alias
+// compose gave each endpoint from oldName to newName.
+func newNetworkingConfig(inspect container.InspectResponse, oldName, newName string) *network.NetworkingConfig {
 	endpoints := map[string]*network.EndpointSettings{}
-	if settings != nil {
+	if settings := inspect.NetworkSettings; settings != nil {
 		for name, endpoint := range settings.Networks {
 			if endpoint == nil {
 				continue
 			}
+			aliases := slices.DeleteFunc(slices.Clone(endpoint.Aliases), func(alias string) bool {
+				return alias == shortID(inspect.ID)
+			})
 			declared := &network.EndpointSettings{
 				IPAMConfig: endpoint.IPAMConfig,
 				Links:      endpoint.Links,
-				Aliases:    renamedAliases(endpoint.Aliases, oldName, newName),
+				Aliases:    renamedAliases(aliases, oldName, newName),
 				MacAddress: endpoint.MacAddress,
 				DriverOpts: endpoint.DriverOpts,
 				GwPriority: endpoint.GwPriority,

@@ -28,6 +28,7 @@ import (
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -379,7 +380,10 @@ func TestAPI_ImageSave_ThroughEngine(t *testing.T) {
 // bind as mount requests, out of Binds, and its log size.
 func TestAPI_ContainerInspect_ThroughEngine(t *testing.T) {
 	// Arrange
-	const imageRef = "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000"
+	const (
+		imageRef = "arcave/demo-app-2:sp-019e843e-1650-7000-8000-000000000000"
+		imageID  = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	)
 	compat := &mockCompatAPI{}
 	stored := &mockLibpod{}
 	mock.InOrder(
@@ -405,12 +409,16 @@ func TestAPI_ContainerInspect_ThroughEngine(t *testing.T) {
 			},
 			HostConfig: libpod.HostConfig{LogConfig: libpod.LogConfig{Size: "1MB"}},
 		}, nil).Once(),
+		compat.On("ImageInspect", mock.Anything, imageRef).Return(image.InspectResponse{ID: imageID}, nil).Once(),
 		compat.On("ContainerRemove", mock.Anything, "c1", client.ContainerRemoveOptions{RemoveVolumes: true}).
 			Return(nil).Once(),
 		compat.On("ContainerCreate", mock.Anything, client.ContainerCreateOptions{
 			Config: &container.Config{
-				Image:  imageRef,
-				Labels: map[string]string{"com.docker.compose.container-number": "2"},
+				Image: imageRef,
+				Labels: map[string]string{
+					"com.docker.compose.container-number": "2",
+					"com.docker.compose.image":            imageID,
+				},
 			},
 			HostConfig: &container.HostConfig{
 				Binds: []string{"pgdata:/data:rw"},

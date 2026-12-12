@@ -19,6 +19,7 @@ import (
 	"io"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/mock"
 
@@ -72,6 +73,13 @@ func (m *mockCompatAPI) ContainerCreate(
 ) (client.ContainerCreateResult, error) {
 	args := m.Called(ctx, options)
 	return args.Get(0).(client.ContainerCreateResult), args.Error(1)
+}
+
+func (m *mockCompatAPI) ImageInspect(
+	ctx context.Context, imageID string, _ ...client.ImageInspectOption,
+) (client.ImageInspectResult, error) {
+	args := m.Called(ctx, imageID)
+	return client.ImageInspectResult{InspectResponse: args.Get(0).(image.InspectResponse)}, args.Error(1)
 }
 
 // mockOneShotRunner is a test double for the engine a volume export runs its container through.

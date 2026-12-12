@@ -40,8 +40,9 @@ var (
 	errUnknownLogFormat = fmt.Errorf("unknown log format")
 )
 
-// NewLogger builds the logger writing to out at levelName in logFormat.
-func NewLogger(levelName string, logFormat string, out io.Writer) (zerolog.Logger, error) {
+// NewLogger builds the logger writing to out at levelName in logFormat; text is colored only when
+// color says so.
+func NewLogger(levelName string, logFormat string, color bool, out io.Writer) (zerolog.Logger, error) {
 
 	var logLevel zerolog.Level
 	switch levelName {
@@ -60,7 +61,7 @@ func NewLogger(levelName string, logFormat string, out io.Writer) (zerolog.Logge
 	case LogFormatJson:
 		formatWriter = out
 	case LogFormatText:
-		formatWriter = zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339}
+		formatWriter = zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339, NoColor: !color}
 	default:
 		// zerolog discards everything written to a nil writer, so an unknown
 		// format would otherwise silence every log line.
@@ -86,8 +87,8 @@ func NewLogger(levelName string, logFormat string, out io.Writer) (zerolog.Logge
 // for a context that carries none. It returns the logger it installed, because
 // the composition root also has to hand it to collaborators that take one
 // explicitly — the logrus bridge and the compose progress adapter.
-func SetDefaultContextLogger(levelName string, logFormat string, out io.Writer) (zerolog.Logger, error) {
-	logger, err := NewLogger(levelName, logFormat, out)
+func SetDefaultContextLogger(levelName string, logFormat string, color bool, out io.Writer) (zerolog.Logger, error) {
+	logger, err := NewLogger(levelName, logFormat, color, out)
 	if err != nil {
 		return zerolog.Logger{}, fmt.Errorf("get logger: %w", err)
 	}

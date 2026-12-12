@@ -153,11 +153,13 @@ func isTerminal(f *os.File) bool {
 }
 
 // openOutput builds the output of mode, printing the result as result says, and installs the
-// logger writing beside it at level; with no level set, only warnings show above the live tree.
+// logger writing beside it at level, colored only on a terminal; with no level set, only warnings
+// show above the live tree.
 func openOutput(mode, level, logFormat string, result resultOptions) (output, zerolog.Logger, error) {
 	level = resolveLogLevel(mode, level)
+	logColor := isTerminal(os.Stderr)
 	if mode != progressModeTTY {
-		logger, err := utils.SetDefaultContextLogger(level, logFormat, os.Stderr)
+		logger, err := utils.SetDefaultContextLogger(level, logFormat, logColor, os.Stderr)
 		if err != nil {
 			return nil, zerolog.Logger{}, err
 		}
@@ -177,7 +179,7 @@ func openOutput(mode, level, logFormat string, result resultOptions) (output, ze
 		stdout:   os.Stdout,
 		stderr:   os.Stderr,
 	}
-	logger, err := utils.SetDefaultContextLogger(level, logFormat, out)
+	logger, err := utils.SetDefaultContextLogger(level, logFormat, logColor, out)
 	if err != nil {
 		return nil, zerolog.Logger{}, err
 	}

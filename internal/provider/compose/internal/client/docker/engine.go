@@ -35,6 +35,7 @@ const (
 	composeProjectLabel = "com.docker.compose.project"
 	composeServiceLabel = "com.docker.compose.service"
 	composeNumberLabel  = "com.docker.compose.container-number"
+	composeImageLabel   = "com.docker.compose.image"
 )
 
 // VolumeToolsImage is the throwaway image every volume operation runs; it carries
