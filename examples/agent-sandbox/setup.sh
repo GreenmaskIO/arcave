@@ -36,13 +36,19 @@ if ! arcave savepoint list -p orders-env --format json | grep -q '"name": *"base
   arcave savepoint create -p orders-env baseline
 fi
 
-# The service's code, its own git repository: the agent's commits stay out of arcave's.
-mkdir -p "$workspace"
-cp -R "$orders/app/v1/." "$workspace/"
-cp "$here/workspace/AGENTS.md" "$here/workspace/TASK.md" "$here/workspace/compose.yaml" "$workspace/"
-git -C "$workspace" init -q
-git -C "$workspace" add -A
-git -C "$workspace" commit -qm "orders v1"
+# The service's code, its own git repository: the agent's commits stay out of arcave's. Built beside the workspace
+# and moved in whole, so a setup that stops here leaves no directory behind.
+mkdir -p "$(dirname "$workspace")"
+staging=$(mktemp -d "$(dirname "$workspace")/.orders-setup.XXXXXX")
+trap 'rm -rf "$staging"' EXIT
+trap 'exit 130' INT TERM
+cp -R "$orders/app/v1/." "$staging/"
+cp "$here/workspace/AGENTS.md" "$here/workspace/TASK.md" "$here/workspace/compose.yaml" "$staging/"
+git -C "$staging" init -q
+git -C "$staging" add -A
+git -C "$staging" commit -qm "orders v1"
+mv "$staging" "$workspace"
+trap - EXIT INT TERM
 
 # arcave runs on the host, behind the sandbox's MCP gateway; the sandbox reaches the environment's two ports only.
 sbx mcp ls | grep -q '^arcave-orders ' && sbx mcp rm -f arcave-orders
