@@ -6,7 +6,7 @@ keywords: [arcave configuration, config.yaml, encryption, storage, s3, azure, sf
 
 # Configuration
 
-arcave is configured by `.arcave/config.yaml` under the project root, written by [`arcave init`](cli/init.md).
+arcave is configured by `.arcave/config.yaml` under the project root — the directory arcave runs in — written by [`arcave init`](cli/init.md).
 
 It is the one file arcave reads through the operating system rather than through its own store — it is what says where that store points, so it cannot live inside it.
 

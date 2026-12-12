@@ -70,11 +70,11 @@ The command could not renew its session lock for too long — the store stopped 
 config is not found: run 'arcave init' if not yet initialized
 ```
 
-Either the project was never initialised, or you are not in its directory: `.arcave/config.yaml` is resolved against the working directory.
+Either the project was never initialised, or you are not in its directory: the project is the working directory — `.arcave/config.yaml`, the store's relative path, `.arcave/lock` and the current session all resolve against it. `--config` picks another file, not another project.
 
 ```shell
-arcave init                                                    # initialise here
-arcave --config /path/to/.arcave/config.yaml savepoint list    # or point at it
+arcave init                                     # initialise here
+cd /path/to/project && arcave savepoint list    # or run it from the project's directory
 ```
 
 ## Environment deployed from elsewhere

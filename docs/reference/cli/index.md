@@ -35,7 +35,7 @@ Short aliases: `savepoint` also answers to `save` and `sp`, every `list` to `ls`
 |---|---|---|---|
 | `-p`, `--project-name` | — | *(none)* | The compose project to act on, as `docker compose ls` names it. Required by every command but `init`, `mcp`, `gc` and the `session` commands; an MCP tool call names its compose project itself. Read from `ARCAVE_COMPOSE_PROJECT_NAME` when the flag is absent. |
 | `--session` | the current session, else `baseline` | *(none)* | The session to work in, by id or by name. Read from `ARCAVE_SESSION` when the flag is absent; with neither, the current session `arcave session set` chose, else `baseline`. See [`arcave session`](session.md#naming-the-session-a-command-works-in). |
-| `--config` | `.arcave/config.yaml` | *(none)* | Path to the config file. |
+| `--config` | `.arcave/config.yaml` | *(none)* | Path to the config file. The project stays the working directory: a relative `storage` path, `.arcave/lock` and the current session resolve against it, not against the file. |
 | `--log-level` | `warn` above the live tree, else `info` | `log.level` | `debug`, `info` or `warn`. |
 | `--log-format` | `text` | `log.format` | `text` or `json`. |
 | `--progress` | `auto` | *(none)* | How a run shows its progress: `auto` (`tty` on a terminal with text logs, else `log`), `tty` (a live tree on stderr), `log` (log records) or `json` (JSON lines on stdout, the result last). Read from `ARCAVE_PROGRESS` when the flag is absent. See [Output](../output.md#progress). |
