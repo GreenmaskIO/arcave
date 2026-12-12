@@ -52,11 +52,12 @@ arcave gc
 
 Garbage collected · session 00000000-0000-0000-0000-000000000001
   DATA                  FOUND  SIZE      DELETED  FREED
-  savepoint-data        0      0 B       0        0 B
-  deduplicated-volumes  0      0 B       0        0 B
-  image-layers          5      52.5 MB   5        52.5 MB
-  upstream-images       0      0 B       0        0 B
   restored-layers       2      ?         2        ?
+  savepoint-data        0      0 B       0        0 B
+  upstream-images       0      0 B       0        0 B
+  image-layers          5      52.5 MB   5        52.5 MB
+  deduplicated-volumes  0      0 B       0        0 B
+  safety-snapshots      0      0 B       0        0 B
   total                 7      52.5 MB+  7        52.5 MB+
 ```
 
