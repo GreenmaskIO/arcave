@@ -18,7 +18,7 @@ import (
 	"context"
 	"fmt"
 
-	"filippo.io/age"
+	"github.com/greenmaskio/storages/encrypted"
 
 	"github.com/greenmaskio/arcave/internal/model"
 )
@@ -49,9 +49,9 @@ func RequirePlain(ctx context.Context, markers markerRepository) error {
 // RequireEncrypted refuses a project marked for another key (model.ErrWrongStoreKey) or unmarked
 // and holding data (model.ErrStoreHoldsPlainData). It writes nothing.
 func RequireEncrypted(
-	ctx context.Context, markers markerRepository, contents arcaveProjectContents, identity *age.X25519Identity,
+	ctx context.Context, markers markerRepository, contents arcaveProjectContents, storeKey encrypted.Key,
 ) error {
-	_, err := requireRecipient(ctx, markers, contents, identity)
+	_, err := requireRecipient(ctx, markers, contents, storeKey)
 	return err
 }
 
@@ -71,44 +71,44 @@ func (s *PlainAdmission) AdmitWrite(ctx context.Context) error {
 	return RequirePlain(ctx, s.markers)
 }
 
-// EncryptedAdmission admits a write to an encrypted arcave project, marking an empty one for identity.
+// EncryptedAdmission admits a write to an encrypted arcave project, marking an empty one for key.
 type EncryptedAdmission struct {
 	markers  markerRepository
 	contents arcaveProjectContents
-	identity *age.X25519Identity
+	storeKey encrypted.Key
 }
 
-// NewEncryptedAdmission returns an EncryptedAdmission for identity.
+// NewEncryptedAdmission returns an EncryptedAdmission for key.
 func NewEncryptedAdmission(
-	markers markerRepository, contents arcaveProjectContents, identity *age.X25519Identity,
+	markers markerRepository, contents arcaveProjectContents, storeKey encrypted.Key,
 ) *EncryptedAdmission {
 	return &EncryptedAdmission{
 		markers:  markers,
 		contents: contents,
-		identity: identity,
+		storeKey: storeKey,
 	}
 }
 
 // AdmitWrite refuses as RequireEncrypted does, and marks an unmarked empty project.
 func (s *EncryptedAdmission) AdmitWrite(ctx context.Context) error {
-	found, err := requireRecipient(ctx, s.markers, s.contents, s.identity)
+	found, err := requireRecipient(ctx, s.markers, s.contents, s.storeKey)
 	if err != nil || found {
 		return err
 	}
-	return s.markers.Put(ctx, model.EncryptionMarker{Recipient: s.identity.Recipient().String()})
+	return s.markers.Put(ctx, model.EncryptionMarker{Recipient: s.storeKey.Recipient()})
 }
 
 // requireRecipient refuses a project marked for another key, or an unmarked one holding data;
-// found reports a marker for identity.
+// found reports a marker for key.
 func requireRecipient(
-	ctx context.Context, markers markerRepository, contents arcaveProjectContents, identity *age.X25519Identity,
+	ctx context.Context, markers markerRepository, contents arcaveProjectContents, storeKey encrypted.Key,
 ) (found bool, err error) {
 	marker, found, err := markers.Get(ctx)
 	if err != nil {
 		return false, err
 	}
 	if found {
-		if marker.Recipient != identity.Recipient().String() {
+		if marker.Recipient != storeKey.Recipient() {
 			return false, fmt.Errorf("%w: %s", model.ErrWrongStoreKey, marker.Recipient)
 		}
 		return true, nil

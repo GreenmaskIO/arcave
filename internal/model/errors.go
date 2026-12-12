@@ -125,7 +125,7 @@ var (
 	// savepoint to see.
 	ErrNoSavepoints = errors.New("no savepoints exist")
 
-	// ErrInvalidStoreKey reports an encryption.key that is not an age X25519 identity.
+	// ErrInvalidStoreKey reports an encryption.key that is not an age secret key.
 	ErrInvalidStoreKey = errors.New("invalid store key")
 	// ErrWrongStoreKey reports an encryption.key other than the one the arcave project is encrypted to.
 	ErrWrongStoreKey = errors.New("the store is encrypted to another key")

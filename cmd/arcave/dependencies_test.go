@@ -520,7 +520,7 @@ func newEncryptionConfig(t *testing.T, projectPath string, encryption config.Enc
 
 func newTestStoreKey(t *testing.T) string {
 	t.Helper()
-	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
+	identity, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 	return identity.String()
 }

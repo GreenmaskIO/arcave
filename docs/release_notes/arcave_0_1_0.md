@@ -35,7 +35,7 @@ arcave rollback before-migration
 - **[Consistent capture](../providers/compose/capture_modes.md)**: services are stopped for a savepoint by default, or paused, with hooks to checkpoint first.
 - **[Incremental volume backups](../providers/compose/backends.md)**: the `cdc` backend, built on [restic](https://restic.net), writes only the chunks of a volume that changed since the last savepoint.
 - **[Deduplicated images and container layers](../providers/compose/images_and_layers.md)**: an image and the data containers' writable layers share are stored once in your storage, however many savepoints hold them.
-- **[Your storage, encrypted](../concepts/storage.md)**: a local directory, S3, Azure Blob or SFTP, optionally encrypted with your age key.
+- **[Your storage, encrypted](../concepts/storage.md)**: a local directory, S3, Azure Blob or SFTP, optionally encrypted with your age key — the post-quantum keys `age-keygen` makes by default as well as X25519 ones.
 - **[Built for agents](../reference/mcp/index.md)**: `arcave mcp` serves savepoints, rollback and sessions as MCP tools.
 
 It is made for [testing destructive migrations, prod-like data, agents in a sandbox and a session per git branch](../use_cases/index.md), each a step-by-step walkthrough.

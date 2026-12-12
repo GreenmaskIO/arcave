@@ -26,21 +26,44 @@ import (
 )
 
 func TestParseKey(t *testing.T) {
-	const malformed = "AGE-SECRET-KEY-1NOTAKEY"
+	hybrid := newHybridIdentity(t)
+	x25519 := newX25519Identity(t)
+	keyFile := "# created: 2026-12-12T10:00:00Z\n# public key: " + hybrid.Recipient().String() + "\n" +
+		hybrid.String() + "\n"
 	tests := []struct {
-		name    string
-		key     string
-		wantErr error
-		wantMsg string
+		name          string
+		key           string
+		wantRecipient string
+		wantErr       error
+		wantMsg       string
 	}{
-		{name: "a generated key", key: newTestKey(t)},
-		{name: "a malformed key", key: malformed, wantErr: model.ErrInvalidStoreKey, wantMsg: "not an age X25519 identity"},
+		{name: "a post-quantum key", key: hybrid.String(), wantRecipient: hybrid.Recipient().String()},
+		{name: "an X25519 key", key: x25519.String(), wantRecipient: x25519.Recipient().String()},
+		{name: "an age-keygen file", key: keyFile, wantRecipient: hybrid.Recipient().String()},
+		{
+			name:    "a malformed key",
+			key:     "AGE-SECRET-KEY-1NOTAKEY",
+			wantErr: model.ErrInvalidStoreKey,
+			wantMsg: "not an age secret key",
+		},
+		{
+			name:    "a public key",
+			key:     hybrid.Recipient().String(),
+			wantErr: model.ErrInvalidStoreKey,
+			wantMsg: "not an age secret key",
+		},
+		{
+			name:    "two keys",
+			key:     hybrid.String() + "\n" + x25519.String(),
+			wantErr: model.ErrInvalidStoreKey,
+			wantMsg: "not an age secret key",
+		},
 		{name: "no key", key: "", wantErr: model.ErrInvalidStoreKey, wantMsg: "none set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			identity, err := ParseKey(tt.key)
+			storeKey, err := ParseKey(tt.key)
 
 			// Assert
 			if tt.wantErr != nil {
@@ -49,18 +72,30 @@ func TestParseKey(t *testing.T) {
 				if tt.key != "" {
 					assert.NotContains(t, err.Error(), tt.key, "the key stays out of the error")
 				}
-				assert.Nil(t, identity)
+				assert.Empty(t, storeKey.Recipient())
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.key, identity.String())
+			assert.Equal(t, tt.wantRecipient, storeKey.Recipient())
 		})
 	}
 }
 
 func newTestKey(t *testing.T) string {
 	t.Helper()
-	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // ParseKey takes X25519 keys only
+	return newHybridIdentity(t).String()
+}
+
+func newHybridIdentity(t *testing.T) *age.HybridIdentity {
+	t.Helper()
+	identity, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
-	return identity.String()
+	return identity
+}
+
+func newX25519Identity(t *testing.T) *age.X25519Identity {
+	t.Helper()
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // the X25519 path older stores are written on
+	require.NoError(t, err)
+	return identity
 }

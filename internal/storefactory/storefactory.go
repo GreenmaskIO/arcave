@@ -30,7 +30,6 @@ import (
 	"slices"
 	"sync"
 
-	"filippo.io/age"
 	"github.com/compose-spec/compose-go/v2/loader"
 	"github.com/greenmaskio/storages"
 	"github.com/greenmaskio/storages/azure"
@@ -250,11 +249,11 @@ func ArcaveProjectHoldsData(ctx context.Context, arcaveProjectStore storages.Nav
 	return len(dirs) > 0, nil
 }
 
-// Encrypt wraps an arcave project store so that every object below it is an age file to identity.
+// Encrypt wraps an arcave project store so that every object below it is an age file to key.
 func Encrypt(
-	arcaveProjectStore storages.Storager, identity *age.X25519Identity, logger *slog.Logger,
+	arcaveProjectStore storages.Storager, storeKey encrypted.Key, logger *slog.Logger,
 ) (storages.Storager, error) {
-	store, err := encrypted.New(arcaveProjectStore, identity, encrypted.WithLogger(logger))
+	store, err := encrypted.New(arcaveProjectStore, storeKey, encrypted.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("encrypt arcave project store: %w", err)
 	}

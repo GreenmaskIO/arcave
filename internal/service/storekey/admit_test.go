@@ -126,7 +126,7 @@ var errStore = errors.New("store unreachable")
 func TestRequireEncrypted(t *testing.T) {
 	identity, err := ParseKey(newTestKey(t))
 	require.NoError(t, err)
-	ours := identity.Recipient().String()
+	ours := identity.Recipient()
 	tests := []struct {
 		name      string
 		marker    *model.EncryptionMarker
@@ -178,7 +178,7 @@ func TestRequireEncrypted(t *testing.T) {
 func TestEncryptedAdmission_AdmitWrite(t *testing.T) {
 	identity, err := ParseKey(newTestKey(t))
 	require.NoError(t, err)
-	ours := identity.Recipient().String()
+	ours := identity.Recipient()
 	tests := []struct {
 		name      string
 		marker    *model.EncryptionMarker

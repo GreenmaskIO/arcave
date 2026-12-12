@@ -136,11 +136,48 @@ func TestEncryption_OnlyAWriterMarksAnEmptyProject(t *testing.T) {
 	})
 }
 
+// TestEncryption_X25519Store keeps a store written with an X25519 key, as earlier versions made
+// it, working on that key; a post-quantum key is another key, refused before any write. The
+// subtests run in order over one project.
+func TestEncryption_X25519Store(t *testing.T) {
+	t.Parallel()
+
+	x25519, err := age.GenerateX25519Identity() //nolint:staticcheck // the key earlier versions took
+	require.NoError(t, err)
+	env := newStatusEnv(t, "ARCAVE_ENCRYPTION_KEY="+x25519.String())
+
+	t.Run("the X25519 key captures, lists and rolls back", func(t *testing.T) {
+		// Act
+		env.run(t, "savepoint", "create", "x25519-1")
+		list := env.run(t, "savepoint", "list")
+		env.run(t, "rollback", "x25519-1")
+
+		// Assert
+		assert.Contains(t, string(list), "x25519-1")
+		assert.Contains(t, readEncryptionMarker(t, env), x25519.Recipient().String())
+	})
+
+	t.Run("a post-quantum key is refused and writes nothing", func(t *testing.T) {
+		// Arrange
+		before := readProjectTree(t, env)
+
+		// Act
+		_, err := runArcaveWith(t, env.projectRoot, newEncryptionEnv(t),
+			"-p", env.project, "savepoint", "create", "pq-1")
+
+		// Assert
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "refused: %v", err)
+		assert.Contains(t, string(exitErr.Stderr), model.ErrWrongStoreKey.Error())
+		assert.Equal(t, before, readProjectTree(t, env), "a refusal writes nothing")
+	})
+}
+
 // newEncryptionEnv is the environment that turns encryption on, to a fresh key.
 func newEncryptionEnv(t *testing.T) []string {
 	t.Helper()
 
-	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // storekey.ParseKey takes X25519 keys only
+	identity, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 	return []string{"ARCAVE_ENCRYPTION_ENABLED=true", "ARCAVE_ENCRYPTION_KEY=" + identity.String()}
 }
