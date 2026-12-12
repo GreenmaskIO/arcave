@@ -96,7 +96,7 @@ arcave --version
 
 ## An initialised project
 
-Every command but `init` needs `.arcave/config.yaml` under the working directory. The `savepoint` commands and `rollback` also need a compose project named with `-p/--project-name` or `ARCAVE_COMPOSE_PROJECT_NAME`; the `session` commands and `mcp` do not.
+Every command but `init` needs `.arcave/config.yaml` under the working directory. The `savepoint` commands, `rollback`, `up`, `down` and `status` also need a compose project named with `-p/--project-name` or `ARCAVE_COMPOSE_PROJECT_NAME`; `gc`, the `session` commands and `mcp` do not.
 
 ## Next steps
 
