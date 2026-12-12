@@ -1,4 +1,4 @@
-.PHONY: build demo-media docs-install docs-serve docs-build test test-unit test-integration test-verbose test-fidelity test-storage lint lint-e2e-imports clean generate-restic-api
+.PHONY: build demo-media docs-install docs-serve docs-build test test-unit test-integration test-verbose test-fidelity test-storage lint lint-e2e-imports lint-repo-links clean generate-restic-api
 
 # The restic REST API is generated from its own OpenAPI document; the version is
 # pinned because the generated code is committed and a generator bump is a diff.
@@ -78,13 +78,20 @@ test-storage:
 # provider of its own.
 E2E_ALLOWED_IMPORTS := internal/(model|config|provider/compose/config|storefactory|repository/[a-z]+|service/lock|utils/testutils/daemontest)|pkg/.+
 
-lint: lint-e2e-imports
+lint: lint-e2e-imports lint-repo-links
 	golangci-lint run ./...
 
 lint-e2e-imports:
 	@leaked=$$(go list -f '{{join .Imports "\n"}}{{"\n"}}{{join .TestImports "\n"}}{{"\n"}}{{join .XTestImports "\n"}}' $(E2E_DIR)/... | grep 'greenmaskio/arcave/' | \
 		grep -Ev 'greenmaskio/arcave/($(E2E_ALLOWED_IMPORTS))$$' | sort -u); \
 	if [ -n "$$leaked" ]; then echo "test/ imports what the e2e suite may not: $$leaked" >&2; exit 1; fi
+
+# Every file the docs, the README and the examples link to on GitHub is one git tracks.
+lint-repo-links:
+	@missing=$$(grep -rhoE 'github.com/GreenmaskIO/arcave/(blob|tree)/main/[^) "#]+' docs README.md examples | \
+		sed -E 's#.*/(blob|tree)/main/##' | sort -u | while read -r p; do \
+			[ -n "$$(git ls-files -- "$$p" | head -1)" ] || echo "$$p"; done); \
+	if [ -n "$$missing" ]; then echo "links to files git does not track: $$missing" >&2; exit 1; fi
 
 clean:
 	rm -rf bin/
