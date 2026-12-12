@@ -143,9 +143,8 @@ func initRoot(cmd *cobra.Command) error {
 		session:        sessionRef,
 		profile:        colorprofile.Detect(os.Stdout, os.Environ()),
 	}
-	logColor := resolveLogColor(cmd == mcpCmd, colorprofile.Detect(os.Stderr, os.Environ()))
 	// Once per run: the logger writes through the output, so the context logger never changes.
-	out, logger, err := openOutput(mode, projectCfg.Log.Level, projectCfg.Log.Format, logColor, result)
+	out, logger, err := openOutput(mode, projectCfg.Log.Level, projectCfg.Log.Format, result)
 	if err != nil {
 		return fmt.Errorf("open output: %w", err)
 	}

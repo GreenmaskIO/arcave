@@ -29,7 +29,8 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// The labels Docker Compose sets on every container it creates.
+// composeProjectLabel and composeServiceLabel are set by Docker Compose on
+// every container it creates.
 const (
 	composeProjectLabel = "com.docker.compose.project"
 	composeServiceLabel = "com.docker.compose.service"

@@ -153,10 +153,11 @@ func isTerminal(f *os.File) bool {
 }
 
 // openOutput builds the output of mode, printing the result as result says, and installs the
-// logger writing beside it at level, colored when logColor says so; with no level set, only
-// warnings show above the live tree.
-func openOutput(mode, level, logFormat string, logColor bool, result resultOptions) (output, zerolog.Logger, error) {
+// logger writing beside it at level, colored only on a terminal; with no level set, only warnings
+// show above the live tree.
+func openOutput(mode, level, logFormat string, result resultOptions) (output, zerolog.Logger, error) {
 	level = resolveLogLevel(mode, level)
+	logColor := isTerminal(os.Stderr)
 	if mode != progressModeTTY {
 		logger, err := utils.SetDefaultContextLogger(level, logFormat, logColor, os.Stderr)
 		if err != nil {
@@ -183,12 +184,6 @@ func openOutput(mode, level, logFormat string, logColor bool, result resultOptio
 		return nil, zerolog.Logger{}, err
 	}
 	return out, logger, nil
-}
-
-// resolveLogColor says whether the log is colored: on a stderr whose profile carries color, never
-// under arcave mcp, whose stderr a client or a file reads.
-func resolveLogColor(isMCP bool, stderrProfile colorprofile.Profile) bool {
-	return !isMCP && stderrProfile > colorprofile.ASCII
 }
 
 // resolveLogLevel is the level a run of mode logs at: the one set, else warn above the live tree

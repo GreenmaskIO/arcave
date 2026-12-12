@@ -72,7 +72,7 @@ The first Ctrl-C lets the command unwind through its own cleanup and then exits 
   INF rollback[sp1]/rollback.apply/volume.restore/volume[volume-named-myapp_pgdata] bytes=1.2GB/1.2GB elapsed=8.1s status=succeeded
   ```
 
-  Warnings the result repeats are logged too: the log is the whole run, the result its summary. Log records are colored only on a terminal; written to a file, under `arcave mcp` or under `NO_COLOR`, they carry no color.
+  Warnings the result repeats are logged too: the log is the whole run, the result its summary. Log records are colored only on a terminal; written to a file, or under `NO_COLOR`, they carry no color.
 
 - **`json`** puts the whole run on stdout as JSON lines, one per event, and the result last:
 

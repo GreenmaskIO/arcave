@@ -150,8 +150,10 @@ func TestRollback_RebuiltReplicaKeepsItsMountsAndLogSize(t *testing.T) {
 	assert.ElementsMatch(t, storedBefore, env.storedMounts(t, after.ID), "what the daemon stores of each mount")
 	assert.Equal(t, after.Inspect.Image, after.Inspect.Config.Labels["com.docker.compose.image"],
 		"compose's image label names the image the replica runs on")
-	for name, endpoint := range after.Inspect.NetworkSettings.Networks {
-		assert.NotContains(t, endpoint.Aliases, before.ID[:12], "network %s: the replaced container's short id", name)
+	for name, aliases := range networkAliases(after.Inspect) {
+		for _, alias := range aliases {
+			assert.NotRegexp(t, `^[0-9a-f]{12}$`, alias, "network %s: the short id of a container that is gone", name)
+		}
 	}
 }
 
