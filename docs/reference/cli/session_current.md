@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # arcave session current
 
-Prints the record of the session a command would work in right now — the one `--session` or `ARCAVE_SESSION` names, else the current session, else `baseline` — and which of them named it, with what an override hides. It changes nothing and takes no lock. The rules are in [Naming the session a command works in](session.md#naming-the-session-a-command-works-in).
+Prints the record of the session a command would work in right now — the one `--session` or `ARCAVE_SESSION` names, else the current session, else `baseline` — and which of them named it, with what an override hides. It changes nothing and takes no lock. Before the first `savepoint create` creates `baseline`, a command naming no session prints `Session baseline (not created yet) · current (default session)`, and the JSON carries `name` and no `id`. The rules are in [Naming the session a command works in](session.md#naming-the-session-a-command-works-in).
 
 ```text title="Synopsis"
 arcave session current
@@ -25,7 +25,7 @@ ARCAVE_SESSION=baseline arcave session current
 <TabItem value="terminal" label="Terminal" default>
 
 ```text title="stdout"
-Session baseline · 00000000-0000-0000-0000-000000000001 · current (ARCAVE_SESSION; without it: feat/add-new-table)
+Session baseline · 019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17 · current (ARCAVE_SESSION; without it: feat/add-new-table)
 ```
 
 </TabItem>
@@ -33,8 +33,9 @@ Session baseline · 00000000-0000-0000-0000-000000000001 · current (ARCAVE_SESS
 
 ```json title="stdout"
 {
-  "id": "00000000-0000-0000-0000-000000000001",
+  "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17",
   "name": "baseline",
+  "created_at": "2026-10-08T09:30:00Z",
   "current_source": {
     "source": "env",
     "overrides": {"id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31", "name": "feat/add-new-table"}
@@ -47,9 +48,9 @@ Session baseline · 00000000-0000-0000-0000-000000000001 · current (ARCAVE_SESS
 
 | Field | Meaning |
 |---|---|
-| `id` | The session's id. |
+| `id` | The session's id. Omitted while `baseline` is not created yet. |
 | `name` | Its name, or `""`. |
-| `created_at` | RFC 3339. Omitted for `baseline`. |
+| `created_at` | RFC 3339. Omitted while `baseline` is not created yet. |
 | `from` | `{"session": <id>}`, the session it was forked from. Omitted for one created empty. |
 | `current_source` | What named it: `source` is `flag` (`--session`), `env` (`ARCAVE_SESSION`), `pointer` (`session set`) or `default` (nothing: `baseline`). `overrides`, `{"id", "name"}`, is the session the flag or the variable hides — present only when it hides another. |
 

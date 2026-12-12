@@ -50,6 +50,7 @@ A warning states what is so, and ends with its code in brackets; the JSON carrie
 | `rollback-pending` | The inflight marker stands: a rollback is running, or was interrupted. | Once no arcave command is running, recover as [the troubleshooting page](../interrupted_rollback.md#an-interrupted-rollback) says; `rollback_in_flight.recover` is the savepoint a rollback to recovers it. A rollback started while the other is still at work is refused, so trying is safe. |
 | `store-unreadable` | The store could not be read; the result shows the daemon alone and the command exits `1`. | Check `storage` and `encryption.key`. |
 | `head-marker-unreadable` | The head marker's volume on the daemon does not read; `head` is `null` and the command exits `1`. A `savepoint create` and a rollback warn of it and go through, the savepoint recorded without its parent. | Nothing: the next `savepoint create`, rollback or `up` replaces the volume. `docker volume rm` of the volume the message names does it now; it holds no data. |
+| `head-session-gone` | The head marker names a session this arcave project's store does not hold: the store was removed and made anew, or the session was removed. `head` is `null`; the next savepoint records no parent. | Nothing: the next `savepoint create`, rollback or `up` replaces the marker. |
 | `session-unresolved` | The session could not be resolved: the current session (`.arcave/current_session`) names a session removed since, or the sessions could not be listed. The message names the `--session` given, else the current session. | For a removed session, `arcave session unset`, or `arcave session set <session>`; for a listing that failed, as `store-unreadable`. |
 | `inflight-marker-unreadable` | The inflight marker could not be read, so a rollback in progress or interrupted may go unseen; the command exits `1`. | Run `status` again; if it persists, check the daemon. |
 | `deployed-savepoint-gone` | The deployed savepoint, or its whole session, was removed since — by `savepoint remove`, `session remove`, or a gc retiring a safety snapshot: no rollback can return to it. | `arcave savepoint create` keeps what runs now. |
@@ -93,11 +94,11 @@ arcave status -p myapp --format json
   "compose_project": "myapp",
   "checked_at": "2026-11-07T17:14:00Z",
   "state": "degraded",
-  "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
   "deployment": {
     "deployed_at": "2026-11-07T14:02:11Z",
     "arcave_project": "myapp",
-    "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
     "savepoint": {
       "id": "019e843e-1650-7000-8000-000000000000",
       "name": "before-migration",
@@ -109,7 +110,7 @@ arcave status -p myapp --format json
   },
   "rollback_in_flight": null,
   "head": {
-    "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
     "savepoint": { "id": "019e843e-1650-7000-8000-000000000000", "name": "before-migration" },
     "operation": "rollback",
     "at": "2026-11-07T14:02:13Z"
@@ -151,13 +152,13 @@ myapp · absent
 | `compose_project` | The compose project asked about. |
 | `checked_at` | When the daemon was read; every age is counted from it. |
 | `state` | `rollback-pending` while an inflight marker names the compose project, else the provider's word: see [The state](#the-state). |
-| `session` | The session your commands work in, `{id, name}`; `null` when it could not be resolved. |
+| `session` | The session your commands work in, `{id, name}` — only `name` while `baseline` is not created yet; `null` when it could not be resolved. |
 | `deployment` | What arcave deployed; `null` when nothing it deployed runs. |
 | `deployment.deployed_at`, `deployment.arcave_project`, `deployment.session` | When it was deployed, the arcave project whose store holds the savepoint, and the session it was rolled back from. Read off the daemon, so there when the store is not. |
 | `deployment.savepoint` | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |
 | `deployment.record` | Whether the deployed savepoint's session still holds it: `found`, `missing` (the savepoint or its session removed since) or `unreadable`. Absent when `arcave_project` is not the one the config names, whose store is not read. |
 | `rollback_in_flight` | The inflight marker: `phase`, `session`, `target`, `safety` (left out when the rollback took none), `at`, and `recover`, the savepoint a rollback to recovers. `null` when none stands. |
-| `head` | The savepoint the environment stands at, as [the head marker](../../providers/compose/internals.md#the-head-marker) of this arcave project names it: `session` (`{id, name}`), `savepoint` (`{id, name}`), `operation` — what brought it there: `create`, `rollback`, `up` or `revert` — and `at`. `null` when no marker stands or another arcave project wrote it. See [The head and the deployment](#the-head-and-the-deployment). |
+| `head` | The savepoint the environment stands at, as [the head marker](../../providers/compose/internals.md#the-head-marker) of this arcave project names it: `session` (`{id, name}`), `savepoint` (`{id, name}`), `operation` — what brought it there: `create`, `rollback`, `up` or `revert` — and `at`. `null` when no marker stands, another arcave project wrote it, or it names a session this arcave project's store does not hold. See [The head and the deployment](#the-head-and-the-deployment). |
 | `unreadable` | What could not be read, each `{source, error}`, `source` being `store`, `session`, `inflight-marker` or `head-marker`. Not empty exactly when the command exits `1` with a result. |
 | `notices` | The warnings, each `{code, message, severe}`, the severe first. Act on `code`, never on `message`, whose wording may change. A status notice carries no `hint`. |
 | `detail` | The provider's own body; the compose provider's is in [`status`](../../providers/compose/output.md#status). |

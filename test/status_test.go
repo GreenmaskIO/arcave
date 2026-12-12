@@ -331,7 +331,7 @@ func TestStatus_Absent(t *testing.T) {
 	assert.Equal(t, "absent", status.State)
 	assert.Nil(t, status.Deployment)
 	assert.Empty(t, status.Detail.Services)
-	assert.Equal(t, &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}, status.Session)
+	assert.Equal(t, new(readDefaultSession(t, env.projectRoot, nil)), status.Session)
 	assert.Contains(t, text, env.project+" · absent")
 	assert.Contains(t, text, "session    "+model.DefaultSessionName)
 	assert.NotContains(t, text, "arcave ", "a status prints no command to run")

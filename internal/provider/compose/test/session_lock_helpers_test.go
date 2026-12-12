@@ -15,14 +15,18 @@
 package test
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/stretchr/testify/require"
 
+	"github.com/greenmaskio/arcave/internal/config"
 	"github.com/greenmaskio/arcave/internal/model"
 	"github.com/greenmaskio/arcave/internal/repository/encryptionmarker"
+	sessionrepo "github.com/greenmaskio/arcave/internal/repository/session"
 	"github.com/greenmaskio/arcave/internal/service/heartbeat"
 	"github.com/greenmaskio/arcave/internal/service/sessionlock"
 	"github.com/greenmaskio/arcave/internal/service/storekey"
@@ -40,6 +44,34 @@ var testSessionLockTiming = sessionlock.Timing{
 }
 
 const testSessionLockSettle = 50 * time.Millisecond
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// seedBaseline writes baselineSession's record into arcaveProjectStore, as the first savepoint create
+// does, and returns the sessions the store holds.
+func seedBaseline(t *testing.T, arcaveProjectStore storages.Storager) *sessionrepo.Repository {
+	t.Helper()
+	sessions := sessionrepo.New(arcaveProjectStore)
+	require.NoError(t, sessions.SaveSession(t.Context(), model.Session{
+		ID:   baselineSession,
+		Name: model.DefaultSessionName,
+	}))
+	return sessions
+}
+
+// openBaselineSessions opens arcaveProject's store under projectRoot and seeds baselineSession in it.
+func openBaselineSessions(
+	t *testing.T, storage config.Storage, projectRoot, arcaveProject string,
+) *sessionrepo.Repository {
+	t.Helper()
+	root, err := storefactory.Root(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = root.Close() })
+	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(arcaveProject))
+	require.NoError(t, err)
+	return seedBaseline(t, arcaveProjectStore)
+}
 
 // newSessionLocker is session's lock in the arcave project store, where the DI root keeps it.
 func newSessionLocker(t *testing.T, arcaveProjectStore storages.Navigator, session model.SessionID) *sessionlock.Locker {

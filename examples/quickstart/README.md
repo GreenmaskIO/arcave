@@ -78,9 +78,9 @@ proving arcave restored both named volumes and the anonymous volume together.
 ## How it works
 
 The store is `.arcave/storage/`, and everything this demo writes sits under
-`.arcave/storage/arcave/projects/quickstart/sessions/00000000-0000-0000-0000-000000000001/compose/arcave-demo/`
+`.arcave/storage/arcave/projects/quickstart/sessions/<session-id>/compose/arcave-demo/`
 — the arcave project (`init` names it after the directory), the `baseline`
-session, and the compose project. Below,
+session, which the first `savepoint create` made, and the compose project. Below,
 `<root>` stands for that directory.
 
 - `arcave savepoint create` stops the services, then backs each volume up with
@@ -110,7 +110,7 @@ session, and the compose project. Below,
 ## Cleanup
 
 ```bash
-docker compose down -v                # stop and remove containers + named volumes
+../../bin/arcave down                 # remove containers, volumes and networks, and the head marker
 rm -rf .arcave                        # remove arcave metadata, savepoints and restic repos
 docker images 'arcave/*'              # the tags a rollback created; remove them with docker rmi
 ```

@@ -53,7 +53,7 @@ var (
 	// is no config key: one project directory may hold several compose projects.
 	composeProjectFlag string
 	// sessionRef names the session, by id or name, every project-bound command works in;
-	// empty is the current session, else model.DefaultSession.
+	// empty is the current session, else the default session, model.DefaultSessionName.
 	sessionRef string
 	// sessionRefSource is what named sessionRef: --session or ARCAVE_SESSION; zero when empty.
 	sessionRefSource model.SessionRefSource

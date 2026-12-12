@@ -28,7 +28,7 @@ var (
 	checkedAt  = time.Date(2026, 11, 7, 17, 14, 0, 0, time.UTC)
 	deployedAt = time.Date(2026, 11, 7, 14, 2, 0, 0, time.UTC)
 	baseline   = model.SessionRef{
-		ID:   model.DefaultSession,
+		ID:   baselineSession,
 		Name: model.DefaultSessionName,
 	}
 )
@@ -134,7 +134,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 				status := newRunningStatus()
 				status.State = model.StatusStateRollbackPending
 				status.RollbackInFlight = &model.RollbackInFlight{
-					Phase: model.InflightRestoring, Session: model.DefaultSession, Target: savepointID, Safety: safetyID,
+					Phase: model.InflightRestoring, Session: baselineSession, Target: savepointID, Safety: safetyID,
 					At: checkedAt.Add(-3 * time.Minute), Recover: safetyID,
 				}
 				status.Notices = []model.Notice{{
@@ -236,7 +236,7 @@ func newRunningStatus() model.ComposeProjectStatus {
 		Session:        &baseline,
 		Deployment: &model.DeploymentStatus{
 			DeployedAt: deployedAt,
-			Session:    model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			Session:    model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 			Savepoint: &model.DeployedSavepointStatus{
 				DeployedSavepoint: model.DeployedSavepoint{
 					ID:        savepointID,

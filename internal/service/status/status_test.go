@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -57,11 +58,11 @@ var (
 
 func TestService_Status(t *testing.T) {
 	now := time.Now().UTC()
-	baselineDeployment := newStatusDeployment(statusDeployed, model.DefaultSessionRecord)
+	baselineDeployment := newStatusDeployment(statusDeployed, baselineSessionRecord)
 	statusHead := model.HeadMarker{
 		ArcaveProject: demoArcaveProject,
 		Session: model.SessionRef{
-			ID:   model.DefaultSession,
+			ID:   baselineSession,
 			Name: model.DefaultSessionName,
 		},
 		Savepoint: model.SavepointRef{
@@ -73,6 +74,11 @@ func TestService_Status(t *testing.T) {
 	}
 	otherArcaveProjectHead := statusHead
 	otherArcaveProjectHead.ArcaveProject = "another-arcave"
+	goneSessionHead := statusHead
+	goneSessionHead.Session = model.SessionRef{
+		ID:   model.SessionID(uuid.MustParse("019b1d00-0000-7000-8000-000000000001")),
+		Name: model.DefaultSessionName,
+	}
 	featDeployment := newStatusDeployment(statusDeployed, statusFeat)
 	otherProjectDeployment := newStatusDeployment(statusDeployed, statusFeat)
 	otherProjectDeployment.ArcaveProject = "other-checkout"
@@ -80,7 +86,7 @@ func TestService_Status(t *testing.T) {
 		ID:     "019e8500-0000-7000-8000-000000000000",
 		Labels: map[string]string{model.SavepointLabelSafetySnapshot: model.SavepointLabelSafetySnapshotValue}, CreatedAt: statusDeployed.CreatedAt.Add(time.Hour),
 	}
-	safetyDeployment := newStatusDeployment(safety, model.DefaultSessionRecord)
+	safetyDeployment := newStatusDeployment(safety, baselineSessionRecord)
 	tests := []struct {
 		name string
 		// deployment is the build the workload carries; nil for none.
@@ -92,7 +98,9 @@ func TestService_Status(t *testing.T) {
 		// stored are the savepoints of the default session's compose project.
 		stored   []model.Savepoint
 		sessions []model.Session
-		pointer  *model.SessionID
+		// noDefault is a store the first savepoint create has not written the default session in.
+		noDefault bool
+		pointer   *model.SessionID
 		// pointerErr is the current-session pointer's read failing.
 		pointerErr error
 		ref        string
@@ -125,14 +133,14 @@ func TestService_Status(t *testing.T) {
 				assert.Equal(t, &model.DeploymentStatus{
 					DeployedAt:    baselineDeployment.DeployedAt,
 					ArcaveProject: demoArcaveProject,
-					Session:       model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+					Session:       model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 					Savepoint: &model.DeployedSavepointStatus{
 						DeployedSavepoint: baselineDeployment.Savepoint,
 						Description:       statusDeployed.Description,
 					},
 					Record: model.DeploymentRecordFound,
 				}, status.Deployment, "the stamp says what was deployed, the record adds its description")
-				assert.Equal(t, &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}, status.Session)
+				assert.Equal(t, &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName}, status.Session)
 				assert.Equal(t, demoReport.Notices, status.Notices, "the provider's notices as they are")
 				assert.Equal(t, demoReport.Detail, status.Detail, "the provider's body as it is")
 			},
@@ -221,7 +229,7 @@ func TestService_Status(t *testing.T) {
 			stored:     []model.Savepoint{statusDeployed},
 			wantRecord: &statusDeployed,
 			report:     model.WorkloadReport{State: "degraded", Detail: demoReport.Detail},
-			marker: &model.InflightMarker{Phase: model.InflightRestoring, Session: model.DefaultSession,
+			marker: &model.InflightMarker{Phase: model.InflightRestoring, Session: baselineSession,
 				ComposeProject: demoProject, Target: statusDeployed.ID, Safety: safety.ID, At: statusCheckedAt.Add(-time.Minute)},
 			verify: func(t *testing.T, status model.ComposeProjectStatus) {
 				assert.Equal(t, model.StatusStateRollbackPending, status.State)
@@ -240,7 +248,7 @@ func TestService_Status(t *testing.T) {
 			deployment: &baselineDeployment,
 			stored:     []model.Savepoint{statusDeployed},
 			wantRecord: &statusDeployed,
-			marker: &model.InflightMarker{Phase: model.InflightRestoring, Session: model.DefaultSession,
+			marker: &model.InflightMarker{Phase: model.InflightRestoring, Session: baselineSession,
 				ComposeProject: "other", Target: statusDeployed.ID},
 			verify: func(t *testing.T, status model.ComposeProjectStatus) {
 				assert.Equal(t, "running", status.State)
@@ -254,7 +262,7 @@ func TestService_Status(t *testing.T) {
 			verify: func(t *testing.T, status model.ComposeProjectStatus) {
 				assert.Equal(t, "absent", status.State)
 				assert.Nil(t, status.Deployment)
-				assert.Equal(t, &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}, status.Session)
+				assert.Equal(t, &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName}, status.Session)
 				encoded, err := json.Marshal(status)
 				require.NoError(t, err)
 				assert.Contains(t, string(encoded), `"unreadable":[]`, "an empty list is [], never null")
@@ -336,7 +344,7 @@ func TestService_Status(t *testing.T) {
 			pointer:    &statusFeat.ID,
 			ref:        model.DefaultSessionName,
 			verify: func(t *testing.T, status model.ComposeProjectStatus) {
-				assert.Equal(t, &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}, status.Session)
+				assert.Equal(t, &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName}, status.Session)
 			},
 		},
 		{
@@ -446,7 +454,7 @@ func TestService_Status(t *testing.T) {
 				assert.Equal(t, model.DeploymentRecordUnreadable, status.Deployment.Record)
 				assert.Equal(t, []model.StatusUnreadable{{
 					Source: model.StatusUnreadableStore,
-					Error:  "open session " + model.DefaultSession.String() + ": open failed",
+					Error:  "open session " + baselineSession.String() + ": open failed",
 				}}, status.Unreadable)
 			},
 		},
@@ -481,6 +489,43 @@ func TestService_Status(t *testing.T) {
 				require.NotNil(t, status.Deployment)
 				assert.Equal(t, statusDeployed.ID, status.Deployment.Savepoint.ID)
 				assert.Empty(t, status.Unreadable)
+			},
+		},
+		{
+			name: "a head of a session the store does not hold is no head",
+			head: &goneSessionHead,
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				assert.Nil(t, status.Head)
+				assert.Empty(t, status.Unreadable)
+				require.NotEmpty(t, status.Notices)
+				assert.Equal(t, []model.Notice{{
+					Code: model.NoticeCodeHeadSessionGone,
+					Message: "the head marker names savepoint later (019e843e-1650-7000-8000-000000000009) of " +
+						"session baseline, which this arcave project's store does not hold",
+				}}, status.Notices[:1])
+			},
+		},
+		{
+			name:        "a store whose sessions do not list shows the head",
+			head:        &goneSessionHead,
+			sessionsErr: errors.New("reading session.json"),
+			wantErr:     model.ErrStatusPartial,
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				require.NotNil(t, status.Head)
+				assert.Equal(t, goneSessionHead.Session, status.Head.Session)
+				assert.NotContains(t, noticeCodes(status.Notices), model.NoticeCodeHeadSessionGone)
+			},
+		},
+		{
+			name:      "the default session not created yet is named alone",
+			noDefault: true,
+			report:    model.WorkloadReport{State: "absent", Detail: demoReport.Detail},
+			verify: func(t *testing.T, status model.ComposeProjectStatus) {
+				assert.Equal(t, &model.SessionRef{Name: model.DefaultSessionName}, status.Session)
+				assert.Empty(t, status.Unreadable)
+				encoded, err := json.Marshal(status.Session)
+				require.NoError(t, err)
+				assert.JSONEq(t, `{"name":"baseline"}`, string(encoded), "no id to show")
 			},
 		},
 		{
@@ -524,6 +569,9 @@ func TestService_Status(t *testing.T) {
 			// Arrange
 			ctx := zerolog.Nop().WithContext(context.Background())
 			store := newDirStore(t)
+			if !tt.noDefault {
+				seedStatusSessions(t, store, []model.Session{baselineSessionRecord})
+			}
 			seedStatusSessions(t, store, tt.sessions)
 			report := tt.report
 			if report.State == "" {
@@ -545,10 +593,13 @@ func TestService_Status(t *testing.T) {
 			} else {
 				marker.On("Get", mock.Anything).Return(nil, false, tt.markerErr).Once()
 			}
+			// The head is read after the session: a ref that is the user's error reads none.
 			head := &mockHead{}
-			if tt.head != nil {
+			switch {
+			case !reports:
+			case tt.head != nil:
 				head.On("Get", mock.Anything).Return(*tt.head, true, nil).Once()
-			} else {
+			default:
 				head.On("Get", mock.Anything).Return(nil, false, tt.headErr).Once()
 			}
 			svc := New(Deps{
@@ -605,7 +656,7 @@ func TestService_Status_ReadsTheDeploymentThenTheRecordThenReports(t *testing.T)
 	// Arrange
 	ctx := zerolog.Nop().WithContext(context.Background())
 	store := newDirStore(t)
-	deployment := newStatusDeployment(statusDeployed, model.DefaultSessionRecord)
+	deployment := newStatusDeployment(statusDeployed, baselineSessionRecord)
 	observed := &mockObservedWorkload{}
 	observer := &mockObserver{}
 	savepoints := &mockSavepoints{}
@@ -756,4 +807,13 @@ func TestNewRollbackInFlight_Recover(t *testing.T) {
 			assert.Equal(t, tt.want, inFlight.Recover)
 		})
 	}
+}
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// baselineSessionRecord is baselineSession's record.
+var baselineSessionRecord = model.Session{
+	ID:   baselineSession,
+	Name: model.DefaultSessionName,
 }

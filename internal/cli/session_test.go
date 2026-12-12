@@ -30,7 +30,7 @@ import (
 var handlerSession = model.SessionID(uuid.MustParse("0f9c2f4a-6d3e-4b6f-9a2c-1d5e8b7a4c31"))
 
 func TestSessionListHandler_SessionList(t *testing.T) {
-	sessions := []model.SessionSummary{{Session: model.Session{ID: model.DefaultSession}}}
+	sessions := []model.SessionSummary{{Session: model.Session{ID: baselineSession}}}
 	svcErr := errors.New("store unreadable")
 	tests := []struct {
 		name        string
@@ -64,7 +64,7 @@ func TestSessionListHandler_SessionList(t *testing.T) {
 func TestSessionCreateHandler_SessionCreate(t *testing.T) {
 	// Arrange
 	req := model.CreateSessionRequest{Name: "exp", From: "baseline"}
-	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: model.DefaultSession}}
+	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: baselineSession}}
 	p := &capturePrinter{}
 	p.On("Print", mock.Anything).Return(nil).Once()
 	svc := &mockService{}
@@ -134,14 +134,14 @@ func TestSessionUnsetHandler_SessionUnset(t *testing.T) {
 	p := &capturePrinter{}
 	p.On("Print", mock.Anything).Return(nil).Once()
 	svc := &mockService{}
-	svc.On("UnsetSession", mock.Anything).Return(model.DefaultSessionRecord, nil).Once()
+	svc.On("UnsetSession", mock.Anything).Return(baselineSessionRecord, nil).Once()
 
 	// Act
 	err := NewSessionUnsetHandler(svc, p).SessionUnset(context.Background())
 
 	// Assert
 	assert.NoError(t, err)
-	assert.Equal(t, []any{model.DefaultSessionRecord}, p.printed())
+	assert.Equal(t, []any{baselineSessionRecord}, p.printed())
 	svc.AssertExpectations(t)
 }
 
@@ -168,7 +168,7 @@ func TestSessionCurrentHandler_SessionCurrent(t *testing.T) {
 
 func TestSessionShowHandler_SessionShow(t *testing.T) {
 	detail := model.SessionDetail{
-		Session:       model.DefaultSessionRecord,
+		Session:       baselineSessionRecord,
 		CurrentSource: &model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
 	}
 	printErr := errors.New("stdout closed")

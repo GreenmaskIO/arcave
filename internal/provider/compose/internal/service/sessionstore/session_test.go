@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/greenmaskio/storages/inmemory"
 	"github.com/stretchr/testify/assert"
@@ -46,7 +47,7 @@ func newSessionStore(t *testing.T, names ...string) storages.Storager {
 	t.Helper()
 	store := inmemory.New("")
 	for _, name := range names {
-		key := "sessions/" + model.DefaultSession.String() + "/compose/" + name + "/.keep"
+		key := "sessions/" + baselineSession.String() + "/compose/" + name + "/.keep"
 		require.NoError(t, store.PutObject(t.Context(), key, strings.NewReader("")))
 	}
 	return store
@@ -74,7 +75,7 @@ func TestSession_Workloads(t *testing.T) {
 			// Arrange
 			session := New(Deps{
 				Store:   newSessionStore(t, tt.names...),
-				Session: model.DefaultSession,
+				Session: baselineSession,
 			})
 
 			// Act
@@ -102,7 +103,7 @@ func TestSession_Savepoints(t *testing.T) {
 	var openedAt string
 	session := New(Deps{
 		Store:   newSessionStore(t, "blog", "shop"),
-		Session: model.DefaultSession,
+		Session: baselineSession,
 		NewSavepointRecords: func(store storages.Storager) SavepointRecords {
 			openedAt = store.Dirname()
 			return records
@@ -128,7 +129,7 @@ func TestSession_Savepoints_RefusesABadName(t *testing.T) {
 	// Arrange: no records are opened, so a call would panic the test.
 	session := New(Deps{
 		Store:   newSessionStore(t),
-		Session: model.DefaultSession,
+		Session: baselineSession,
 	})
 
 	// Act
@@ -156,11 +157,11 @@ func TestSession_FindGarbage(t *testing.T) {
 				finder = &mockGarbageFinder{}
 				want   []provider.Garbage
 				store  = newSessionStore(t)
-				deps   = Deps{Store: store, Session: model.DefaultSession}
+				deps   = Deps{Store: store, Session: baselineSession}
 			)
 			if tt.hasFinder {
 				want = []provider.Garbage{nil}
-				finder.On("Find", mock.Anything, store, model.DefaultSession, dataKinds).Return(want).Once()
+				finder.On("Find", mock.Anything, store, baselineSession, dataKinds).Return(want).Once()
 				deps.Garbage = finder
 			}
 
@@ -174,11 +175,5 @@ func TestSession_FindGarbage(t *testing.T) {
 	}
 }
 
-// A zero session is the default one.
-func TestNew_ZeroSessionIsTheDefault(t *testing.T) {
-	// Act
-	got := New(Deps{}).ID()
-
-	// Assert
-	assert.Equal(t, model.DefaultSession, got)
-}
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

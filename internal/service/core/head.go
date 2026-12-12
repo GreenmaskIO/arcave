@@ -24,7 +24,8 @@ import (
 )
 
 // readParent names the savepoint the environment stands at, by the head marker; nil for none,
-// another arcave project's, or one that does not read, which is warned of.
+// another arcave project's, one that does not read or one naming a session this arcave project's
+// store does not hold, the last two warned of.
 func (s *Service) readParent(ctx context.Context) *model.SavepointParent {
 	marker, found, err := s.headMarker.Get(ctx)
 	if err != nil {
@@ -32,6 +33,16 @@ func (s *Service) readParent(ctx context.Context) *model.SavepointParent {
 		return nil
 	}
 	if !found || marker.ArcaveProject != s.arcaveProject {
+		return nil
+	}
+	_, found, err = s.sessions.LoadSession(ctx, marker.Session.ID)
+	if err != nil {
+		progress.Current(ctx).Warn(fmt.Sprintf("the head marker's session could not be read, so the savepoint records no parent: %s", err))
+		return nil
+	}
+	if !found {
+		progress.Current(ctx).Warn(fmt.Sprintf("the head marker names savepoint %s of session %s, which this arcave "+
+			"project's store does not hold: the savepoint records no parent", marker.Savepoint, marker.Session))
 		return nil
 	}
 	return &model.SavepointParent{

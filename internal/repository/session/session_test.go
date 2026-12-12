@@ -54,7 +54,7 @@ func record(id model.SessionID) model.Session {
 		ID:        id,
 		Name:      "feat/add-new-table",
 		CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC),
-		From:      &model.SessionOrigin{Session: model.DefaultSession},
+		From:      &model.SessionOrigin{Session: baselineSession},
 	}
 }
 
@@ -90,7 +90,6 @@ func TestRepository_SaveSession_RejectsInvalidID(t *testing.T) {
 		id      model.SessionID
 		wantErr string
 	}{
-		{name: "the default session", id: model.DefaultSession, wantErr: "the default session has no record"},
 		{name: "the nil session", id: model.SessionID{}, wantErr: "invalid session id"},
 	}
 
@@ -123,19 +122,6 @@ func TestRepository_LoadSession_Missing(t *testing.T) {
 	assert.False(t, found)
 }
 
-func TestRepository_LoadSession_Default(t *testing.T) {
-	// Arrange
-	store, _ := newStore(t)
-
-	// Act
-	got, found, err := New(store).LoadSession(context.Background(), model.DefaultSession)
-
-	// Assert
-	require.NoError(t, err)
-	assert.True(t, found)
-	assert.Equal(t, model.DefaultSessionRecord, got)
-}
-
 func TestRepository_ListSessions(t *testing.T) {
 	t.Run("returns committed records and skips what is not one", func(t *testing.T) {
 		// Arrange
@@ -143,8 +129,6 @@ func TestRepository_ListSessions(t *testing.T) {
 		store, root := newStore(t)
 		repo := New(store)
 		require.NoError(t, repo.SaveSession(ctx, record(sessionA)))
-		// The default session holds data but never a record; it is listed once, first.
-		writeObject(t, root, "sessions/"+model.DefaultSession.String()+"/compose/shop/100/savepoint.json", "{}")
 		// A session whose create died before committing.
 		writeObject(t, root, "sessions/"+sessionB.String()+"/compose/shop/100/savepoint.json", "{}")
 		writeObject(t, root, "sessions/not-a-session/session.json", "{}")
@@ -154,10 +138,10 @@ func TestRepository_ListSessions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		assert.Equal(t, []model.Session{model.DefaultSessionRecord, record(sessionA)}, got)
+		assert.Equal(t, []model.Session{record(sessionA)}, got)
 	})
 
-	t.Run("an empty store lists the default session", func(t *testing.T) {
+	t.Run("an empty store lists none", func(t *testing.T) {
 		// Arrange
 		store, _ := newStore(t)
 
@@ -166,7 +150,7 @@ func TestRepository_ListSessions(t *testing.T) {
 
 		// Assert
 		require.NoError(t, err)
-		assert.Equal(t, []model.Session{model.DefaultSessionRecord}, got)
+		assert.Equal(t, []model.Session{}, got)
 	})
 
 	t.Run("a corrupt record is an error, never a skip", func(t *testing.T) {
@@ -183,14 +167,12 @@ func TestRepository_ListSessions(t *testing.T) {
 }
 
 func TestRepository_ListUncommittedSessions(t *testing.T) {
-	// Arrange: a committed session, a tree without a record, the default session's tree and a
-	// directory that is no session.
+	// Arrange: a committed session, a tree without a record and a directory that is no session.
 	ctx := context.Background()
 	store, root := newStore(t)
 	repo := New(store)
 	require.NoError(t, repo.SaveSession(ctx, record(sessionA)))
 	writeObject(t, root, "sessions/"+sessionB.String()+"/heartbeat.json", "{}")
-	writeObject(t, root, "sessions/"+model.DefaultSession.String()+"/compose/shop/100/savepoint.json", "{}")
 	writeObject(t, root, "sessions/not-a-session/heartbeat.json", "{}")
 
 	// Act
@@ -217,7 +199,7 @@ func TestRepository_SessionSize(t *testing.T) {
 
 	// Act
 	got, err := repo.SessionSize(ctx, sessionA)
-	absent, absentErr := repo.SessionSize(ctx, model.DefaultSession)
+	absent, absentErr := repo.SessionSize(ctx, baselineSession)
 
 	// Assert
 	require.NoError(t, err)
@@ -259,10 +241,10 @@ func TestRepository_CopySession_FromBaseline(t *testing.T) {
 	// Arrange: the default session has no record, but has a tree.
 	ctx := context.Background()
 	store, root := newStore(t)
-	writeObject(t, root, "sessions/"+model.DefaultSession.String()+"/compose/shop/x/data.tar", "bytes")
+	writeObject(t, root, "sessions/"+baselineSession.String()+"/compose/shop/x/data.tar", "bytes")
 
 	// Act
-	got, err := New(store).CopySession(ctx, model.DefaultSession, sessionB)
+	got, err := New(store).CopySession(ctx, baselineSession, sessionB)
 
 	// Assert
 	require.NoError(t, err)
@@ -280,7 +262,6 @@ func TestRepository_CopySession_Refused(t *testing.T) {
 		occupied bool
 	}{
 		{name: "onto itself", to: sessionA, wantErr: "onto itself", occupied: true},
-		{name: "onto the default session", to: model.DefaultSession, wantErr: "the default session has no record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -480,24 +461,6 @@ func TestRepository_DeleteSession_RecordFirst(t *testing.T) {
 	}, rec.calls)
 }
 
-func TestRepository_DeleteSession_EmptiesDefault(t *testing.T) {
-	// Arrange
-	ctx := context.Background()
-	store, root := newStore(t)
-	repo := New(store)
-	writeObject(t, root, "sessions/"+model.DefaultSession.String()+"/compose/shop/x/data.tar", "bytes")
-
-	// Act
-	err := repo.DeleteSession(ctx, model.DefaultSession)
-	sessions, listErr := repo.ListSessions(ctx)
-
-	// Assert
-	require.NoError(t, err)
-	require.NoError(t, listErr)
-	assert.NoDirExists(t, filepath.Join(root, "sessions", model.DefaultSession.String()))
-	assert.Equal(t, []model.Session{model.DefaultSessionRecord}, sessions, "the default session still exists")
-}
-
 // recordingStorage records the deletes it forwards, in order.
 type recordingStorage struct {
 	storages.Storager
@@ -552,3 +515,6 @@ func (f failingCopyAll) CopyAll(
 	}
 	return f.Storager.CopyAll(ctx, srcPrefix, dstPrefix, opts...)
 }
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

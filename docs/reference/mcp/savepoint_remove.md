@@ -73,6 +73,7 @@ Every refusal below deletes nothing.
 - **`before_date` is not a timestamp:** `invalid before-date timestamp "2026-06-01": …; before-date takes an RFC 3339 timestamp, e.g. 2026-06-01T00:00:00Z` — pass a full timestamp.
 - **A ref matches no savepoint:** `savepoint(s) not found: clean, 019e843e-…` — fix the refs it lists; call `savepoint_list`. A name never reaches a safety snapshot.
 - **A name matches several savepoints:** `2 savepoints are named "clean"; name one by id instead: 019e843e-…, 019e8488-…` — pass the id.
+- **The default session is not created yet:** `no savepoint has been taken in the default session yet; take one with savepoint_create` — call `savepoint_create` first.
 - **`session` names no session:** the text names `session not found` — call `session_list`.
 - **Another arcave run holds the project lock:** `another arcave command is already running in this project: a session fork holds the lock for its whole copy, as does a savepoint or rollback for its run; retry when it finishes` — retry when it finishes, or call with `dry_run`, which takes no lock.
 - **Another run, possibly on another machine sharing the store, holds the session's lock:** `session … is locked by …: another arcave command, possibly on another machine sharing the store, works in this session; retry when it finishes` — retry when it finishes, or call with `dry_run`, which takes no lock.

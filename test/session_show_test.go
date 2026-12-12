@@ -40,19 +40,28 @@ volumes:
   data: {}
 `
 
-// sessionShowEnv is an arcave project directory over a directory store.
+// sessionShowEnv is an arcave project directory over a directory store, its default session
+// created as session create creates one.
 type sessionShowEnv struct {
 	projectRoot string
+	baseline    model.SessionRef
 }
 
 func newSessionShowEnv(t *testing.T) *sessionShowEnv {
 	t.Helper()
 
-	env := &sessionShowEnv{projectRoot: t.TempDir()}
-	runArcave(t, env.projectRoot, nil, "init", "--name", "arcave-session-show-it-"+daemontest.RandomSuffix(t))
-	writeStorageConfigWith(t, env.projectRoot, startDirectoryStorage(t).file,
+	projectRoot := t.TempDir()
+	runArcave(t, projectRoot, nil, "init", "--name", "arcave-session-show-it-"+daemontest.RandomSuffix(t))
+	writeStorageConfigWith(t, projectRoot, startDirectoryStorage(t).file,
 		storageE2EBackend{name: string(composeconfig.SnapshotBackendFullCopy), backend: string(composeconfig.SnapshotBackendFullCopy)}, false)
-	return env
+	baseline := decode[model.Session](t, runArcave(t, projectRoot, nil, "session", "create", "--name", model.DefaultSessionName))
+	return &sessionShowEnv{
+		projectRoot: projectRoot,
+		baseline: model.SessionRef{
+			ID:   baseline.ID,
+			Name: baseline.Name,
+		},
+	}
 }
 
 // upComposeProject starts a compose project of one service holding a named volume, and names it.
@@ -184,7 +193,7 @@ func TestSessionShow_NamesTheSessionItWasForkedFrom(t *testing.T) {
 	baseline := env.show(t)
 
 	// Assert
-	assert.Equal(t, &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}, forked.From)
+	assert.Equal(t, &env.baseline, forked.From)
 	assert.Nil(t, baseline.From, "a session forked from none names no origin")
 }
 
@@ -209,7 +218,7 @@ func TestSessionShow_NamesWhereTheCurrentSessionCameFrom(t *testing.T) {
 		"session", "current", "--format", "json"))
 
 	// Assert: an override names what it hides, unless it names that very session.
-	baseline := &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}
+	baseline := &env.baseline
 	for _, tt := range []struct {
 		detail model.SessionDetail
 		name   string

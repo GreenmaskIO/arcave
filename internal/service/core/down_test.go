@@ -53,6 +53,8 @@ func newDownService(stages *mockStages, inflight inflightMarkers) (*DownService,
 	locker := &mockLocker{}
 	expectLock(locker)
 	return NewDownService(DownDeps{
+		Session:              baselineSession,
+		Sessions:             baselineSessions{},
 		ProjectLocker:        locker,
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		Inflight:             inflight,
@@ -151,6 +153,45 @@ func TestDownService_Down_ChecksTheOwnerFirst(t *testing.T) {
 			stages.AssertExpectations(t)
 		})
 	}
+}
+
+// A default session not created yet owns no environment: the down judges the owner against no
+// session, reads no session record, and names the default by its name alone.
+func TestDownService_Down_DefaultNotCreatedYet(t *testing.T) {
+	// Arrange
+	foreign := demoOwnDeployment()
+	stages := newMockStages(false)
+	mock.InOrder(
+		stages.expectSurvey(demoPresent(), true, nil),
+		stages.surveyed.On("Owner", demoArcaveProject, model.SessionID{}).
+			Return(&foreign, &model.DeployedElsewhereError{ArcaveProject: demoArcaveProject, Deployment: foreign}).Once(),
+		stages.expectDrop(nil),
+		stages.expectRemoveRestoredLayers([]model.ImageRef{}, nil),
+	)
+	locker := &mockLocker{}
+	expectLock(locker)
+	sessions := &mockSessionLookup{}
+	svc := NewDownService(DownDeps{
+		ProjectLocker:        locker,
+		ComposeProjectLocker: fakeComposeProjectLocker{},
+		Inflight:             &fakeInflight{},
+		Head:                 stages.headMarkers(),
+		Sessions:             sessions,
+		ArcaveProject:        demoArcaveProject,
+		ComposeProject:       demoProject,
+		Workload:             &stages.workload,
+	})
+
+	// Act
+	res, err := svc.Down(zerolog.Nop().WithContext(context.Background()), model.DownRequest{Force: true})
+
+	// Assert
+	require.NoError(t, err)
+	assert.Equal(t, model.SessionRef{Name: model.DefaultSessionName}, res.Session)
+	assert.Equal(t, &foreign, res.Deployment)
+	stages.AssertExpectations(t)
+	locker.AssertExpectations(t)
+	sessions.AssertExpectations(t)
 }
 
 // Another compose project's marker refuses the down forced or not, nothing surveyed; this compose
@@ -252,7 +293,7 @@ func TestDownService_Down_InterruptAfterTheDrop(t *testing.T) {
 	stages.dropped.On("RemoveRestoredLayers", mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil })).
 		Return([]model.ImageRef{}, []model.Notice(nil)).Once()
 	inflight := &fakeInflight{marker: &model.InflightMarker{
-		Phase: model.InflightRestoring, Session: model.DefaultSession, ComposeProject: demoProject, Target: demoRecord().ID,
+		Phase: model.InflightRestoring, Session: baselineSession, ComposeProject: demoProject, Target: demoRecord().ID,
 	}}
 	svc, _ := newDownService(stages, inflight)
 

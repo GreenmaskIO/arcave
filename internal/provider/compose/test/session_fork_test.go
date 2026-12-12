@@ -36,7 +36,7 @@ func TestSessionFork_ClonesTheSessionAndLeavesTheDaemonAlone(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
-	baseline := env.in(t, model.DefaultSession)
+	baseline := env.in(t, baselineSession)
 	containerID := baseline.replicas(t)[0]
 	baseline.write(t, containerID, "v1")
 	v1, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "v1"})
@@ -51,7 +51,7 @@ func TestSessionFork_ClonesTheSessionAndLeavesTheDaemonAlone(t *testing.T) {
 
 	// Assert
 	require.NoError(t, err)
-	assert.Equal(t, &model.SessionOrigin{Session: model.DefaultSession}, clone.From)
+	assert.Equal(t, &model.SessionOrigin{Session: baselineSession}, clone.From)
 
 	list, err := env.in(t, clone.ID).svc.ListSavepoints(env.ctx, model.ListRequest{})
 	require.NoError(t, err)
@@ -61,20 +61,22 @@ func TestSessionFork_ClonesTheSessionAndLeavesTheDaemonAlone(t *testing.T) {
 	}
 	assert.Equal(t, map[model.SavepointID]string{v1.ID: "v1", v2.ID: "v2"}, got, "the same savepoints, ids and names")
 
-	source := relativeSizes(t, env.sessionDir(model.DefaultSession))
+	source := relativeSizes(t, env.sessionDir(baselineSession))
+	sourceRecord := fileSize(t, env.sessionDir(baselineSession), "session.json")
+	delete(source, "session.json")
 	copied := relativeSizes(t, env.sessionDir(clone.ID))
 	assert.Contains(t, copied, "session.json", "the clone has its own record")
 	hb := readHeartbeat(t, env.sessionDir(clone.ID))
 	assert.Equal(t, heartbeat.StatusDone, hb.Status)
 	from, err := heartbeat.DecodeData[model.ForkHeartbeatData](hb)
 	require.NoError(t, err)
-	assert.Equal(t, model.DefaultSession, from.From)
+	assert.Equal(t, baselineSession, from.From)
 	delete(copied, "session.json")
 	delete(copied, "heartbeat.json")
 	assert.Equal(t, source, copied, "the clone's tree is the source's")
-	assert.Equal(t, env.summary(t, model.DefaultSession).SizeBytes+fileSize(t, env.sessionDir(clone.ID), "session.json")+
-		fileSize(t, env.sessionDir(clone.ID), "heartbeat.json"),
-		env.summary(t, clone.ID).SizeBytes, "size_bytes is the source's plus the record and the heartbeat")
+	assert.Equal(t, env.summary(t, baselineSession).SizeBytes-sourceRecord+
+		fileSize(t, env.sessionDir(clone.ID), "session.json")+fileSize(t, env.sessionDir(clone.ID), "heartbeat.json"),
+		env.summary(t, clone.ID).SizeBytes, "size_bytes is the source's but its record, plus its own record and the heartbeat")
 
 	assert.Equal(t, []string{containerID}, baseline.replicas(t), "no container was touched")
 	assert.Equal(t, "unsaved", baseline.read(t, containerID, daemontest.VolumeMarker), "nor any volume")
@@ -123,7 +125,7 @@ func TestSessionFork_FailureLeavesTheTreeMarkedFailed(t *testing.T) {
 		t.Skip("root reads an unreadable file")
 	}
 	env := newSessionEnv(t)
-	baseline := env.sessionDir(model.DefaultSession)
+	baseline := env.sessionDir(baselineSession)
 	for _, name := range []string{"a", "b"} {
 		dir := filepath.Join(baseline, "compose", "shop", name)
 		require.NoError(t, os.MkdirAll(dir, 0o755))
@@ -143,7 +145,7 @@ func TestSessionFork_FailureLeavesTheTreeMarkedFailed(t *testing.T) {
 	require.NoError(t, err)
 	var trees []string
 	for _, entry := range entries {
-		if entry.Name() != model.DefaultSession.String() {
+		if entry.Name() != baselineSession.String() {
 			trees = append(trees, entry.Name())
 		}
 	}
@@ -166,7 +168,7 @@ func TestSessionFork_FailedTreeIsListedAndDeleted(t *testing.T) {
 		t.Skip("root reads an unreadable file")
 	}
 	env := newSessionEnv(t)
-	baseline := env.sessionDir(model.DefaultSession)
+	baseline := env.sessionDir(baselineSession)
 	dir := filepath.Join(baseline, "compose", "shop", "a")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	unreadable := filepath.Join(dir, "data.tar")
@@ -188,7 +190,7 @@ func TestSessionFork_FailedTreeIsListedAndDeleted(t *testing.T) {
 	assert.Len(t, ready, 1, "without --all only ready sessions are listed")
 	assert.Equal(t, model.SessionStatusFailed, failed.Status)
 	assert.ErrorContains(t, createErr, failed.Error)
-	assert.Equal(t, &model.SessionOrigin{Session: model.DefaultSession}, failed.From)
+	assert.Equal(t, &model.SessionOrigin{Session: baselineSession}, failed.From)
 	require.NoError(t, deleteErr)
 	assert.Equal(t, failed.SizeBytes, deleted.FreedBytes)
 	assert.NoDirExists(t, env.sessionDir(failed.ID))

@@ -103,12 +103,15 @@ type MCPStatusServiceFactory func(ctx context.Context, composeProject string) (s
 
 // MCPFactories builds what each family of tools runs on, once per tool call.
 type MCPFactories struct {
-	Savepoint      MCPSavepointServiceFactory
-	Down           MCPDownServiceFactory
-	SavepointStore MCPSavepointStoreServiceFactory
-	Session        MCPSessionServiceFactory
-	GC             MCPGCServiceFactory
-	Status         MCPStatusServiceFactory
+	Savepoint MCPSavepointServiceFactory
+	// SavepointCreate is Savepoint for savepoint_create, which creates the default session not
+	// created yet.
+	SavepointCreate MCPSavepointServiceFactory
+	Down            MCPDownServiceFactory
+	SavepointStore  MCPSavepointStoreServiceFactory
+	Session         MCPSessionServiceFactory
+	GC              MCPGCServiceFactory
+	Status          MCPStatusServiceFactory
 }
 
 // RollbackConfig is the project's config as the rollback tool reads it; a call may override
@@ -140,11 +143,12 @@ func NewMCPHandler(
 	}
 }
 
-// openSavepointService builds the workflows for composeProject in session, else in the pinned or current session.
+// openSavepointService builds the workflows for composeProject in session, else in the pinned or
+// current session, with factory.
 func (h *MCPHandler) openSavepointService(
-	ctx context.Context, composeProject, session string,
+	ctx context.Context, factory MCPSavepointServiceFactory, composeProject, session string,
 ) (MCPSavepointService, func(), error) {
-	svc, release, err := h.factories.Savepoint(ctx, composeProject, cmp.Or(session, h.pinRef()))
+	svc, release, err := factory(ctx, composeProject, cmp.Or(session, h.pinRef()))
 	if err != nil {
 		return nil, nil, h.mcpError(err)
 	}
@@ -246,7 +250,7 @@ const (
 		"session_set (or pass session) and then rollback to one of its savepoints. A fork holds the project " +
 		"lock for its whole copy, so every other tool fails with a lock error until it finishes."
 	descSessionRemove = "Remove a session and every savepoint it holds, permanently. A compose project " +
-		"running from it is left as it is. The default session (baseline) is only emptied, and only with force. The current " +
+		"running from it is left as it is. The default session (baseline) is deleted only with force; the next savepoint_create makes it anew. The current " +
 		"session, and the one this server is pinned to, are refused unless force is set, which also resets the current session to baseline; force " +
 		"likewise removes a tree whose fork still looks alive — only when no fork is running."
 	descSessionSet = "Make a session the current one, by name or id: every later tool call that is given " +
@@ -300,7 +304,7 @@ func (h *MCPHandler) createSavepointMCP(ctx context.Context, _ *mcpsdk.CallToolR
 	if err != nil {
 		return nil, model.Savepoint{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.SavepointCreate, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.Savepoint{}, err
 	}
@@ -428,7 +432,7 @@ func (h *MCPHandler) rollbackMCP(ctx context.Context, _ *mcpsdk.CallToolRequest,
 	if err != nil {
 		return nil, model.RollbackResult{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.Savepoint, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.RollbackResult{}, err
 	}
@@ -457,7 +461,7 @@ func (h *MCPHandler) upMCP(ctx context.Context, _ *mcpsdk.CallToolRequest, in up
 	if err != nil {
 		return nil, model.UpResult{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.Savepoint, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.UpResult{}, err
 	}
@@ -641,7 +645,7 @@ func (h *MCPHandler) createSessionMCP(ctx context.Context, _ *mcpsdk.CallToolReq
 // sessionRemoveInput is session_remove's input schema.
 type sessionRemoveInput struct {
 	Session string `json:"session" jsonschema:"the session to remove, by name or id; a tree without a record by id only"`
-	Force   bool   `json:"force,omitempty" jsonschema:"also empty the default session, remove the current session, resetting the current session to baseline, or a tree whose fork still looks alive"`
+	Force   bool   `json:"force,omitempty" jsonschema:"also remove the default session, remove the current session, resetting the current session to baseline, or a tree whose fork still looks alive"`
 }
 
 // removeSessionMCP removes a session and reports the bytes it freed.

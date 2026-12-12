@@ -133,15 +133,9 @@ func WithWriteUnlock[T any](
 	})
 }
 
-// ReadSessionRef names session id as its record does, refusing one other than the default that
-// has no record: one resolved outside the lock may have been removed since.
+// ReadSessionRef names session id as its record does, refusing one that has no record: one
+// resolved outside the lock may have been removed since.
 func ReadSessionRef(ctx context.Context, sessions sessionLookup, id model.SessionID) (model.SessionRef, error) {
-	if id == model.DefaultSession {
-		return model.SessionRef{
-			ID:   model.DefaultSession,
-			Name: model.DefaultSessionName,
-		}, nil
-	}
 	session, found, err := sessions.LoadSession(ctx, id)
 	if err != nil {
 		return model.SessionRef{}, fmt.Errorf("checking session %s: %w", id, err)

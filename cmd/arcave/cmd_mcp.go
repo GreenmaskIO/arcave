@@ -55,12 +55,13 @@ func runMCP(cmd *cobra.Command, _ []string) error {
 // newMCPFactories is what every family of tools is built by, for one tool call each.
 func newMCPFactories() cli.MCPFactories {
 	return cli.MCPFactories{
-		Savepoint:      mcpSavepointServiceFactory,
-		Down:           mcpDownServiceFactory,
-		SavepointStore: mcpSavepointStoreServiceFactory,
-		Session:        mcpSessionServiceFactory,
-		GC:             mcpGCServiceFactory,
-		Status:         mcpStatusServiceFactory,
+		Savepoint:       mcpSavepointServiceFactory,
+		SavepointCreate: mcpSavepointCreateServiceFactory,
+		Down:            mcpDownServiceFactory,
+		SavepointStore:  mcpSavepointStoreServiceFactory,
+		Session:         mcpSessionServiceFactory,
+		GC:              mcpGCServiceFactory,
+		Status:          mcpStatusServiceFactory,
 	}
 }
 
@@ -69,8 +70,25 @@ func newMCPFactories() cli.MCPFactories {
 func mcpSavepointServiceFactory(
 	ctx context.Context, composeProject, sessionRef string,
 ) (cli.MCPSavepointService, func(), error) {
+	return openMCPSavepointService(ctx, composeProject, sessionRef, absentDefaultRefuse)
+}
+
+// mcpSavepointCreateServiceFactory is mcpSavepointServiceFactory for savepoint_create, which
+// creates the default session not created yet.
+func mcpSavepointCreateServiceFactory(
+	ctx context.Context, composeProject, sessionRef string,
+) (cli.MCPSavepointService, func(), error) {
+	return openMCPSavepointService(ctx, composeProject, sessionRef, absentDefaultCreate)
+}
+
+// openMCPSavepointService wires the savepoint workflows for one tool call, absent saying what a
+// default session not created yet does.
+func openMCPSavepointService(
+	ctx context.Context, composeProject, sessionRef string, absent absentDefault,
+) (cli.MCPSavepointService, func(), error) {
 	var opened utils.Closers
-	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, model.DockerComposeProjectName(composeProject), &opened)
+	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, absent,
+		model.DockerComposeProjectName(composeProject), &opened)
 	if err != nil {
 		opened.Release(ctx)
 		return nil, nil, err

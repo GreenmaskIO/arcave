@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Package session reads and writes session records at sessions/<id>/session.json.
-// The record is the session's commit marker; model.DefaultSession has none.
+// The record is the session's commit marker.
 package session
 
 import (
@@ -48,9 +48,6 @@ const (
 	copyConcurrency = 5
 )
 
-// errDefaultSessionRecord refuses a record for the session that exists implicitly.
-var errDefaultSessionRecord = errors.New("the default session has no record")
-
 // Repository reads and writes session records inside an arcave project store.
 type Repository struct {
 	storage storages.Storager
@@ -63,7 +60,7 @@ func New(store storages.Storager) *Repository {
 
 // SaveSession writes a session's record; the caller writes the session's data first.
 func (r *Repository) SaveSession(ctx context.Context, session model.Session) error {
-	if err := validateID(session.ID); err != nil {
+	if err := session.ID.Validate(); err != nil {
 		return fmt.Errorf("save session: %w", err)
 	}
 	data, err := json.MarshalIndent(session, "", "  ")
@@ -79,25 +76,21 @@ func (r *Repository) SaveSession(ctx context.Context, session model.Session) err
 }
 
 // LoadSession reads one session's record; found is false when it has none.
-// DefaultSession is always found, as model.DefaultSessionRecord.
 func (r *Repository) LoadSession(ctx context.Context, id model.SessionID) (model.Session, bool, error) {
-	if id == model.DefaultSession {
-		return model.DefaultSessionRecord, true, nil
-	}
 	if err := id.Validate(); err != nil {
 		return model.Session{}, false, fmt.Errorf("load session: %w", err)
 	}
 	return r.load(ctx, id)
 }
 
-// ListSessions returns model.DefaultSessionRecord, then every committed record. A session
-// directory with no record is incomplete and skipped; a record that will not decode is an error.
+// ListSessions returns every committed record. A session directory with no record is skipped; a
+// record that will not decode is an error.
 func (r *Repository) ListSessions(ctx context.Context) ([]model.Session, error) {
 	ids, err := r.sessionIDs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	records := []model.Session{model.DefaultSessionRecord}
+	records := make([]model.Session, 0, len(ids))
 	for _, id := range ids {
 		record, found, err := r.load(ctx, id)
 		if err != nil {
@@ -113,7 +106,7 @@ func (r *Repository) ListSessions(ctx context.Context) ([]model.Session, error) 
 }
 
 // ListUncommittedSessions returns the ids of the session trees without a record: forks still
-// copying or never committed, and deletes that were interrupted. The default session is none.
+// copying or never committed, and deletes that were interrupted.
 func (r *Repository) ListUncommittedSessions(ctx context.Context) ([]model.SessionID, error) {
 	ids, err := r.sessionIDs(ctx)
 	if err != nil {
@@ -121,9 +114,6 @@ func (r *Repository) ListUncommittedSessions(ctx context.Context) ([]model.Sessi
 	}
 	var uncommitted []model.SessionID
 	for _, id := range ids {
-		if id == model.DefaultSession {
-			continue
-		}
 		exists, err := r.storage.Exists(ctx, recordKey(id))
 		if err != nil {
 			return nil, fmt.Errorf("stat session record %s: %w", id, err)
@@ -157,7 +147,7 @@ func (r *Repository) CopySession(ctx context.Context, from, to model.SessionID, 
 	if from == to {
 		return 0, fmt.Errorf("%w: copy session %s onto itself", model.ErrSessionTreeOccupied, from)
 	}
-	if err := validateID(to); err != nil {
+	if err := to.Validate(); err != nil {
 		return 0, fmt.Errorf("copy session: %w", err)
 	}
 	src, err := storefactory.Session(r.storage, from)
@@ -189,8 +179,8 @@ func (r *Repository) IsSessionTreeEmpty(ctx context.Context, id model.SessionID)
 	return len(objects) == 0, nil
 }
 
-// DeleteSession removes a session's record first, then everything under sessions/<id>; for
-// model.DefaultSession, which has no record, it empties the tree. Deleting a session already gone is a no-op.
+// DeleteSession removes a session's record first, then everything under sessions/<id>; for a
+// tree without a record it empties the tree. Deleting a session already gone is a no-op.
 func (r *Repository) DeleteSession(ctx context.Context, id model.SessionID) error {
 	if err := id.Validate(); err != nil {
 		return fmt.Errorf("delete session: %w", err)
@@ -230,17 +220,6 @@ func (r *Repository) sessionIDs(ctx context.Context) ([]model.SessionID, error) 
 		ids = append(ids, id)
 	}
 	return ids, nil
-}
-
-// validateID accepts an id that may carry a record: a valid one other than the default.
-func validateID(id model.SessionID) error {
-	if err := id.Validate(); err != nil {
-		return err
-	}
-	if id == model.DefaultSession {
-		return errDefaultSessionRecord
-	}
-	return nil
 }
 
 // load reads one session's record; found is false when the session has none.

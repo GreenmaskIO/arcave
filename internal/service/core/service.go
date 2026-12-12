@@ -79,7 +79,7 @@ type Deps struct {
 	// ArcaveProject is the arcave project the workload belongs to, which a rollback's deployment
 	// labels name.
 	ArcaveProject model.ArcaveProjectName
-	// Session is the session the workload belongs to; zero means model.DefaultSession.
+	// Session is the session the workload belongs to.
 	Session model.SessionID
 	// ComposeProject is the compose project the workload is.
 	ComposeProject model.DockerComposeProjectName

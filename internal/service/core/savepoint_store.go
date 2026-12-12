@@ -43,7 +43,7 @@ type SavepointStoreDeps struct {
 	WriteAdmission writeAdmission
 	// SessionLocker holds Session's lock in the store for the whole of a workflow.
 	SessionLocker model.SessionLocker
-	// Session is the session Savepoints belong to; zero means model.DefaultSession.
+	// Session is the session Savepoints belong to.
 	Session model.SessionID
 	// ComposeProject is the compose project Savepoints belong to.
 	ComposeProject model.DockerComposeProjectName
@@ -64,9 +64,6 @@ type SavepointStoreService struct {
 }
 
 func NewSavepointStoreService(deps SavepointStoreDeps) *SavepointStoreService {
-	if deps.Session.IsNil() {
-		deps.Session = model.DefaultSession
-	}
 	return &SavepointStoreService{
 		savepoints:     deps.Savepoints,
 		projectLocker:  deps.ProjectLocker,

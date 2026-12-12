@@ -124,7 +124,7 @@ func TestUpDown_TheEnvironmentCycle(t *testing.T) {
 	run("savepoint", "create", "--name", "x")
 	down := decode[model.DownResult](t, run("down"))
 	require.NotNil(t, down.Deployment)
-	assert.Equal(t, model.DefaultSession, down.Deployment.Session.ID)
+	assert.Equal(t, readDefaultSession(t, projectRoot, nil).ID, down.Deployment.Session.ID)
 	assert.False(t, down.Forced)
 	assert.NotEmpty(t, down.RemovedTags, "the restored layer's tag")
 	daemontest.RequireComposeProjectGone(t, env.daemon, env.project)

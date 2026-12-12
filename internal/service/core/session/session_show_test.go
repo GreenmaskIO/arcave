@@ -47,7 +47,7 @@ func TestSessionService_ShowSession(t *testing.T) {
 		// byFlag is --session over no pointer: it overrides the default.
 		byFlag = &model.CurrentSessionSource{
 			Source:    model.SessionRefSourceFlag,
-			Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 		}
 		errList    = errors.New("store timeout")
 		errListing = errors.New("sessions unreadable")
@@ -75,19 +75,19 @@ func TestSessionService_ShowSession(t *testing.T) {
 	}{
 		{
 			name:         "an empty session",
-			savepointsOf: model.DefaultSession,
+			savepointsOf: baselineSession,
 			want: model.SessionDetail{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				CurrentSource:   byDefault,
 				ComposeProjects: []model.ComposeProjectSavepoints{},
 			},
 		},
 		{
 			name:         "compose projects by name, savepoints newest first, safety snapshots among them",
-			savepointsOf: model.DefaultSession,
+			savepointsOf: baselineSession,
 			groups:       groups,
 			want: model.SessionDetail{
-				Session:             model.DefaultSessionRecord,
+				Session:             baselineSessionRecord,
 				CurrentSource:       byDefault,
 				SavepointCount:      3,
 				SafetySnapshotCount: 2,
@@ -141,11 +141,11 @@ func TestSessionService_ShowSession(t *testing.T) {
 		},
 		{
 			name:         "a pointer that cannot be read marks none",
-			savepointsOf: model.DefaultSession,
+			savepointsOf: baselineSession,
 			ref:          model.DefaultSessionName,
 			pointerErr:   errors.New("permission denied"),
 			want: model.SessionDetail{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				ComposeProjects: []model.ComposeProjectSavepoints{},
 			},
 		},
@@ -188,9 +188,9 @@ func TestSessionService_ShowSession(t *testing.T) {
 		{
 			name:         "current is the session a command works in when it names none",
 			ref:          model.RefCurrent,
-			savepointsOf: model.DefaultSession,
+			savepointsOf: baselineSession,
 			want: model.SessionDetail{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				CurrentSource:   byDefault,
 				ComposeProjects: []model.ComposeProjectSavepoints{},
 			},
@@ -239,7 +239,7 @@ func TestSessionService_ShowSession(t *testing.T) {
 		},
 		{
 			name:         "savepoints that cannot be listed are refused",
-			savepointsOf: model.DefaultSession,
+			savepointsOf: baselineSession,
 			listErr:      errList,
 			wantErr:      errList,
 		},
@@ -254,7 +254,7 @@ func TestSessionService_ShowSession(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			repo := &mockSessionRepo{}
-			sessions := []model.Session{model.DefaultSessionRecord, feature, fork, orphan}
+			sessions := []model.Session{baselineSessionRecord, feature, fork, orphan}
 			if tt.listingErr != nil {
 				repo.On("ListSessions", mock.Anything).Return([]model.Session(nil), tt.listingErr).Once()
 			} else {

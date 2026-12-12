@@ -239,7 +239,7 @@ func TestService_Up_RefusesUnderAMarker(t *testing.T) {
 			savepoints, locker := latestResolution(record)
 			stages := newMockStages(false)
 			inflight := &fakeInflight{marker: &model.InflightMarker{
-				Phase: model.InflightRecreating, Session: model.DefaultSession, ComposeProject: demoProject,
+				Phase: model.InflightRecreating, Session: baselineSession, ComposeProject: demoProject,
 				Target: record.ID,
 			}}
 			svc := newStagedService(t, stages, savepoints, locker, inflight)

@@ -152,15 +152,45 @@ func (s *Service) ResolveSession(ctx context.Context, ref string) (model.Session
 }
 
 // CurrentSession finds the session a command works in when it names none, as ResolveSession does
-// for ref, and where it was named.
+// for ref, and where it was named; a default session not created yet is named, with no id.
 func (s *Service) CurrentSession(ctx context.Context, ref model.CurrentSessionRef) (model.CurrentSession, error) {
 	session, source, err := sessionref.ResolveCurrent(ctx, s.sessions, s.current, ref)
+	if errors.Is(err, model.ErrDefaultSessionAbsent) {
+		return s.readAbsentDefault(ctx, ref)
+	}
 	if err != nil {
 		return model.CurrentSession{}, err
 	}
 	return model.CurrentSession{
 		Session:       session,
 		CurrentSource: source,
+	}, nil
+}
+
+// readAbsentDefault is the default session not created yet, named by its name alone, and where it
+// was named: by ref, with the session it overrides, or by default.
+func (s *Service) readAbsentDefault(ctx context.Context, ref model.CurrentSessionRef) (model.CurrentSession, error) {
+	session := model.Session{Name: model.DefaultSessionName}
+	if ref.Ref == "" {
+		return model.CurrentSession{
+			Session:       session,
+			CurrentSource: model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
+		}, nil
+	}
+	var overrides *model.SessionRef
+	if ref.Source.IsOverride() {
+		sessions, err := s.sessions.ListSessions(ctx)
+		if err != nil {
+			return model.CurrentSession{}, fmt.Errorf("listing sessions: %w", err)
+		}
+		overrides = sessionref.FindOverridden(ctx, sessions, s.current, model.SessionID{})
+	}
+	return model.CurrentSession{
+		Session: session,
+		CurrentSource: model.CurrentSessionSource{
+			Source:    ref.Source,
+			Overrides: overrides,
+		},
 	}, nil
 }
 
@@ -188,18 +218,26 @@ func (s *Service) SetSession(ctx context.Context, ref string) (model.Session, er
 }
 
 // UnsetSession clears the current-session pointer, so commands that name no session work in
-// the default one.
+// the default one, which it returns; one not created yet is named, with no id.
 func (s *Service) UnsetSession(ctx context.Context) (model.Session, error) {
 	return workflow.WithUnlock(ctx, s.locker, func() (model.Session, error) {
 		if err := s.current.Clear(ctx); err != nil {
 			return model.Session{}, err
 		}
 		zerolog.Ctx(ctx).Info().Msg("current session cleared; commands now work in the default session")
-		return model.DefaultSessionRecord, nil
+		sessions, err := s.sessions.ListSessions(ctx)
+		if err != nil {
+			return model.Session{}, fmt.Errorf("listing sessions: %w", err)
+		}
+		session, err := sessionref.FindDefault(sessions)
+		if errors.Is(err, model.ErrDefaultSessionAbsent) {
+			return model.Session{Name: model.DefaultSessionName}, nil
+		}
+		return session, err
 	})
 }
 
-// ListSessions returns every session in req.Sort's order, the default the oldest, the one req.Current
+// ListSessions returns every session in req.Sort's order, the one req.Current
 // names marked current; req.All adds the trees without a record, with their heartbeat's status.
 func (s *Service) ListSessions(ctx context.Context, req model.ListSessionsRequest) ([]model.SessionSummary, error) {
 	sessions, err := s.sessions.ListSessions(ctx)
@@ -284,7 +322,7 @@ func (s *Service) CreateSession(ctx context.Context, req model.CreateSessionRequ
 
 // RemoveSession drops a session and everything it holds, and reports the bytes freed. Unless forced
 // it refuses the default, current or pinned session and a tree still cloning or unknown; forcing
-// the current one clears the pointer, forcing the default one empties its tree and keeps it.
+// the current one clears the pointer. The next savepoint create makes a removed default anew.
 func (s *Service) RemoveSession(
 	ctx context.Context, req model.RemoveSessionRequest,
 ) (_ model.RemoveSessionResponse, err error) {
@@ -297,13 +335,14 @@ func (s *Service) RemoveSession(
 		return model.RemoveSessionResponse{}, model.ErrNoSessionRef
 	}
 	return workflow.WithWriteUnlock(ctx, s.locker, s.admission, func() (model.RemoveSessionResponse, error) {
-		id, err := s.findRemovable(ctx, req)
+		session, err := s.findRemovable(ctx, req)
 		if err != nil {
 			return model.RemoveSessionResponse{}, err
 		}
+		id := session.ID
 		zerolog.Ctx(ctx).Debug().Str("ref", req.Session).Str("session", id.String()).Bool("force", req.Force).
 			Msg("session to delete found")
-		if id == model.DefaultSession && !req.Force {
+		if session.Name == model.DefaultSessionName && !req.Force {
 			return model.RemoveSessionResponse{}, model.ErrDefaultSessionDelete
 		}
 		current, err := s.requireNotInUse(ctx, id, req)
@@ -322,10 +361,7 @@ func (s *Service) RemoveSession(
 			return model.RemoveSessionResponse{}, err
 		}
 		var notices []model.Notice
-		if id == model.DefaultSession {
-			zerolog.Ctx(ctx).Info().Str("session", id.String()).
-				Msg("the default session was emptied; it still exists")
-		} else if current {
+		if current {
 			notices = s.clearCurrent(ctx, id)
 		}
 		return model.RemoveSessionResponse{
@@ -368,38 +404,38 @@ func (s *Service) deleteSession(ctx context.Context, grantedLock model.GrantedSe
 	return size, nil
 }
 
-// findRemovable resolves req.Session to a session, or by id to a tree without a record; a tree
-// still cloning or of unknown status is refused unless req.Force.
-func (s *Service) findRemovable(ctx context.Context, req model.RemoveSessionRequest) (model.SessionID, error) {
+// findRemovable resolves req.Session to a session, or by id to a tree without a record, which carries
+// no name; a tree still cloning or of unknown status is refused unless req.Force.
+func (s *Service) findRemovable(ctx context.Context, req model.RemoveSessionRequest) (model.Session, error) {
 	session, err := s.ResolveSession(ctx, req.Session)
 	if !errors.Is(err, model.ErrSessionNotFound) {
-		return session.ID, err
+		return session, err
 	}
 	id, parseErr := model.ParseSessionID(req.Session)
 	if parseErr != nil {
-		return model.SessionID{}, err
+		return model.Session{}, err
 	}
 	zerolog.Ctx(ctx).Debug().Str("session", id.String()).Msg("no session record; looking for a tree without one")
 	uncommitted, listErr := s.sessions.ListUncommittedSessions(ctx)
 	if listErr != nil {
-		return model.SessionID{}, fmt.Errorf("listing sessions: %w", listErr)
+		return model.Session{}, fmt.Errorf("listing sessions: %w", listErr)
 	}
 	if !slices.Contains(uncommitted, id) {
-		return model.SessionID{}, err
+		return model.Session{}, err
 	}
 	status, _, readErr := s.readTreeStatus(ctx, id)
 	if !req.Force {
 		switch status {
 		case model.SessionStatusCloning:
-			return model.SessionID{}, fmt.Errorf("%w: %s's heartbeat is younger than its stale age",
+			return model.Session{}, fmt.Errorf("%w: %s's heartbeat is younger than its stale age",
 				model.ErrSessionCloning, id)
 		case model.SessionStatusUnknown:
-			return model.SessionID{}, fmt.Errorf("%w: %s: %w", model.ErrSessionStatusUnknown, id, readErr)
+			return model.Session{}, fmt.Errorf("%w: %s: %w", model.ErrSessionStatusUnknown, id, readErr)
 		}
 	}
 	zerolog.Ctx(ctx).Info().Str("session", id.String()).Str("status", string(status)).
 		Msg("deleting a session tree without a record")
-	return id, nil
+	return model.Session{ID: id}, nil
 }
 
 // requireNotInUse refuses id when it is the current or the pinned session, unless req.Force; it
@@ -450,8 +486,8 @@ func (s *Service) readCurrentOrNone(ctx context.Context) (model.SessionID, bool)
 }
 
 // findCurrent is the session ref names among sessions, or the current session for an empty ref, and
-// where it was named. A keyword is refused; a ref naming no session, or a pointer that cannot be read
-// or followed, marks none, with a warning.
+// where it was named. A keyword is refused; a default not created yet marks none; a ref naming no
+// session, or a pointer that cannot be read or followed, marks none, with a warning.
 func (s *Service) findCurrent(
 	ctx context.Context, sessions []model.Session, ref model.CurrentSessionRef,
 ) (model.SessionID, *model.CurrentSessionSource, error) {
@@ -459,6 +495,8 @@ func (s *Service) findCurrent(
 	switch {
 	case errors.Is(err, model.ErrSessionRefKeyword):
 		return model.SessionID{}, nil, err
+	case errors.Is(err, model.ErrDefaultSessionAbsent):
+		return model.SessionID{}, nil, nil
 	case err != nil:
 		zerolog.Ctx(ctx).Warn().Err(err).Msg("marking the current session")
 		return model.SessionID{}, nil, nil

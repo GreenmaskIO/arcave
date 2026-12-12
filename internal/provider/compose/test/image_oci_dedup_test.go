@@ -89,21 +89,24 @@ func newOCIDedupEnv(t *testing.T) *ociDedupEnv {
 	// Unique per test: the inflight marker is the arcave project's on the shared daemon.
 	arcaveProject := "arcave-oci-tenant-" + daemontest.RandomSuffix(t)
 	projectRoot := t.TempDir()
-	composeProjectStore, err := storefactory.New(t.Context(), config.Storage{
+	storage := config.Storage{
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
-	}, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), model.DefaultSession, model.DockerComposeProjectName(project))
+	}
+	composeProjectStore, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), baselineSession, model.DockerComposeProjectName(project))
 	require.NoError(t, err)
 
 	blobStore, err := composeProjectStore.SubStorage(sharedBlobPrefix, true)
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
+		Session:              baselineSession,
+		Sessions:             openBaselineSessions(t, storage, projectRoot, arcaveProject),
 		Savepoints:           compose.NewStoreSavepoints(composeProjectStore),
 		Store:                composeProjectStore,
 		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
 		ComposeProject:       model.DockerComposeProjectName(project),
-		SessionLocker:        newStoreLocker(composeProjectStore, model.DefaultSession),
+		SessionLocker:        newStoreLocker(composeProjectStore, baselineSession),
 		WriteAdmission:       newPlainAdmission(composeProjectStore),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),

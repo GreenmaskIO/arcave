@@ -57,7 +57,8 @@ const sessionArcaveProject = "arcave-session-tenant"
 const sessionMarkerComposeProject = "arcave-session-it"
 
 // sessionEnv is one arcave project directory, its sessions managed the way cmd/arcave
-// wires the session commands: the real store, lock and inflight marker.
+// wires the session commands: the real store, lock and inflight marker. The default session is
+// baselineSession, as a first savepoint create would have written it.
 type sessionEnv struct {
 	ctx           context.Context
 	projectRoot   string
@@ -85,6 +86,7 @@ func newSessionEnv(t *testing.T) *sessionEnv {
 	arcaveProject := sessionArcaveProject + "-" + daemontest.RandomSuffix(t)
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(arcaveProject))
 	require.NoError(t, err)
+	seedBaseline(t, arcaveProjectStore)
 
 	return &sessionEnv{
 		ctx:           zerolog.New(io.Discard).WithContext(context.Background()),
@@ -165,7 +167,7 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 
 	// Arrange
 	env := newSessionEnv(t)
-	require.Equal(t, []string{model.DefaultSessionName}, env.names(t), "a fresh store lists the default alone")
+	require.Equal(t, []string{model.DefaultSessionName}, env.names(t), "a store lists the default alone")
 	a := env.create(t, "feat-a")
 	b := env.create(t, "feat-b")
 	unnamed := env.create(t, "")
@@ -176,7 +178,7 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	require.Len(t, summaries, 4)
-	wantIDs := []model.SessionID{model.DefaultSession, a.ID, b.ID, unnamed.ID}
+	wantIDs := []model.SessionID{baselineSession, a.ID, b.ID, unnamed.ID}
 	for i, s := range summaries {
 		assert.Equal(t, wantIDs[i], s.ID, "row %d", i)
 		assert.Zero(t, s.SavepointCount, "row %d", i)
@@ -187,12 +189,12 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 	require.DirExists(t, env.sessionDir(a.ID))
 
 	for ref, want := range map[string]model.SessionID{
-		"":                            model.DefaultSession,
-		model.DefaultSessionName:      model.DefaultSession,
-		model.DefaultSession.String(): model.DefaultSession,
-		"feat-a":                      a.ID,
-		a.ID.String():                 a.ID,
-		unnamed.ID.String():           unnamed.ID,
+		"":                       baselineSession,
+		model.DefaultSessionName: baselineSession,
+		baselineSession.String(): baselineSession,
+		"feat-a":                 a.ID,
+		a.ID.String():            a.ID,
+		unnamed.ID.String():      unnamed.ID,
 	} {
 		got, err := env.sessions.ResolveSession(env.ctx, ref)
 		require.NoError(t, err, "resolve %q", ref)
@@ -225,7 +227,7 @@ func TestSession_Create_Refused(t *testing.T) {
 		{name: "taken", session: "taken", wantErr: model.ErrSessionNameTaken},
 		{name: "the default's name", session: model.DefaultSessionName, wantErr: model.ErrSessionNameTaken},
 		{name: "another session's id", session: taken.ID.String(), wantErr: model.ErrSessionNameTaken},
-		{name: "the default's id", session: model.DefaultSession.String(), wantErr: model.ErrSessionNameTaken},
+		{name: "the default's id", session: baselineSession.String(), wantErr: model.ErrSessionNameTaken},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -335,7 +337,7 @@ func (e *sessionEnv) withComposeProject(t *testing.T) {
 	e.daemon = daemontest.NewClient(t)
 	e.project = "arcave-session-it-" + daemontest.RandomSuffix(t)
 	t.Cleanup(func() { daemontest.RemoveComposeProject(t, e.daemon, e.project) })
-	e.in(t, model.DefaultSession).up(t, 1)
+	e.in(t, baselineSession).up(t, 1)
 }
 
 // in is the compose project as seen from session: a core.Service wired the way
@@ -398,7 +400,7 @@ func TestSession_SavepointsAreIsolated(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	baseline, branch := env.in(t, baselineSession), env.in(t, feat.ID)
 
 	// Act
 	fromBaseline, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "v1"})
@@ -436,7 +438,7 @@ func TestSession_RollbackStaysInItsSession(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	baseline, branch := env.in(t, baselineSession), env.in(t, feat.ID)
 
 	baseline.write(t, baseline.replicas(t)[0], "original")
 	_, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
@@ -474,7 +476,7 @@ func TestSession_RemoveDropsItsDataAndLeavesTheProjectRunning(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	baseline, branch := env.in(t, baselineSession), env.in(t, feat.ID)
 
 	containerID := baseline.replicas(t)[0]
 	baseline.write(t, containerID, "original")
@@ -512,7 +514,7 @@ func TestSession_InterruptedRollbackMarkerSpansSessions(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline := env.in(t, model.DefaultSession)
+	baseline := env.in(t, baselineSession)
 	env.marker(t, feat.ID)
 
 	// Act
@@ -537,7 +539,7 @@ func TestSession_SizeIsWhatDeleteFrees(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
-	baselineBefore := env.summary(t, model.DefaultSession).SizeBytes
+	baselineBefore := env.summary(t, baselineSession).SizeBytes
 	before := fileSizes(t, env.storeDir())
 	feat := env.create(t, "feat")
 	_, err := env.in(t, feat.ID).svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
@@ -562,7 +564,7 @@ func TestSession_SizeIsWhatDeleteFrees(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, listed.SizeBytes)
 	assert.Equal(t, onDisk, listed.SizeBytes, "size_bytes is the tree on disk")
-	assert.Equal(t, baselineBefore, env.summary(t, model.DefaultSession).SizeBytes, "baseline is unchanged")
+	assert.Equal(t, baselineBefore, env.summary(t, baselineSession).SizeBytes, "baseline is unchanged")
 	assert.Equal(t, listed.SizeBytes, deleted.FreedBytes, "freed_bytes is what was listed")
 	assert.NoDirExists(t, env.sessionDir(feat.ID))
 	assert.Equal(t, before, fileSizes(t, env.storeDir()), "the store holds what it held before")

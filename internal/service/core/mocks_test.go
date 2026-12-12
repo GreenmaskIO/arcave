@@ -356,7 +356,7 @@ func (m *mockStages) expectSurveyedPrepare(id model.SavepointID, opts provider.P
 
 // expectOwner declares the surveyed workload's judging of its owner, answering deployment and err.
 func (m *mockStages) expectOwner(deployment *model.SavepointDeployment, err error) *mock.Call {
-	return m.surveyed.On("Owner", demoArcaveProject, model.DefaultSession).Return(deployment, err).Once()
+	return m.surveyed.On("Owner", demoArcaveProject, baselineSession).Return(deployment, err).Once()
 }
 
 // expectDrop declares the surveyed workload's drop, failing with err, else answering the dropped one.

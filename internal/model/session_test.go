@@ -53,14 +53,15 @@ func TestCreateSessionRequest_Validate(t *testing.T) {
 
 func TestSession_JSON_FromNamesASessionOnly(t *testing.T) {
 	// Arrange
-	record := Session{ID: DefaultSession, Name: "feat", From: &SessionOrigin{Session: DefaultSession}}
+	id := SessionID{0x01, 0x9a, 0x70, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x01}
+	record := Session{ID: id, Name: "feat", From: &SessionOrigin{Session: id}}
 
 	// Act
 	data, err := json.Marshal(record)
 
 	// Assert
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"id":"`+DefaultSession.String()+`","name":"feat","from":{"session":"`+DefaultSession.String()+`"}}`, string(data))
+	assert.JSONEq(t, `{"id":"`+id.String()+`","name":"feat","from":{"session":"`+id.String()+`"}}`, string(data))
 }
 
 func TestFindSessionByRef(t *testing.T) {
@@ -121,8 +122,8 @@ func TestFindLatestSession(t *testing.T) {
 		wantFound bool
 	}{
 		{name: "none"},
-		{name: "the default alone", sessions: []Session{DefaultSessionRecord}, want: DefaultSessionRecord, wantFound: true},
-		{name: "the greatest id, in any order", sessions: []Session{newer, DefaultSessionRecord, older},
+		{name: "one alone", sessions: []Session{older}, want: older, wantFound: true},
+		{name: "the greatest id, in any order", sessions: []Session{newer, older},
 			want: newer, wantFound: true},
 	}
 	for _, tt := range tests {

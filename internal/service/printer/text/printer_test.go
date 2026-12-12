@@ -25,6 +25,7 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -296,7 +297,7 @@ func TestPrinter_Print(t *testing.T) {
 				ID:        sessionID,
 				Name:      "feature",
 				CreatedAt: createdAt,
-				From:      &model.SessionOrigin{Session: model.DefaultSession},
+				From:      &model.SessionOrigin{Session: baselineSession},
 			},
 		},
 		{
@@ -309,14 +310,21 @@ func TestPrinter_Print(t *testing.T) {
 				},
 				CurrentSource: model.CurrentSessionSource{
 					Source:    model.SessionRefSourceFlag,
-					Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+					Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 				},
 			},
 		},
 		{
 			name: "session_current_default",
 			result: model.CurrentSession{
-				Session:       model.DefaultSessionRecord,
+				Session:       baselineSessionRecord,
+				CurrentSource: model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
+			},
+		},
+		{
+			name: "session_current_default_not_created",
+			result: model.CurrentSession{
+				Session:       model.Session{Name: model.DefaultSessionName},
 				CurrentSource: model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
 			},
 		},
@@ -324,7 +332,7 @@ func TestPrinter_Print(t *testing.T) {
 			name: "session_list",
 			result: []model.SessionSummary{
 				{
-					Session:             model.DefaultSessionRecord,
+					Session:             baselineSessionRecord,
 					Status:              model.SessionStatusReady,
 					SavepointCount:      3,
 					SafetySnapshotCount: 1,
@@ -340,7 +348,7 @@ func TestPrinter_Print(t *testing.T) {
 					Status: model.SessionStatusReady,
 					CurrentSource: &model.CurrentSessionSource{
 						Source:    model.SessionRefSourceEnv,
-						Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+						Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 					},
 					SavepointCount:  1,
 					SizeBytes:       48_800_000,
@@ -384,7 +392,7 @@ func TestPrinter_Print(t *testing.T) {
 		{
 			name: "session_list_default",
 			result: []model.SessionSummary{{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				Status:          model.SessionStatusReady,
 				CurrentSource:   &model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
 				ComposeProjects: []model.DockerComposeProjectName{},
@@ -394,7 +402,7 @@ func TestPrinter_Print(t *testing.T) {
 			// --session names what the pointer names: nothing is hidden, so no footer.
 			name: "session_list_override_hides_none",
 			result: []model.SessionSummary{{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				Status:          model.SessionStatusReady,
 				CurrentSource:   &model.CurrentSessionSource{Source: model.SessionRefSourceFlag},
 				ComposeProjects: []model.DockerComposeProjectName{},
@@ -408,9 +416,9 @@ func TestPrinter_Print(t *testing.T) {
 					ID:        sessionID,
 					Name:      "feature x",
 					CreatedAt: createdAt,
-					From:      &model.SessionOrigin{Session: model.DefaultSession},
+					From:      &model.SessionOrigin{Session: baselineSession},
 				},
-				From:                &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+				From:                &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 				SavepointCount:      2,
 				SafetySnapshotCount: 1,
 				ComposeProjects: []model.ComposeProjectSavepoints{
@@ -442,7 +450,7 @@ func TestPrinter_Print(t *testing.T) {
 		{
 			name: "session_show_empty",
 			result: model.SessionDetail{
-				Session:         model.DefaultSessionRecord,
+				Session:         baselineSessionRecord,
 				CurrentSource:   &model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
 				ComposeProjects: []model.ComposeProjectSavepoints{},
 				CheckedAt:       createdAt,
@@ -454,7 +462,7 @@ func TestPrinter_Print(t *testing.T) {
 				Session: model.Session{ID: sessionID, From: &model.SessionOrigin{Session: removedSessionID}},
 				CurrentSource: &model.CurrentSessionSource{
 					Source:    model.SessionRefSourceEnv,
-					Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+					Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 				},
 				// The session it was forked from is gone: its id alone.
 				From:           &model.SessionRef{ID: removedSessionID},
@@ -645,4 +653,13 @@ func assertGolden(t *testing.T, name string, got string) {
 	want, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, string(want), got)
+}
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// baselineSessionRecord is baselineSession's record.
+var baselineSessionRecord = model.Session{
+	ID:   baselineSession,
+	Name: model.DefaultSessionName,
 }

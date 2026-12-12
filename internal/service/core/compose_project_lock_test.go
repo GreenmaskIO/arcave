@@ -55,6 +55,8 @@ func TestDownService_Down_UnderTheComposeProjectLock(t *testing.T) {
 		locker.On("Release").Return(nil).Once(),
 	)
 	svc := NewDownService(DownDeps{
+		Session:              baselineSession,
+		Sessions:             baselineSessions{},
 		ProjectLocker:        locker,
 		ComposeProjectLocker: composeProjectLocker,
 		Inflight:             inflight, Head: &fakeHead{},

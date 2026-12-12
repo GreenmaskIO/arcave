@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # arcave session unset
 
-Clears the current session, so commands that name none work in `baseline` again. It is also the way out when the current session has been deleted.
+Clears the current session, so commands that name none work in `baseline` again. It is also the way out when the current session has been deleted. Before the first `savepoint create` creates `baseline`, it prints `Session baseline (not created yet)`, and the JSON carries only `name`.
 
 ```text title="Synopsis"
 arcave session unset
@@ -25,14 +25,14 @@ arcave session unset
 <TabItem value="terminal" label="Terminal" default>
 
 ```text title="stdout"
-Session baseline · 00000000-0000-0000-0000-000000000001
+Session baseline · 019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17
 ```
 
 </TabItem>
 <TabItem value="json" label="JSON">
 
 ```json title="stdout"
-{"id": "00000000-0000-0000-0000-000000000001", "name": "baseline"}
+{"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "baseline", "created_at": "2026-10-08T09:30:00Z"}
 ```
 
 </TabItem>
@@ -40,9 +40,9 @@ Session baseline · 00000000-0000-0000-0000-000000000001
 
 | Field | Meaning |
 |---|---|
-| `id` | `baseline`'s id. |
+| `id` | `baseline`'s id. Omitted while `baseline` is not created yet. |
 | `name` | `baseline`. |
-| `created_at` | Omitted: `baseline` has none. |
+| `created_at` | RFC 3339. Omitted while `baseline` is not created yet. |
 | `from` | Omitted: `baseline` was forked from none. |
 
 ## Next step

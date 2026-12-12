@@ -35,7 +35,7 @@ arcave down
 | Another session, or another arcave project — a checkout with another `project.name` | `the environment was deployed from elsewhere` |
 | Not arcave — `docker compose up` | `the environment was not deployed by arcave` |
 
-A checkout with the same `project.name` is the same arcave project: from it, in the same session, `down` takes the environment.
+A checkout with the same `project.name` is the same arcave project: from it, in the same session, `down` takes the environment. Before the first `savepoint create` creates `baseline`, no environment is that session's: `down` there takes one only with `--force`.
 
 The error names the session to run it in — `arcave --session feat/add-new-table down` — or pass `--force`. [`arcave status`](status.md) shows who deployed it. `--force` is also how to take down what `docker compose up` built.
 

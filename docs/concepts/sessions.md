@@ -10,7 +10,7 @@ A **session** is an independent line of savepoints inside a project. A session s
 
 A session is also the lifetime everything below it dies with: deleting one deletes its savepoints and the data they name.
 
-`arcave init` puts you in `baseline`, the default session, which is why the diagrams below start in it. Creating a session does not switch you into it. A command works in the session you name with `--session` or `ARCAVE_SESSION`, by id or by name; when you name none, it works in the **current session**, and in `baseline` when no current session is set:
+You start in `baseline`, the default session, which is why the diagrams below start in it; the first `arcave savepoint create` creates it, and until then it does not exist. Creating a session does not switch you into it. A command works in the session you name with `--session` or `ARCAVE_SESSION`, by id or by name; when you name none, it works in the **current session**, and in `baseline` when no current session is set:
 
 | Command | What it does |
 |---|---|

@@ -19,7 +19,7 @@ arcave session remove [--force] <id|name>
 
 | Flag | Default | Description |
 |---|---|---|
-| `--force` | | Also empty `baseline`, remove the current session, or a directory still `cloning` or `unknown`. |
+| `--force` | | Also remove `baseline`, the current session, or a directory still `cloning` or `unknown`. |
 
 Global flags apply — see [the CLI reference](index.md#global-flags).
 
@@ -27,7 +27,7 @@ Global flags apply — see [the CLI reference](index.md#global-flags).
 
 **The running compose project is left alone.** Deleting the session a compose project was rolled back from does not stop it or touch its volumes; only the savepoints go.
 
-`baseline` cannot be deleted: `--force` only empties it, and it stays the default session. A session an interrupted rollback names is deleted like any other: the marker is not read, and recovering then goes as [The way back from an interrupted rollback is gone](../interrupted_rollback.md#the-way-back-from-an-interrupted-rollback-is-gone) says.
+`baseline` is refused unless `--force` is given; with it, it is deleted whole, like any session, and the next `savepoint create` makes it anew, with a new id. A session an interrupted rollback names is deleted like any other: the marker is not read, and recovering then goes as [The way back from an interrupted rollback is gone](../interrupted_rollback.md#the-way-back-from-an-interrupted-rollback-is-gone) says.
 
 The current session is refused unless `--force` is given; with it, the session is deleted and `.arcave/current_session` is cleared, so commands that name no session work in `baseline` again. A pointer that cannot be cleared does not fail the removal: the result carries a notice under `notices` that the deleted session is still the current one.
 
@@ -67,7 +67,7 @@ Removed session 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · freed 292 MB
 
 - **`session not found`:** check `arcave session list --all`.
 - **`… sessions are named …`:** name it by id.
-- **`the default session cannot be deleted`:** `--force` empties it instead.
+- **`the default session cannot be deleted; pass --force to delete it, every savepoint it holds included; the next savepoint create makes it anew`:** `--force` deletes it.
 - **`session is still being cloned`:** if no fork is running, `--force`.
 - **`session tree status is unknown`:** if nothing is writing it, `--force`.
 - **`session is the current session`:** switch away first, or `--force`.

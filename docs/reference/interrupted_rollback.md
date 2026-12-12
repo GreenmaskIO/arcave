@@ -50,10 +50,10 @@ Warnings (3)
 {
   "compose_project": "myapp",
   "state": "rollback-pending",
-  "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
   "rollback_in_flight": {
     "phase": "restoring",
-    "session": "00000000-0000-0000-0000-000000000001",
+    "session": "019e83f0-2b10-7000-8000-000000000000",
     "target": "019e843e-1650-7000-8000-000000000000",
     "safety": "019e8491-04c8-7000-8000-000000000000",
     "at": "2026-06-01T21:22:41.559617Z",

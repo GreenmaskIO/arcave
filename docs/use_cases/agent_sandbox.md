@@ -533,7 +533,7 @@ rm -rf ~/orders-service
 
 `sbx rm` deletes the sandbox with its Docker, its images and its policy rules. `arcave down` removes the environment
 with its volumes and network, `--force` because `docker compose up` deployed it until the first rollback;
-`session remove --force baseline` deletes the savepoints.
+`session remove --force baseline` deletes `baseline` whole; the next `savepoint create` makes it anew.
 
 ## Related docs
 

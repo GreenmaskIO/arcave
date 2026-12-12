@@ -208,8 +208,10 @@ func TestMCP_SessionLifecycle(t *testing.T) {
 	initArcave(t, env)
 	cs := newMCPClient(t, env)
 
-	// Act & Assert: the default, a session made current, refused and forced deletes, back to the default.
-	assert.Equal(t, model.DefaultSession, callTool[model.Session](t, cs, "session_current", nil).ID)
+	// Act & Assert: the default not created yet, a session made current, refused and forced deletes,
+	// back to the default.
+	assert.Equal(t, model.Session{Name: model.DefaultSessionName}, callTool[model.CurrentSession](t, cs, "session_current", nil).Session,
+		"the default not created yet is named alone")
 
 	feat := callTool[model.Session](t, cs, "session_create", map[string]any{"name": "feat"})
 	got := callTool[model.Session](t, cs, "session_set", map[string]any{"session": "feat"})
@@ -231,7 +233,7 @@ func TestMCP_SessionLifecycle(t *testing.T) {
 	deleted := callTool[model.RemoveSessionResponse](t, cs, "session_remove", map[string]any{"session": "feat", "force": true})
 	assert.Equal(t, feat.ID, deleted.Session)
 	assert.Empty(t, env.readPointer(t), "deleting the current session clears the pointer")
-	assert.Equal(t, model.DefaultSession, callTool[model.Session](t, cs, "session_current", nil).ID)
+	assert.Equal(t, model.DefaultSessionName, callTool[model.Session](t, cs, "session_current", nil).Name)
 }
 
 func TestMCP_PinnedServer(t *testing.T) {
@@ -240,6 +242,7 @@ func TestMCP_PinnedServer(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	initArcave(t, env)
+	baseline := env.create(t, model.DefaultSessionName)
 	feat := env.create(t, "feat")
 	cs := newMCPClient(t, env, "--session", "feat")
 
@@ -249,7 +252,7 @@ func TestMCP_PinnedServer(t *testing.T) {
 		Session: feat,
 		CurrentSource: model.CurrentSessionSource{
 			Source:    model.SessionRefSourceFlag,
-			Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			Overrides: &model.SessionRef{ID: baseline.ID, Name: model.DefaultSessionName},
 		},
 	}, callTool[model.CurrentSession](t, cs, "session_current", nil), "the pin hides the default")
 	assert.Equal(t, []string{"feat"}, currentNames(callTool[sessionListResult](t, cs, "session_list", nil)),
@@ -273,6 +276,7 @@ func TestMCP_PinnedByTheVariableSaysSo(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	initArcave(t, env)
+	baseline := env.create(t, model.DefaultSessionName)
 	feat := env.create(t, "feat")
 	command := arcaveCommand(t, env, "mcp")
 	command.Env = append(command.Env, "ARCAVE_SESSION=feat")
@@ -288,7 +292,7 @@ func TestMCP_PinnedByTheVariableSaysSo(t *testing.T) {
 	// Assert: a pin from the client's environment names the variable.
 	want := model.CurrentSessionSource{
 		Source:    model.SessionRefSourceEnv,
-		Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+		Overrides: &model.SessionRef{ID: baseline.ID, Name: model.DefaultSessionName},
 	}
 	assert.Equal(t, feat.ID, current.ID)
 	assert.Equal(t, want, current.CurrentSource)
@@ -311,10 +315,12 @@ func TestMCP_DanglingPointer(t *testing.T) {
 	assert.Contains(t, msg, gone.String())
 	assert.Contains(t, msg, "call session_unset or session_set")
 	assert.NotContains(t, msg, "arcave session")
-	assert.NotEmpty(t, callTool[sessionListResult](t, cs, "session_list", nil).Sessions, "the listing still answers")
+	assert.Empty(t, callTool[sessionListResult](t, cs, "session_list", nil).Sessions,
+		"the listing still answers: no session yet")
 
-	assert.Equal(t, model.DefaultSession, callTool[model.Session](t, cs, "session_unset", nil).ID)
-	assert.Equal(t, model.DefaultSession, callTool[model.Session](t, cs, "session_current", nil).ID)
+	unset := callTool[model.Session](t, cs, "session_unset", nil)
+	assert.Equal(t, model.Session{Name: model.DefaultSessionName}, unset, "the default not created yet is named alone")
+	assert.Equal(t, model.DefaultSessionName, callTool[model.Session](t, cs, "session_current", nil).Name)
 }
 
 func TestMCP_PinToMissingSessionFailsStart(t *testing.T) {
@@ -428,7 +434,7 @@ func TestMCP_UpAndDown(t *testing.T) {
 	assert.Nil(t, up.Discarded, "nothing was there to drop")
 	down := callTool[model.DownResult](t, cs, "down", project)
 	require.NotNil(t, down.Deployment)
-	assert.Equal(t, model.DefaultSession, down.Deployment.Session.ID)
+	assert.Equal(t, readDefaultSession(t, env.projectRoot, nil).ID, down.Deployment.Session.ID)
 	assert.Equal(t, v1.ID, down.Deployment.Savepoint.ID)
 	assert.False(t, down.Forced)
 	daemontest.RequireComposeProjectGone(t, env.composeProject.daemon, env.project)

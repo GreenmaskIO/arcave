@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,14 +52,14 @@ func directoryStorage(path string) config.Storage {
 // the configured path varying.
 func newComposeProjectStore(t *testing.T, cfg config.Storage, projectRoot string) (storages.Storager, error) {
 	t.Helper()
-	return New(t.Context(), cfg, projectRoot, slog.New(slog.DiscardHandler), testArcaveProject, model.DefaultSession, testComposeProject)
+	return New(t.Context(), cfg, projectRoot, slog.New(slog.DiscardHandler), testArcaveProject, baselineSession, testComposeProject)
 }
 
 // layout is the path below the configured one that every store is rooted at.
 func layout() string {
 	return filepath.Join("arcave",
 		"projects", testArcaveProject.String(),
-		"sessions", model.DefaultSession.String(),
+		"sessions", baselineSession.String(),
 		"compose", testComposeProject.String())
 }
 
@@ -180,16 +181,16 @@ func TestNew(t *testing.T) {
 			composeProject model.DockerComposeProjectName
 			wantMsg        string
 		}{
-			{name: "an empty arcave project", arcaveProject: "", session: model.DefaultSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
-			{name: "a nested arcave project", arcaveProject: "a/b", session: model.DefaultSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
-			{name: "an upper-case arcave project", arcaveProject: "MyApp", session: model.DefaultSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
-			{name: "an escaping arcave project", arcaveProject: "..", session: model.DefaultSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
+			{name: "an empty arcave project", arcaveProject: "", session: baselineSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
+			{name: "a nested arcave project", arcaveProject: "a/b", session: baselineSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
+			{name: "an upper-case arcave project", arcaveProject: "MyApp", session: baselineSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
+			{name: "an escaping arcave project", arcaveProject: "..", session: baselineSession, composeProject: testComposeProject, wantMsg: "invalid arcave project name"},
 			{name: "the nil session", arcaveProject: testArcaveProject, session: model.SessionID{}, composeProject: testComposeProject, wantMsg: "invalid session id"},
-			{name: "an empty compose project", arcaveProject: testArcaveProject, session: model.DefaultSession, composeProject: "", wantMsg: "invalid compose project name"},
-			{name: "a nested compose project", arcaveProject: testArcaveProject, session: model.DefaultSession, composeProject: "a/b", wantMsg: "invalid compose project name"},
-			{name: "an upper-case compose project", arcaveProject: testArcaveProject, session: model.DefaultSession, composeProject: "MyShop", wantMsg: "invalid compose project name"},
-			{name: "an escaping compose project", arcaveProject: testArcaveProject, session: model.DefaultSession, composeProject: "..", wantMsg: "invalid compose project name"},
-			{name: "a compose project with a leading dash", arcaveProject: testArcaveProject, session: model.DefaultSession, composeProject: "-shop", wantMsg: "invalid compose project name"},
+			{name: "an empty compose project", arcaveProject: testArcaveProject, session: baselineSession, composeProject: "", wantMsg: "invalid compose project name"},
+			{name: "a nested compose project", arcaveProject: testArcaveProject, session: baselineSession, composeProject: "a/b", wantMsg: "invalid compose project name"},
+			{name: "an upper-case compose project", arcaveProject: testArcaveProject, session: baselineSession, composeProject: "MyShop", wantMsg: "invalid compose project name"},
+			{name: "an escaping compose project", arcaveProject: testArcaveProject, session: baselineSession, composeProject: "..", wantMsg: "invalid compose project name"},
+			{name: "a compose project with a leading dash", arcaveProject: testArcaveProject, session: baselineSession, composeProject: "-shop", wantMsg: "invalid compose project name"},
 		}
 
 		for _, tt := range tests {
@@ -257,7 +258,7 @@ func TestDescent(t *testing.T) {
 		// Act
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)
-		sessionStore, err := Session(arcaveProjectStore, model.DefaultSession)
+		sessionStore, err := Session(arcaveProjectStore, baselineSession)
 		require.NoError(t, err)
 		composeProjectStore, err := ComposeProject(sessionStore, testComposeProject)
 		require.NoError(t, err)
@@ -269,7 +270,7 @@ func TestDescent(t *testing.T) {
 		base := filepath.Join(root, "snaps", "arcave")
 		assert.Equal(t, base, rootStore.GetCwd())
 		assert.Equal(t, filepath.Join(base, "projects", testArcaveProject.String()), arcaveProjectStore.GetCwd())
-		assert.Equal(t, filepath.Join(base, "projects", testArcaveProject.String(), "sessions", model.DefaultSession.String()), sessionStore.GetCwd())
+		assert.Equal(t, filepath.Join(base, "projects", testArcaveProject.String(), "sessions", baselineSession.String()), sessionStore.GetCwd())
 		assert.Equal(t, filepath.Join(root, "snaps", layout()), composeProjectStore.GetCwd())
 		assert.Equal(t, filepath.Join(root, "snaps", layout(), savepointID.String()), savepointStore.GetCwd())
 	})
@@ -302,7 +303,7 @@ func TestComposeProjects(t *testing.T) {
 		require.NoError(t, err)
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)
-		sessionStore, err := Session(arcaveProjectStore, model.DefaultSession)
+		sessionStore, err := Session(arcaveProjectStore, baselineSession)
 		require.NoError(t, err)
 		for _, key := range []string{"compose/shop/100/savepoint.json", "compose/blog/200/savepoint.json", "compose/Not_Compose/x"} {
 			require.NoError(t, sessionStore.PutObject(ctx, key, strings.NewReader("{}")))
@@ -320,7 +321,7 @@ func TestComposeProjects(t *testing.T) {
 		// Arrange
 		rootStore, err := Root(t.Context(), directoryStorage("snaps"), t.TempDir(), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
-		sessionStore, err := Session(rootStore, model.DefaultSession)
+		sessionStore, err := Session(rootStore, baselineSession)
 		require.NoError(t, err)
 
 		// Act
@@ -342,13 +343,13 @@ func TestSessionLock(t *testing.T) {
 		require.NoError(t, err)
 
 		// Act
-		store, key, err := SessionLock(arcaveProjectStore, model.DefaultSession)
+		store, key, err := SessionLock(arcaveProjectStore, baselineSession)
 
 		// Assert
 		require.NoError(t, err)
 		base := filepath.Join(root, "snaps", "arcave", "projects", testArcaveProject.String(), "sessions")
 		assert.Equal(t, base, store.GetCwd())
-		assert.Equal(t, model.DefaultSession.String()+".lock.json", key)
+		assert.Equal(t, baselineSession.String()+".lock.json", key)
 	})
 
 	t.Run("the nil session is refused", func(t *testing.T) {
@@ -401,7 +402,7 @@ func TestArcaveProjectHoldsData(t *testing.T) {
 		require.NoError(t, err)
 		arcaveProjectStore, err := ArcaveProject(rootStore, testArcaveProject)
 		require.NoError(t, err)
-		_, _, err = SessionLock(arcaveProjectStore, model.DefaultSession)
+		_, _, err = SessionLock(arcaveProjectStore, baselineSession)
 		require.NoError(t, err)
 
 		// Act
@@ -412,3 +413,6 @@ func TestArcaveProjectHoldsData(t *testing.T) {
 		assert.False(t, got)
 	})
 }
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

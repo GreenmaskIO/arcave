@@ -175,22 +175,24 @@ func TestSessionService_ResolveSession(t *testing.T) {
 		wantErr error
 		wantIDs []model.SessionID
 	}{
-		{name: "empty is the default, listing nothing", ref: "",
-			want: model.DefaultSessionRecord},
+		{name: "empty is the default", ref: "",
+			records: []model.Session{baselineSessionRecord, exp}, want: baselineSessionRecord},
+		{name: "empty before the default is created", ref: "",
+			records: []model.Session{exp}, wantErr: model.ErrDefaultSessionAbsent},
 		{name: "the default by name", ref: "baseline",
-			records: []model.Session{model.DefaultSessionRecord, exp}, want: model.DefaultSessionRecord},
-		{name: "the default by id", ref: model.DefaultSession.String(),
-			records: []model.Session{model.DefaultSessionRecord, exp}, want: model.DefaultSessionRecord},
-		{name: "a name", ref: "exp", records: []model.Session{model.DefaultSessionRecord, exp}, want: exp},
-		{name: "an id", ref: demoSession.String(), records: []model.Session{model.DefaultSessionRecord, exp}, want: exp},
+			records: []model.Session{baselineSessionRecord, exp}, want: baselineSessionRecord},
+		{name: "the default by id", ref: baselineSession.String(),
+			records: []model.Session{baselineSessionRecord, exp}, want: baselineSessionRecord},
+		{name: "a name", ref: "exp", records: []model.Session{baselineSessionRecord, exp}, want: exp},
+		{name: "an id", ref: demoSession.String(), records: []model.Session{baselineSessionRecord, exp}, want: exp},
 		{name: "a uuid-shaped name wins over the id it shadows", ref: otherSession.String(),
-			records: []model.Session{model.DefaultSessionRecord, other, shadow}, want: shadow},
+			records: []model.Session{baselineSessionRecord, other, shadow}, want: shadow},
 		{name: "an unknown uuid", ref: unknownUUID,
-			records: []model.Session{model.DefaultSessionRecord, exp}, wantErr: model.ErrSessionNotFound},
+			records: []model.Session{baselineSessionRecord, exp}, wantErr: model.ErrSessionNotFound},
 		{name: "an unknown name", ref: "nope",
-			records: []model.Session{model.DefaultSessionRecord, exp}, wantErr: model.ErrSessionNotFound},
+			records: []model.Session{baselineSessionRecord, exp}, wantErr: model.ErrSessionNotFound},
 		{name: "a name two sessions carry", ref: "exp",
-			records: []model.Session{model.DefaultSessionRecord, exp, sessionRecord(otherSession, "exp", sessionNow)},
+			records: []model.Session{baselineSessionRecord, exp, sessionRecord(otherSession, "exp", sessionNow)},
 			wantIDs: []model.SessionID{demoSession, otherSession}},
 	}
 	for _, tt := range tests {
@@ -228,9 +230,9 @@ func TestSessionService_ListSessions(t *testing.T) {
 	older := sessionRecord(otherSession, "old", sessionNow.Add(-time.Hour))
 	newer := sessionRecord(demoSession, "new", sessionNow)
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{newer, model.DefaultSessionRecord, older}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{newer, baselineSessionRecord, older}, nil).Once()
 	safety := model.Savepoint{Labels: map[string]string{model.SavepointLabelSafetySnapshot: model.SavepointLabelSafetySnapshotValue}}
-	repo.On("ListSessionSavepoints", mock.Anything, model.DefaultSession).Return([]model.ComposeProjectSavepoints{
+	repo.On("ListSessionSavepoints", mock.Anything, baselineSession).Return([]model.ComposeProjectSavepoints{
 		{ComposeProject: "blog", Savepoints: []model.Savepoint{{}, safety}},
 		{ComposeProject: "shop", Savepoints: []model.Savepoint{{}}},
 	}, nil).Once()
@@ -238,7 +240,7 @@ func TestSessionService_ListSessions(t *testing.T) {
 	repo.On("ListSessionSavepoints", mock.Anything, demoSession).Return([]model.ComposeProjectSavepoints{
 		{ComposeProject: "shop", Savepoints: []model.Savepoint{{}}},
 	}, nil).Once()
-	repo.On("SessionSize", mock.Anything, model.DefaultSession).Return(int64(2048), nil).Once()
+	repo.On("SessionSize", mock.Anything, baselineSession).Return(int64(2048), nil).Once()
 	repo.On("SessionSize", mock.Anything, otherSession).Return(int64(0), nil).Once()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(512), nil).Once()
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo})
@@ -250,7 +252,7 @@ func TestSessionService_ListSessions(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	assert.Equal(t, []model.SessionSummary{
-		{Session: model.DefaultSessionRecord, Status: model.SessionStatusReady,
+		{Session: baselineSessionRecord, Status: model.SessionStatusReady,
 			CurrentSource: &model.CurrentSessionSource{Source: model.SessionRefSourceDefault}, SavepointCount: 2,
 			SafetySnapshotCount: 1, ComposeProjects: []model.DockerComposeProjectName{"blog", "shop"}, SizeBytes: 2048},
 		{Session: older, Status: model.SessionStatusReady, ComposeProjects: []model.DockerComposeProjectName{}},
@@ -268,15 +270,15 @@ func TestSessionService_ListSessions_Sort(t *testing.T) {
 		sort model.SortOrder
 		want []model.SessionID
 	}{
-		{name: "zero is newest first", want: []model.SessionID{demoSession, otherSession, model.DefaultSession}},
-		{name: "desc", sort: model.SortDesc, want: []model.SessionID{demoSession, otherSession, model.DefaultSession}},
-		{name: "asc", sort: model.SortAsc, want: []model.SessionID{model.DefaultSession, otherSession, demoSession}},
+		{name: "zero is newest first", want: []model.SessionID{demoSession, otherSession, baselineSession}},
+		{name: "desc", sort: model.SortDesc, want: []model.SessionID{demoSession, otherSession, baselineSession}},
+		{name: "asc", sort: model.SortAsc, want: []model.SessionID{baselineSession, otherSession, demoSession}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			repo := &mockSessionRepo{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{newer, model.DefaultSessionRecord, older}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{newer, baselineSessionRecord, older}, nil).Once()
 			repo.On("ListSessionSavepoints", mock.Anything, mock.Anything).Return([]model.ComposeProjectSavepoints(nil), nil)
 			repo.On("SessionSize", mock.Anything, mock.Anything).Return(int64(0), nil)
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo})
@@ -304,7 +306,7 @@ func TestSessionService_ListSessions_All(t *testing.T) {
 	otherOp := model.SessionID(uuid.MustParse("019e5555-0000-7000-8000-000000000000"))
 	errRead := errors.New("store timeout")
 	errDecode := errors.New("decode savepoint.json: unexpected EOF")
-	data, err := heartbeat.EncodeData(model.ForkHeartbeatData{From: model.DefaultSession})
+	data, err := heartbeat.EncodeData(model.ForkHeartbeatData{From: baselineSession})
 	require.NoError(t, err)
 	fork := func(status heartbeat.Status, at time.Time, cause string) heartbeat.Heartbeat {
 		return heartbeat.Heartbeat{Operation: model.HeartbeatOperationFork, Status: status, StartedAt: at, Error: cause,
@@ -317,7 +319,7 @@ func TestSessionService_ListSessions_All(t *testing.T) {
 		otherOp: {Operation: "gc", Status: heartbeat.StatusInProgress, StartedAt: sessionNow.Add(4 * time.Minute)},
 	}
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 	repo.On("ListUncommittedSessions", mock.Anything).
 		Return([]model.SessionID{cloning, failed, done, none, unreadable, otherOp}, nil).Once()
 	repo.On("ListSessionSavepoints", mock.Anything, cloning).Return([]model.ComposeProjectSavepoints(nil), errDecode).Once()
@@ -326,7 +328,7 @@ func TestSessionService_ListSessions_All(t *testing.T) {
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo})
 	svc.sessionSavepoints = repo.ListSessionSavepoints
 	svc.heartbeatReader = readBeats(beats, map[model.SessionID]error{unreadable: errRead})
-	origin := &model.SessionOrigin{Session: model.DefaultSession}
+	origin := &model.SessionOrigin{Session: baselineSession}
 	row := func(id model.SessionID, at time.Time, from *model.SessionOrigin, status model.SessionStatus,
 		cause string) model.SessionSummary {
 		return model.SessionSummary{Session: model.Session{ID: id, CreatedAt: at, From: from}, Status: status,
@@ -339,7 +341,7 @@ func TestSessionService_ListSessions_All(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	assert.Equal(t, []model.SessionSummary{
-		{Session: model.DefaultSessionRecord, Status: model.SessionStatusReady,
+		{Session: baselineSessionRecord, Status: model.SessionStatusReady,
 			CurrentSource:   &model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
 			ComposeProjects: []model.DockerComposeProjectName{}},
 		row(none, time.Time{}, nil, model.SessionStatusIncomplete, ""),
@@ -360,9 +362,9 @@ func TestSessionService_CreateSession(t *testing.T) {
 	admit := admission.On("AdmitWrite", mock.Anything).Return(nil).Once()
 	repo := &mockSessionRepo{}
 	list := repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "other", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(otherSession, "other", sessionNow)}, nil).Once()
 	save := repo.On("SaveSession", mock.Anything, mock.MatchedBy(func(s model.Session) bool {
-		return s.ID.Validate() == nil && s.ID != model.DefaultSession &&
+		return s.ID.Validate() == nil && s.ID != baselineSession &&
 			s.Name == "feat/x" && s.From == nil
 	})).Return(nil).Once()
 	release := locker.On("Release").Return(nil).Once()
@@ -392,7 +394,7 @@ func TestSessionService_CreateSession(t *testing.T) {
 func TestSessionService_CreateSession_Clone(t *testing.T) {
 	// Arrange: the source is named and locked, the copy lands under the new id beside a heartbeat,
 	// the record comes last once the source's lock still holds, and the heartbeat ends done.
-	records := []model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
+	records := []model.Session{baselineSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
 	locker := &mockLocker{}
 	acquire := locker.On("Acquire", mock.Anything).Return(nil).Once()
 	repo := &mockSessionRepo{}
@@ -405,7 +407,7 @@ func TestSessionService_CreateSession_Clone(t *testing.T) {
 	check := repo.On("LoadSession", mock.Anything, otherSession).Return(records[1], true, nil).Once()
 	var clone model.SessionID
 	empty := repo.On("IsSessionTreeEmpty", mock.Anything, mock.MatchedBy(func(id model.SessionID) bool {
-		return id.Validate() == nil && id != otherSession && id != model.DefaultSession
+		return id.Validate() == nil && id != otherSession && id != baselineSession
 	})).Run(func(args mock.Arguments) { clone = args.Get(1).(model.SessionID) }).Return(true, nil).Once()
 	isClone := mock.MatchedBy(func(id model.SessionID) bool { return id == clone })
 	beat := beats.On("Write", mock.Anything, isClone, forkBeatOf(heartbeat.StatusInProgress)).Return(nil).Once()
@@ -446,17 +448,18 @@ func TestSessionService_CreateSession_Clone(t *testing.T) {
 }
 
 func TestSessionService_CreateSession_CloneOfBaselineWithoutName(t *testing.T) {
-	// Arrange: no name means no name check; baseline has no record, but has a tree.
+	// Arrange: no name means no name check.
 	locker := &mockLocker{}
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	beats := &mockHeartbeats{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+	repo.On("LoadSession", mock.Anything, baselineSession).Return(baselineSessionRecord, true, nil).Once()
 	repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(true, nil).Once()
 	beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusInProgress)).Return(nil).Once()
-	repo.On("CopySession", mock.Anything, model.DefaultSession, mock.Anything, []string{heartbeat.FileName}).Return(int64(0), nil).Once()
+	repo.On("CopySession", mock.Anything, baselineSession, mock.Anything, []string{heartbeat.FileName}).Return(int64(0), nil).Once()
 	repo.On("SaveSession", mock.Anything, mock.MatchedBy(func(s model.Session) bool {
-		return s.From != nil && s.From.Session == model.DefaultSession
+		return s.From != nil && s.From.Session == baselineSession
 	})).Return(nil).Once()
 	beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusDone)).Return(nil).Once()
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo, Locker: locker})
@@ -473,7 +476,7 @@ func TestSessionService_CreateSession_CloneOfBaselineWithoutName(t *testing.T) {
 }
 
 func TestSessionService_CreateSession_CloneRefusedBeforeCopy(t *testing.T) {
-	records := []model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
+	records := []model.Session{baselineSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
 	tests := []struct {
 		name    string
 		req     model.CreateSessionRequest
@@ -528,14 +531,15 @@ func TestSessionService_CreateSession_CloneFailureLeavesTheTreeMarkedFailed(t *t
 			acquire := locker.On("Acquire", mock.Anything).Return(nil).Once()
 			repo := &mockSessionRepo{}
 			beats := &mockHeartbeats{}
-			resolve := repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+			resolve := repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+			load := repo.On("LoadSession", mock.Anything, baselineSession).Return(baselineSessionRecord, true, nil).Once()
 			var clone model.SessionID
 			empty := repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).
 				Run(func(args mock.Arguments) { clone = args.Get(1).(model.SessionID) }).Return(true, nil).Once()
 			beat := beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusInProgress)).Return(nil).Once()
-			cp := repo.On("CopySession", mock.Anything, model.DefaultSession, mock.Anything, []string{heartbeat.FileName}).
+			cp := repo.On("CopySession", mock.Anything, baselineSession, mock.Anything, []string{heartbeat.FileName}).
 				Run(func(mock.Arguments) { cancel() }).Return(int64(1), tt.copyErr).Once()
-			calls := []*mock.Call{acquire, resolve, empty, beat, cp}
+			calls := []*mock.Call{acquire, resolve, load, empty, beat, cp}
 			if tt.copyErr == nil {
 				calls = append(calls, repo.On("SaveSession", mock.Anything, mock.Anything).Return(tt.saveErr).Once())
 			}
@@ -571,7 +575,8 @@ func TestSessionService_CreateSession_OccupiedTreeWritesNothing(t *testing.T) {
 	locker := &mockLocker{}
 	expectLock(locker)
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+	repo.On("LoadSession", mock.Anything, baselineSession).Return(baselineSessionRecord, true, nil).Once()
 	repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(false, nil).Once()
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo, Locker: locker})
 
@@ -592,7 +597,8 @@ func TestSessionService_CreateSession_FirstHeartbeatFailsBeforeCopy(t *testing.T
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	beats := &mockHeartbeats{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+	repo.On("LoadSession", mock.Anything, baselineSession).Return(baselineSessionRecord, true, nil).Once()
 	repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(true, nil).Once()
 	first := beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusInProgress)).Return(errPut).Once()
 	mark := beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusFailed)).Return(nil).Once()
@@ -631,11 +637,12 @@ func TestSessionService_CreateSession_HeartbeatLostCancelsTheFork(t *testing.T) 
 			expectLock(locker)
 			repo := &mockSessionRepo{}
 			beats := &mockHeartbeats{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+			repo.On("LoadSession", mock.Anything, baselineSession).Return(baselineSessionRecord, true, nil).Once()
 			repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(true, nil).Once()
 			beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusInProgress)).Return(nil).Once()
 			beats.On("Write", mock.Anything, mock.Anything, beatOf(heartbeat.StatusInProgress)).Return(errPut).Maybe()
-			repo.On("CopySession", mock.Anything, model.DefaultSession, mock.Anything, []string{heartbeat.FileName}).
+			repo.On("CopySession", mock.Anything, baselineSession, mock.Anything, []string{heartbeat.FileName}).
 				Run(func(args mock.Arguments) { <-args.Get(0).(context.Context).Done() }).
 				Return(int64(1), tt.copyErr).Once()
 			beats.On("Write", mock.Anything, mock.Anything, mock.MatchedBy(func(h heartbeat.Heartbeat) bool {
@@ -665,7 +672,7 @@ func TestSessionService_CreateSession_HeartbeatLostCancelsTheFork(t *testing.T) 
 }
 
 func TestSessionService_CreateSession_NameTaken(t *testing.T) {
-	records := []model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
+	records := []model.Session{baselineSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}
 	tests := []struct {
 		name    string
 		reqName string
@@ -673,7 +680,7 @@ func TestSessionService_CreateSession_NameTaken(t *testing.T) {
 		{name: "another session's name", reqName: "exp"},
 		{name: "the default session's name", reqName: "baseline"},
 		{name: "another session's id", reqName: otherSession.String()},
-		{name: "the default session's id", reqName: model.DefaultSession.String()},
+		{name: "the default session's id", reqName: baselineSession.String()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -701,7 +708,7 @@ func TestSessionService_CreateSession_UUIDShapedName(t *testing.T) {
 	locker := &mockLocker{}
 	expectLock(locker)
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 	repo.On("SaveSession", mock.Anything, mock.MatchedBy(func(s model.Session) bool { return s.Name == name })).
 		Return(nil).Once()
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo, Locker: locker})
@@ -737,7 +744,7 @@ func TestSessionService_RemoveSession(t *testing.T) {
 	acquire := locker.On("Acquire", mock.Anything).Return(nil).Once()
 	repo := &mockSessionRepo{}
 	load := repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 	sessionLocker := &mockSessionLocker{}
 	grantedLock := &mockGrantedSessionLock{}
 	lock := sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionRemove).Return(grantedLock, nil).Once()
@@ -786,7 +793,7 @@ func TestSessionService_RemoveSession_Refused(t *testing.T) {
 			name: "the default session",
 			ref:  "baseline",
 			setup: func(repo *mockSessionRepo) {
-				repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+				repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 			},
 			check: func(t *testing.T, err error) { require.ErrorIs(t, err, model.ErrDefaultSessionDelete) },
 		},
@@ -847,7 +854,7 @@ func TestSessionService_RemoveSession_Uncommitted(t *testing.T) {
 			locker := &mockLocker{}
 			expectLock(locker)
 			repo := &mockSessionRepo{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 			repo.On("ListUncommittedSessions", mock.Anything).Return([]model.SessionID{demoSession}, nil).Once()
 			if tt.wantErr == nil {
 				repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
@@ -895,7 +902,7 @@ func TestSessionService_RemoveSession_NotFound(t *testing.T) {
 			locker := &mockLocker{}
 			expectLock(locker)
 			repo := &mockSessionRepo{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 			if tt.setup != nil {
 				tt.setup(repo)
 			}
@@ -922,10 +929,10 @@ func TestSessionService_ResolveSession_Current(t *testing.T) {
 		want     model.Session
 		wantErr  error
 	}{
-		{name: "no pointer is the default", pointer: &fakePointer{}, unlisted: true, want: model.DefaultSessionRecord},
+		{name: "no pointer is the default", pointer: &fakePointer{}, want: baselineSessionRecord},
 		{name: "a pointer to a session", pointer: pointerAt(demoSession), want: exp},
-		{name: "a pointer to the default", pointer: pointerAt(model.DefaultSession),
-			want: model.DefaultSessionRecord},
+		{name: "a pointer to the default", pointer: pointerAt(baselineSession),
+			want: baselineSessionRecord},
 		{name: "a pointer to a deleted session is refused", pointer: pointerAt(otherSession),
 			wantErr: model.ErrCurrentSessionNotFound},
 		{name: "an unreadable pointer is refused", pointer: &fakePointer{err: errPointer}, unlisted: true,
@@ -936,7 +943,7 @@ func TestSessionService_ResolveSession_Current(t *testing.T) {
 			// Arrange
 			repo := &mockSessionRepo{}
 			if !tt.unlisted {
-				repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord, exp}, nil).Once()
+				repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord, exp}, nil).Once()
 			}
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: tt.pointer, Sessions: repo})
 
@@ -958,7 +965,7 @@ func TestSessionService_ResolveSession_Current(t *testing.T) {
 func TestSessionService_ResolveSession_RefOutranksThePointer(t *testing.T) {
 	// Arrange
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: pointerAt(otherSession), Sessions: repo})
 
 	// Act
@@ -966,7 +973,7 @@ func TestSessionService_ResolveSession_RefOutranksThePointer(t *testing.T) {
 
 	// Assert: the dangling pointer is never read.
 	require.NoError(t, err)
-	assert.Equal(t, model.DefaultSessionRecord, got)
+	assert.Equal(t, baselineSessionRecord, got)
 	repo.AssertExpectations(t)
 }
 
@@ -980,7 +987,7 @@ func TestSessionService_SetSession(t *testing.T) {
 	}{
 		{name: "by name", ref: "exp", want: &demoSession},
 		{name: "by id", ref: demoSession.String(), want: &demoSession},
-		{name: "the default", ref: "baseline", want: &model.DefaultSession},
+		{name: "the default", ref: "baseline", want: &baselineSession},
 		{name: "an unknown session leaves the pointer", ref: "ghost", wantErr: model.ErrSessionNotFound},
 		{name: "a keyword is refused as every resolve refuses it", ref: model.RefLatest,
 			wantErr: model.ErrSessionRefKeyword},
@@ -991,7 +998,7 @@ func TestSessionService_SetSession(t *testing.T) {
 			locker := &mockLocker{}
 			expectLock(locker)
 			repo := &mockSessionRepo{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord, exp}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord, exp}, nil).Once()
 			pointer := &fakePointer{}
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: pointer, Sessions: repo, Locker: locker})
 
@@ -1030,21 +1037,39 @@ func TestSessionService_SetSession_Locked(t *testing.T) {
 	locker.AssertExpectations(t)
 }
 
+// A dangling pointer is cleared without being resolved; the default is returned, by its name alone
+// before it is created.
 func TestSessionService_UnsetSession(t *testing.T) {
-	// Arrange
-	locker := &mockLocker{}
-	expectLock(locker)
-	pointer := pointerAt(otherSession)
-	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: pointer, Sessions: &mockSessionRepo{}, Locker: locker})
+	tests := []struct {
+		name     string
+		sessions []model.Session
+		want     model.Session
+	}{
+		{name: "the default", sessions: []model.Session{baselineSessionRecord}, want: baselineSessionRecord},
+		{name: "the default not created yet", sessions: []model.Session{},
+			want: model.Session{Name: model.DefaultSessionName}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			locker := &mockLocker{}
+			expectLock(locker)
+			repo := &mockSessionRepo{}
+			repo.On("ListSessions", mock.Anything).Return(tt.sessions, nil).Once()
+			pointer := pointerAt(otherSession)
+			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: pointer, Sessions: repo, Locker: locker})
 
-	// Act
-	got, err := svc.UnsetSession(context.Background())
+			// Act
+			got, err := svc.UnsetSession(context.Background())
 
-	// Assert: a dangling pointer is cleared without being resolved.
-	require.NoError(t, err)
-	assert.Equal(t, model.DefaultSessionRecord, got)
-	assert.Nil(t, pointer.id)
-	locker.AssertExpectations(t)
+			// Assert
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Nil(t, pointer.id)
+			repo.AssertExpectations(t)
+			locker.AssertExpectations(t)
+		})
+	}
 }
 
 func TestSessionService_RemoveSession_Current(t *testing.T) {
@@ -1064,7 +1089,7 @@ func TestSessionService_RemoveSession_Current(t *testing.T) {
 			expectLock(locker)
 			repo := &mockSessionRepo{}
 			repo.On("ListSessions", mock.Anything).
-				Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+				Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 			if tt.wantErr == nil {
 				repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 				expectSessionDeleted(repo, demoSession)
@@ -1095,7 +1120,7 @@ func TestSessionService_RemoveSession_NotCurrentKeepsThePointer(t *testing.T) {
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 	expectSessionDeleted(repo, demoSession)
 	pointer := pointerAt(otherSession)
@@ -1111,15 +1136,17 @@ func TestSessionService_RemoveSession_NotCurrentKeepsThePointer(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
-func TestSessionService_RemoveSession_ForcedDefaultKeepsThePointer(t *testing.T) {
+// A forced remove takes the default whole, its record too, and clears the pointer naming it: the
+// next savepoint create makes it anew.
+func TestSessionService_RemoveSession_ForcedDefault(t *testing.T) {
 	// Arrange
 	locker := &mockLocker{}
 	expectLock(locker)
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
-	repo.On("SessionSize", mock.Anything, model.DefaultSession).Return(int64(10), nil).Once()
-	expectSessionDeleted(repo, model.DefaultSession)
-	pointer := pointerAt(model.DefaultSession)
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+	repo.On("SessionSize", mock.Anything, baselineSession).Return(int64(10), nil).Once()
+	expectSessionDeleted(repo, baselineSession)
+	pointer := pointerAt(baselineSession)
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: pointer, Sessions: repo, Locker: locker})
 
 	// Act
@@ -1127,9 +1154,8 @@ func TestSessionService_RemoveSession_ForcedDefaultKeepsThePointer(t *testing.T)
 
 	// Assert
 	require.NoError(t, err)
-	assert.Equal(t, model.RemoveSessionResponse{Session: model.DefaultSession, Removed: true, FreedBytes: 10}, got)
-	require.NotNil(t, pointer.id)
-	assert.Equal(t, model.DefaultSession, *pointer.id)
+	assert.Equal(t, model.RemoveSessionResponse{Session: baselineSession, Removed: true, FreedBytes: 10}, got)
+	assert.Nil(t, pointer.id)
 	repo.AssertExpectations(t)
 }
 
@@ -1137,7 +1163,7 @@ func TestSessionService_ListSessions_MarksTheCurrentSession(t *testing.T) {
 	// Arrange
 	exp := sessionRecord(demoSession, "exp", sessionNow)
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord, exp}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord, exp}, nil).Once()
 	repo.On("ListSessionSavepoints", mock.Anything, mock.Anything).Return([]model.ComposeProjectSavepoints(nil), nil)
 	repo.On("SessionSize", mock.Anything, mock.Anything).Return(int64(0), nil)
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: pointerAt(demoSession), Sessions: repo})
@@ -1190,9 +1216,9 @@ func TestSessionService_ResolveSession_UnreadablePointer(t *testing.T) {
 func TestSessionService_ListSessions_UnreadablePointerMarksNone(t *testing.T) {
 	// Arrange
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
-	repo.On("ListSessionSavepoints", mock.Anything, model.DefaultSession).Return([]model.ComposeProjectSavepoints(nil), nil).Once()
-	repo.On("SessionSize", mock.Anything, model.DefaultSession).Return(int64(0), nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
+	repo.On("ListSessionSavepoints", mock.Anything, baselineSession).Return([]model.ComposeProjectSavepoints(nil), nil).Once()
+	repo.On("SessionSize", mock.Anything, baselineSession).Return(int64(0), nil).Once()
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{err: errPointerUnreadable}, Sessions: repo})
 	svc.sessionSavepoints = repo.ListSessionSavepoints
 
@@ -1212,7 +1238,7 @@ func TestSessionService_RemoveSession_UnreadablePointerNamesNoSession(t *testing
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 	expectSessionDeleted(repo, demoSession)
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{err: errPointerUnreadable}, Sessions: repo,
@@ -1253,7 +1279,7 @@ func TestSessionService_ListSessions_Ref(t *testing.T) {
 		{name: "a pin by id", pointer: &fakePointer{}, want: []bool{false, true},
 			ref: model.CurrentSessionRef{Ref: demoSession.String(), Source: model.SessionRefSourceFlag},
 			wantSource: &model.CurrentSessionSource{Source: model.SessionRefSourceFlag,
-				Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}}},
+				Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName}}},
 		{name: "a pointer naming a removed session marks none", pointer: pointerAt(thirdSession),
 			want: []bool{false, false}},
 		{name: "a ref naming nothing marks none", pointer: pointerAt(demoSession), want: []bool{false, false},
@@ -1263,7 +1289,7 @@ func TestSessionService_ListSessions_Ref(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			repo := &mockSessionRepo{}
-			repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord, exp}, nil).Once()
+			repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord, exp}, nil).Once()
 			repo.On("ListSessionSavepoints", mock.Anything, mock.Anything).Return([]model.ComposeProjectSavepoints(nil), nil)
 			repo.On("SessionSize", mock.Anything, mock.Anything).Return(int64(0), nil)
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: tt.pointer, Sessions: repo})
@@ -1311,7 +1337,7 @@ func TestSessionService_RemoveSession_Pinned(t *testing.T) {
 			expectLock(locker)
 			repo := &mockSessionRepo{}
 			repo.On("ListSessions", mock.Anything).
-				Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+				Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 			if tt.wantErr == nil {
 				repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 				expectSessionDeleted(repo, demoSession)
@@ -1346,7 +1372,7 @@ func TestSessionService_RemoveSession_DeleteFailure(t *testing.T) {
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 	repo.On("DeleteSession", mock.Anything, demoSession).Return(errDelete).Once()
 	svc := New(Deps{WriteAdmission: fakeWriteAdmission{}, NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo, Locker: locker})
@@ -1369,7 +1395,7 @@ func TestSessionService_RemoveSession_PointerClearFailureKeepsTheResult(t *testi
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
 	repo.On("SessionSize", mock.Anything, demoSession).Return(int64(10), nil).Once()
 	expectSessionDeleted(repo, demoSession)
 	pointer := pointerAt(demoSession)
@@ -1484,18 +1510,45 @@ func TestSessionService_CurrentSession(t *testing.T) {
 		name    string
 		ref     model.CurrentSessionRef
 		pointer *fakePointer
+		// sessions are what the store lists; nil lists the default and exp.
+		sessions []model.Session
 		// unlisted is a resolve that reads no session record.
 		unlisted bool
-		want     model.CurrentSession
-		wantErr  error
+		// listedAgain is a default not created yet, named by an override: listed again for what it
+		// overrides.
+		listedAgain bool
+		want        model.CurrentSession
+		wantErr     error
 	}{
 		{
-			name:     "no ref, no pointer: the default",
-			pointer:  &fakePointer{},
-			unlisted: true,
+			name:    "no ref, no pointer: the default",
+			pointer: &fakePointer{},
 			want: model.CurrentSession{
-				Session:       model.DefaultSessionRecord,
+				Session:       baselineSessionRecord,
 				CurrentSource: model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
+			},
+		},
+		{
+			name:     "no ref, no pointer, the default not created yet: its name alone",
+			pointer:  &fakePointer{},
+			sessions: []model.Session{exp},
+			want: model.CurrentSession{
+				Session:       model.Session{Name: model.DefaultSessionName},
+				CurrentSource: model.CurrentSessionSource{Source: model.SessionRefSourceDefault},
+			},
+		},
+		{
+			name:        "--session names the default not created yet: its name alone, the pointer overridden",
+			ref:         model.CurrentSessionRef{Ref: model.DefaultSessionName, Source: model.SessionRefSourceFlag},
+			pointer:     pointerAt(demoSession),
+			sessions:    []model.Session{exp},
+			listedAgain: true,
+			want: model.CurrentSession{
+				Session: model.Session{Name: model.DefaultSessionName},
+				CurrentSource: model.CurrentSessionSource{
+					Source:    model.SessionRefSourceFlag,
+					Overrides: &model.SessionRef{ID: demoSession, Name: "exp"},
+				},
 			},
 		},
 		{
@@ -1509,12 +1562,12 @@ func TestSessionService_CurrentSession(t *testing.T) {
 		{
 			name:    "ARCAVE_SESSION outranks the pointer",
 			ref:     model.CurrentSessionRef{Ref: "exp", Source: model.SessionRefSourceEnv},
-			pointer: pointerAt(model.DefaultSession),
+			pointer: pointerAt(baselineSession),
 			want: model.CurrentSession{
 				Session: exp,
 				CurrentSource: model.CurrentSessionSource{
 					Source:    model.SessionRefSourceEnv,
-					Overrides: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+					Overrides: &model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 				},
 			},
 		},
@@ -1531,7 +1584,15 @@ func TestSessionService_CurrentSession(t *testing.T) {
 			// Arrange
 			repo := &mockSessionRepo{}
 			if !tt.unlisted {
-				repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord, exp}, nil).Once()
+				sessions := tt.sessions
+				if sessions == nil {
+					sessions = []model.Session{baselineSessionRecord, exp}
+				}
+				lists := 1
+				if tt.listedAgain {
+					lists = 2
+				}
+				repo.On("ListSessions", mock.Anything).Return(sessions, nil).Times(lists)
 			}
 			svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: tt.pointer, Sessions: repo})
 
@@ -1549,7 +1610,7 @@ func TestSessionService_CurrentSession(t *testing.T) {
 func TestSessionService_findForkSource(t *testing.T) {
 	exp := sessionRecord(demoSession, "exp", sessionNow)
 	other := sessionRecord(otherSession, "other", sessionNow)
-	sessions := []model.Session{model.DefaultSessionRecord, exp, other}
+	sessions := []model.Session{baselineSessionRecord, exp, other}
 	tests := []struct {
 		name    string
 		req     model.CreateSessionRequest
@@ -1590,7 +1651,7 @@ func TestSessionService_findForkSource(t *testing.T) {
 func TestSessionService_ListSessions_KeywordRefRefused(t *testing.T) {
 	// Arrange
 	repo := &mockSessionRepo{}
-	repo.On("ListSessions", mock.Anything).Return([]model.Session{model.DefaultSessionRecord}, nil).Once()
+	repo.On("ListSessions", mock.Anything).Return([]model.Session{baselineSessionRecord}, nil).Once()
 	svc := New(Deps{NewSessionLocker: newFakeSessionLocker, Current: &fakePointer{}, Sessions: repo})
 
 	// Act

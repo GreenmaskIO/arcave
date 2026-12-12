@@ -34,13 +34,13 @@ The `session_*` tools reach no Docker daemon and take no `compose_project`: a [s
 
 ## Which session a call works in
 
-Each savepoint and environment tool takes an optional `session`, by name or id, for that call only. Without it, the call works in the session the server was pinned to with `--session` or `ARCAVE_SESSION`, else in the current session (`.arcave/current_session`, shared with your own shell), else in `baseline`. See [`arcave mcp`](../cli/mcp.md#sessions).
+Each savepoint and environment tool takes an optional `session`, by name or id, for that call only. Without it, the call works in the session the server was pinned to with `--session` or `ARCAVE_SESSION`, else in the current session (`.arcave/current_session`, shared with your own shell), else in `baseline`. `baseline` is created by the first `savepoint_create` in it; until then `savepoint_list` returns none, and `rollback`, `up`, `savepoint_remove` and `gc` are refused: `no savepoint has been taken in the default session yet; take one with savepoint_create`. See [`arcave mcp`](../cli/mcp.md#sessions).
 
 ## Where the tools differ from the CLI
 
 * **Lists come wrapped in an object.** `savepoint_list` answers `{"savepoints": […]}` and `session_list` `{"sessions": […]}`, where the CLI prints the bare array.
 * **A lock error says what to wait for.** A call refused because another run holds the project lock reads `another arcave command is already running in this project: a session fork holds the lock for its whole copy, as does a savepoint or rollback for its run; retry when it finishes`.
-* **An error's fix is spelled for the tools.** A refusal an argument gets past names it (`pass force to empty it, every savepoint it holds included`), and an interrupted rollback names the call that recovers: `recover by calling rollback with session …, compose_project myapp and ref 019e8491-04c8-7000-8000-000000000000`. An unparseable `before_date` is reported as `invalid before-date timestamp "2026-06-01": …; before-date takes an RFC 3339 timestamp, e.g. 2026-06-01T00:00:00Z`.
+* **An error's fix is spelled for the tools.** A refusal an argument gets past names it (`pass force to delete it, every savepoint it holds included`), and an interrupted rollback names the call that recovers: `recover by calling rollback with session …, compose_project myapp and ref 019e8491-04c8-7000-8000-000000000000`. An unparseable `before_date` is reported as `invalid before-date timestamp "2026-06-01": …; before-date takes an RFC 3339 timestamp, e.g. 2026-06-01T00:00:00Z`.
 
 ## Next step
 

@@ -31,7 +31,7 @@ arcave session show feat/add-new-table
 ```text title="stdout"
 Session feat/add-new-table · 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · current
   Created    2026-10-10 12:00 (2h 05m ago)
-  From       00000000-0000-0000-0000-000000000001
+  From       019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17
              baseline
   Savepoints 3 (+1 safety)
 
@@ -54,9 +54,9 @@ shop
 ```json title="stdout"
 {
   "session": {"id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31", "name": "feat/add-new-table",
-              "created_at": "2026-10-10T12:00:00Z", "from": {"session": "00000000-0000-0000-0000-000000000001"}},
+              "created_at": "2026-10-10T12:00:00Z", "from": {"session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17"}},
   "current_source": {"source": "pointer"},
-  "from": {"id": "00000000-0000-0000-0000-000000000001", "name": "baseline"},
+  "from": {"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "baseline"},
   "savepoint_count": 3,
   "safety_snapshot_count": 1,
   "compose_projects": [
@@ -72,7 +72,7 @@ shop
 
 | Field | Meaning |
 |---|---|
-| `session` | The session's record: `id`, `name`, `created_at` (omitted for `baseline`), `from` (omitted for one created empty). |
+| `session` | The session's record: `id`, `name`, `created_at`, `from` (omitted for one created empty). |
 | `current_source` | Present only when this is the current session: what named it, as [`session current`](session_current.md) prints it. |
 | `from` | The session it was forked from, by `id` and the `name` it carries now — `""` for a source without a name or since removed, and the text output then prints its id alone. Omitted for a session forked from none. |
 | `savepoint_count` | Its savepoints, safety snapshots not counted. |

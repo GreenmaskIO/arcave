@@ -20,7 +20,7 @@ arcave session create [--name <name>] [--from <session>]
 | Flag | Default | Description |
 |---|---|---|
 | `--name` | — | The session's name. What you address it by; the id is assigned either way. |
-| `--from` | — | The session to copy, by name or id; `current` for the session you work in, `latest` for the newest. `baseline` is a session like any other. |
+| `--from` | — | The session to copy, by name or id; `current` for the session you work in, `latest` for the newest. `baseline` is a session like any other, there to copy once the first `savepoint create` has created it. |
 
 Global flags apply — see [the CLI reference](index.md#global-flags).
 
@@ -44,7 +44,7 @@ arcave session create --name feat/add-new-table --from baseline
 <TabItem value="terminal" label="Terminal" default>
 
 ```text title="stdout"
-Session feat/add-new-table · 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · from 00000000-0000-0000-0000-000000000001
+Session feat/add-new-table · 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · from 019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17
 ```
 
 </TabItem>
@@ -55,7 +55,7 @@ Session feat/add-new-table · 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · from 00000
   "id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31",
   "name": "feat/add-new-table",
   "created_at": "2026-10-10T12:00:00Z",
-  "from": {"session": "00000000-0000-0000-0000-000000000001"}
+  "from": {"session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17"}
 }
 ```
 

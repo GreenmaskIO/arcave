@@ -50,7 +50,7 @@ arcave gc
 ├── ✔ gc.find   0.3s
 └── ✔ gc.erase  0.0s
 
-Garbage collected · session 00000000-0000-0000-0000-000000000001
+Garbage collected · session 019e83f0-2b10-7000-8000-000000000000
   DATA                  FOUND  SIZE      DELETED  FREED
   restored-layers       2      ?         2        ?
   savepoint-data        0      0 B       0        0 B
@@ -71,7 +71,7 @@ arcave gc --format json
 ```json title="stdout (trimmed)"
 {
   "dry_run": false,
-  "session": "00000000-0000-0000-0000-000000000001",
+  "session": "019e83f0-2b10-7000-8000-000000000000",
   "reports": [
     {
       "data_kind": "image-layers",
@@ -130,6 +130,7 @@ On the terminal, a size gc cannot tell is `?`. A total that adds up only some of
 - **`garbage collection stopped deleting: …`:** interrupted, or the session's lock was lost, while deleting. The report, printed first, says what went; what was deleted stays deleted. Run gc again.
 - **`invalid garbage collect request: unknown kind "…"`:** check `--kind`.
 - **`gc works on a session, every compose project in it: drop -p/--project-name`:** drop `-p`.
+- **`no savepoint has been taken in the default session yet`:** `baseline` is not created yet; `arcave savepoint create` creates it.
 - **`session not found`:** `--session` names no session, or it was removed meanwhile.
 - **`session lock lost`:** the session's lock was lost while gc was still finding; nothing was deleted. Run gc again.
 - **`session … is locked by …`:** another command, possibly on another machine sharing the store, works in the session. Run gc when it finishes.

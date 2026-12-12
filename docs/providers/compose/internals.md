@@ -82,7 +82,7 @@ One marker stands per compose project. A `savepoint create` writes it once the s
 
 The marker never fails a command. One that cannot be read, cleared or written is a warning, and a notice in the result of a rollback, an `up` or a `down`: the savepoint, the rollback or the down goes through, and only a parent is lost.
 
-The marker is where a savepoint's [`parent`](../../reference/output.md#the-savepoint-record) comes from, and the only place: with no marker on the daemon the savepoint has none, whatever the containers' labels name. A marker another arcave project wrote names no parent here.
+The marker is where a savepoint's [`parent`](../../reference/output.md#the-savepoint-record) comes from, and the only place: with no marker on the daemon the savepoint has none, whatever the containers' labels name. A marker another arcave project wrote names no parent here, nor one naming a session this arcave project's store does not hold — its `.arcave` removed and made anew, or the session removed.
 
 Three places on the daemon answer three questions:
 
@@ -183,7 +183,7 @@ A target is relative to the compose project's directory in the store. A `restore
 ```json title="arcave gc, stdout (trimmed)"
 {
   "dry_run": false,
-  "session": "00000000-0000-0000-0000-000000000001",
+  "session": "019e83f0-2b10-7000-8000-000000000000",
   "reports": [
     {
       "data_kind": "restored-layers",
@@ -277,7 +277,7 @@ A target is relative to the compose project's directory in the store. A `restore
 * **An unused image.** Its layers go on the run after the image.
 * **An interrupted prune.** If a `cdc` repository's `restic forget --prune` is cut short after the snapshots are forgotten, the next gc prunes that repository again.
 
-`arcave session remove` frees everything a session holds, `cdc` repositories included; `arcave session list --all` lists the trees a failed fork left, and `session remove <id>` deletes one. The default `baseline` session can't be deleted: once you no longer need any of its savepoints, `arcave session remove baseline --force` empties it.
+`arcave session remove` frees everything a session holds, `cdc` repositories included; `arcave session list --all` lists the trees a failed fork left, and `session remove <id>` deletes one. The default `baseline` session takes `--force`: `arcave session remove baseline --force` deletes it whole, and the next `savepoint create` makes it anew.
 
 ### Some layer tags gc never judges
 

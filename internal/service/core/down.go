@@ -15,7 +15,6 @@
 package core
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -47,7 +46,8 @@ type DownDeps struct {
 	Head headMarkerClearer
 	// Sessions names Session in the result.
 	Sessions sessionLookup
-	// Session is the session the down runs in; zero means model.DefaultSession.
+	// Session is the session the down runs in; zero for a default session not created yet, which
+	// owns no environment.
 	Session        model.SessionID
 	ArcaveProject  model.ArcaveProjectName
 	ComposeProject model.DockerComposeProjectName
@@ -75,7 +75,7 @@ func NewDownService(deps DownDeps) *DownService {
 		inflightMarker:       deps.Inflight,
 		headMarker:           deps.Head,
 		sessions:             deps.Sessions,
-		session:              cmp.Or(deps.Session, model.DefaultSession),
+		session:              deps.Session,
 		arcaveProject:        deps.ArcaveProject,
 		composeProject:       deps.ComposeProject,
 		workload:             deps.Workload,
@@ -108,7 +108,7 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 	if err != nil {
 		return model.DownResult{}, err
 	}
-	session, err := workflow.ReadSessionRef(ctx, s.sessions, s.session)
+	session, err := s.readSession(ctx)
 	if err != nil {
 		return model.DownResult{}, err
 	}
@@ -151,6 +151,14 @@ func (s *DownService) down(ctx context.Context, req model.DownRequest) (model.Do
 		RemovedTags:     removedTags,
 		Notices:         slices.Concat(networkNotices, markerNotices, headNotices, tagNotices),
 	}, nil
+}
+
+// readSession names the session the down runs in; the default one not created yet by its name alone.
+func (s *DownService) readSession(ctx context.Context) (model.SessionRef, error) {
+	if s.session.IsNil() {
+		return model.SessionRef{Name: model.DefaultSessionName}, nil
+	}
+	return workflow.ReadSessionRef(ctx, s.sessions, s.session)
 }
 
 // requireDownMarker refuses a down while an inflight marker stands: another compose project's

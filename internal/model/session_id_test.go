@@ -32,7 +32,7 @@ func TestParseSessionID(t *testing.T) {
 		in      string
 		wantErr bool
 	}{
-		{name: "the default session", in: "00000000-0000-0000-0000-000000000001"},
+		{name: "a uuid that is no v7", in: "00000000-0000-0000-0000-000000000001"},
 		{name: "a canonical uuid", in: canonical},
 		{name: "empty", in: "", wantErr: true},
 		{name: "the nil uuid", in: "00000000-0000-0000-0000-000000000000", wantErr: true},
@@ -63,7 +63,7 @@ func TestParseSessionID(t *testing.T) {
 }
 
 func TestSessionID_Validate(t *testing.T) {
-	assert.NoError(t, DefaultSession.Validate())
+	assert.NoError(t, NewSessionID().Validate())
 	assert.ErrorIs(t, SessionID{}.Validate(), ErrInvalidSessionID)
 }
 
@@ -72,18 +72,19 @@ func TestSessionID_JSON(t *testing.T) {
 	type wrapper struct {
 		ID SessionID `json:"id"`
 	}
+	id := SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
 	// Act
-	data, err := json.Marshal(wrapper{ID: DefaultSession})
+	data, err := json.Marshal(wrapper{ID: id})
 	require.NoError(t, err)
 	var back wrapper
 	backErr := json.Unmarshal(data, &back)
 	badErr := json.Unmarshal([]byte(`{"id":"baseline"}`), &back)
 
 	// Assert
-	assert.JSONEq(t, `{"id":"00000000-0000-0000-0000-000000000001"}`, string(data))
+	assert.JSONEq(t, `{"id":"019b1e00-0000-7000-8000-000000000001"}`, string(data))
 	require.NoError(t, backErr)
-	assert.Equal(t, DefaultSession, back.ID)
+	assert.Equal(t, id, back.ID)
 	assert.ErrorIs(t, badErr, ErrInvalidSessionID)
 }
 
@@ -93,6 +94,5 @@ func TestNewSessionID(t *testing.T) {
 
 	// Assert
 	require.NoError(t, id.Validate())
-	assert.NotEqual(t, DefaultSession, id)
 	assert.Equal(t, uuid.Version(7), uuid.UUID(id).Version())
 }

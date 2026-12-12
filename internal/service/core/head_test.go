@@ -80,32 +80,47 @@ func isHeadMarker(operation model.HeadOperation, savepoint model.Savepoint) any 
 	})
 }
 
-// The head marker names the parent. None standing, another arcave project's, or one that does not
-// read names none, and the last is warned of.
+// The head marker names the parent. None standing, another arcave project's, one that does not read,
+// or one naming a session this store does not hold names none, and the last two are warned of.
 func TestService_readParent(t *testing.T) {
 	record := demoRecord()
+	errLoad := errors.New("store unreachable")
+	ownHead := newStandingHead(demoArcaveProject, record)
 	tests := []struct {
 		name       string
 		marker     *model.HeadMarker
 		markerErr  error
+		loaded     bool
+		loadErr    error
 		want       *model.SavepointParent
 		wantWarned []string
 	}{
 		{name: "no marker"},
-		{name: "the marker", marker: new(newStandingHead(demoArcaveProject, record)), want: newParentOf(record)},
+		{name: "the marker", marker: &ownHead, loaded: true, want: newParentOf(record)},
 		{name: "another arcave project's marker", marker: new(newStandingHead("another-arcave", record))},
 		{name: "a marker that does not read", markerErr: errHead, wantWarned: []string{wantHeadUnreadable}},
+		{name: "a marker of a session this store does not hold", marker: &ownHead,
+			wantWarned: []string{"the head marker names savepoint " + record.Name + " of session baseline, " +
+				"which this arcave project's store does not hold: the savepoint records no parent"}},
+		{name: "sessions that do not read", marker: &ownHead, loadErr: errLoad,
+			wantWarned: []string{"the head marker's session could not be read, so the savepoint records no parent: " +
+				"store unreachable"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			head := &mockHead{}
+			sessions := &mockSessionLookup{}
 			if tt.marker != nil {
 				head.On("Get", mock.Anything).Return(*tt.marker, true, nil).Once()
 			} else {
 				head.On("Get", mock.Anything).Return(nil, false, tt.markerErr).Once()
 			}
-			svc := New(Deps{Head: head, ArcaveProject: demoArcaveProject})
+			if tt.marker != nil && tt.marker.ArcaveProject == demoArcaveProject {
+				sessions.On("LoadSession", mock.Anything, baselineSession).
+					Return(model.Session{ID: baselineSession, Name: model.DefaultSessionName}, tt.loaded, tt.loadErr).Once()
+			}
+			svc := New(Deps{Session: baselineSession, Sessions: sessions, Head: head, ArcaveProject: demoArcaveProject})
 			recorder := &warnRecorder{}
 
 			// Act
@@ -115,6 +130,7 @@ func TestService_readParent(t *testing.T) {
 			assert.Equal(t, tt.want, parent)
 			assert.Equal(t, tt.wantWarned, recorder.warned)
 			head.AssertExpectations(t)
+			sessions.AssertExpectations(t)
 		})
 	}
 }
@@ -280,7 +296,7 @@ func TestService_beginReplacement_AHeadMarkerNotClearedIsAWarning(t *testing.T) 
 		head.On("Clear", mock.Anything).Return(errHead).Once(),
 		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(nil).Once(),
 	)
-	svc := New(Deps{Head: head, Inflight: inflight, ComposeProject: demoProject})
+	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
 	recorder := &warnRecorder{}
 
 	// Act
@@ -372,7 +388,7 @@ func TestService_beginReplacement_AnInflightMarkerNotWritten(t *testing.T) {
 		head.On("Clear", mock.Anything).Return(nil).Once(),
 		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(errInflight).Once(),
 	)
-	svc := New(Deps{Head: head, Inflight: inflight, ComposeProject: demoProject})
+	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
 
 	// Act
 	err := svc.beginReplacement(context.Background(), model.InflightRecreating, demoRecord().ID, "")
@@ -397,7 +413,7 @@ func TestService_headMarker_OutlivesAnInterrupt(t *testing.T) {
 		inflight.On("Put", isLive, isInflightMarker(record.ID, model.InflightRecreating)).Return(nil).Once(),
 		head.On("Put", isLive, isHeadMarker(model.HeadOperationRollback, record)).Return(nil).Once(),
 	)
-	svc := New(Deps{Head: head, Inflight: inflight, ArcaveProject: demoArcaveProject, ComposeProject: demoProject})
+	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ArcaveProject: demoArcaveProject, ComposeProject: demoProject})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

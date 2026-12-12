@@ -128,7 +128,7 @@ type fakeSession struct {
 }
 
 func newFakeSession(id model.SessionID, savepoints []model.Savepoint, openErr, err error) fakeSession {
-	if id != model.DefaultSession {
+	if id != baselineSession {
 		savepoints = nil
 	}
 	return fakeSession{

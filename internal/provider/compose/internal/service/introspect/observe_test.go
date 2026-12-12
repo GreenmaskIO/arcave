@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/assert"
@@ -58,7 +59,7 @@ func TestNewObservedReplica(t *testing.T) {
 			DeployedAt:    time.Date(2026, 11, 7, 14, 2, 11, 0, time.UTC),
 			ArcaveProject: "demo",
 			Session: model.SessionRef{
-				ID:   model.DefaultSession,
+				ID:   baselineSession,
 				Name: model.DefaultSessionName,
 			},
 			Savepoint: model.DeployedSavepoint{
@@ -229,3 +230,6 @@ func TestParseAwaitsCompletion(t *testing.T) {
 		})
 	}
 }
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

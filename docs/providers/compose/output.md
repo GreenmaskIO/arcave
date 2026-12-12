@@ -126,11 +126,11 @@ A network another container still uses and a tag the daemon will not remove are 
   "compose_project": "myapp",
   "checked_at": "2026-11-07T17:14:00Z",
   "state": "degraded",
-  "session": {"id": "00000000-0000-0000-0000-000000000001", "name": "baseline"},
+  "session": {"id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline"},
   "deployment": {
     "deployed_at": "2026-11-07T14:02:11Z",
     "arcave_project": "myapp",
-    "session": {"id": "00000000-0000-0000-0000-000000000001", "name": "baseline"},
+    "session": {"id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline"},
     "savepoint": {
       "id": "019e843e-…", "name": "before-migration", "created_at": "2026-11-06T19:41:00Z",
       "safety_snapshot": false,

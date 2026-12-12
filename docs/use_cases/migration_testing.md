@@ -179,8 +179,8 @@ arcave session remove --force baseline
 Took down sakila
   deployed  before-migration (01a241b1-d15c-7845-a03c-d135abdbcf32) · session baseline
   dropped   1 container, 1 volume, 1 network
-Removed session 00000000-0000-0000-0000-000000000001 · freed 19.0 MB
+Removed session 01a241b1-d0a4-7b18-9c3e-5f2a8d6e4b91 · freed 19.0 MB
 ```
 
-`arcave down` removes the environment with its volume and network; `session remove --force baseline` deletes the savepoints.
+`arcave down` removes the environment with its volume and network; `session remove --force baseline` deletes `baseline` whole; the next `savepoint create` makes it anew.
 The image `sakila-mysql:8.4` stays.

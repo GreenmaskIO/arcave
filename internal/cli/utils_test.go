@@ -76,7 +76,7 @@ func TestWithFixHint_Nil(t *testing.T) {
 }
 
 func TestMCPError_CurrentSession(t *testing.T) {
-	pin := model.DefaultSession
+	pin := baselineSession
 	tests := []struct {
 		name     string
 		err      error
@@ -118,7 +118,7 @@ const (
 func newHintMarker(phase model.InflightPhase, target, safety model.SavepointID) model.InflightMarker {
 	return model.InflightMarker{
 		Phase:          phase,
-		Session:        model.DefaultSession,
+		Session:        baselineSession,
 		ComposeProject: "demo",
 		Target:         target,
 		Safety:         safety,
@@ -128,7 +128,7 @@ func newHintMarker(phase model.InflightPhase, target, safety model.SavepointID) 
 // The way to recover is the adapter's, each surface in its own spelling, whether the marker
 // refuses a workflow or a failure left it standing.
 func TestRecoveryError(t *testing.T) {
-	session := model.DefaultSession.String()
+	session := baselineSession.String()
 	tests := []struct {
 		name    string
 		marker  model.InflightMarker
@@ -211,8 +211,14 @@ func TestSessionFixError(t *testing.T) {
 		{
 			name:    "the default session",
 			err:     model.ErrDefaultSessionDelete,
-			wantCLI: "; pass --force to empty it, every savepoint it holds included",
-			wantMCP: "; pass force to empty it, every savepoint it holds included",
+			wantCLI: "; pass --force to delete it, every savepoint it holds included; the next savepoint create makes it anew",
+			wantMCP: "; pass force to delete it, every savepoint it holds included; the next savepoint_create makes it anew",
+		},
+		{
+			name:    "the default session not created yet",
+			err:     fmt.Errorf("resolve session: %w", model.ErrDefaultSessionAbsent),
+			wantCLI: "; take one with 'arcave savepoint create'",
+			wantMCP: "; take one with savepoint_create",
 		},
 		{
 			name:    "a fork still cloning",
@@ -258,7 +264,7 @@ func TestGCInflightError(t *testing.T) {
 
 	// Assert
 	assert.Equal(t, refused.Error()+"; `arcave gc --dry-run` still reports; recover with `arcave rollback --session "+
-		model.DefaultSession.String()+" -p demo "+hintSafety.String()+"`", cli.Error())
+		baselineSession.String()+" -p demo "+hintSafety.String()+"`", cli.Error())
 	assert.Contains(t, mcp.Error(), refused.Error()+"; call gc with dry_run, which still reports; recover by calling rollback")
 	assert.Equal(t, errUnrelated, gcInflightError(errUnrelated, cliGCInflightFixHint))
 }

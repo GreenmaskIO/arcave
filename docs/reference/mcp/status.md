@@ -32,11 +32,11 @@ returns, as structured content:
   "compose_project": "myapp",
   "checked_at": "2026-11-07T17:14:00Z",
   "state": "degraded",
-  "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
   "deployment": {
     "deployed_at": "2026-11-07T14:02:11Z",
     "arcave_project": "myapp",
-    "session": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
     "savepoint": {
       "id": "019e843e-1650-7000-8000-000000000000",
       "name": "before-migration",
@@ -61,13 +61,13 @@ returns, as structured content:
 | `compose_project` | string | The compose project asked about. |
 | `checked_at` | string | When the daemon was read, RFC 3339; every age is counted from it. |
 | `state` | string | One word for the environment: `rollback-pending` while an inflight marker names the compose project, else the provider's word. The compose provider's (`running`, `starting`, `degraded`, `stopped`, `absent`) are in [States](../../providers/compose/output.md#states). An unhealthy project is no error. |
-| `session` | object or null | The session the user works in, `{id, name}`; `null` when it could not be resolved. |
+| `session` | object or null | The session the user works in, `{id, name}` — only `name` while `baseline` is not created yet; `null` when it could not be resolved. |
 | `deployment` | object or null | What arcave deployed; `null` when nothing it deployed runs. |
 | `deployment.deployed_at`, `deployment.arcave_project`, `deployment.session` | | When it was deployed, the arcave project whose store holds the savepoint, and the session it was rolled back from. Read off the daemon. |
 | `deployment.savepoint` | object | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |
 | `deployment.record` | string | Whether the deployed savepoint's session still holds it: `found`, `missing` (the savepoint or its session removed since) or `unreadable`. Absent when `arcave_project` is another arcave project's, whose store is not read. |
 | `rollback_in_flight` | object or null | The inflight marker: `phase`, `session`, `target`, `safety` (omitted when the rollback took none), `at`, and `recover`, the savepoint a rollback to recovers. A running rollback and an interrupted one look the same. `null` when none stands. |
-| `head` | object or null | The savepoint the environment stands at, as the head marker of this arcave project names it: `session`, `savepoint` (each `{id, name}`), `operation` (`create`, `rollback`, `up` or `revert`) and `at`. The next savepoint records it as its `parent`. `deployment` says what the containers were built from, which a savepoint taken since does not change. `null` when no marker stands or another arcave project wrote it. |
+| `head` | object or null | The savepoint the environment stands at, as the head marker of this arcave project names it: `session`, `savepoint` (each `{id, name}`), `operation` (`create`, `rollback`, `up` or `revert`) and `at`. The next savepoint records it as its `parent`. `deployment` says what the containers were built from, which a savepoint taken since does not change. `null` when no marker stands, another arcave project wrote it, or it names a session this arcave project's store does not hold. |
 | `unreadable` | array | What could not be read, each `{source, error}`, `source` being `store`, `session`, `inflight-marker` or `head-marker`. The daemon's part of the result is whole either way. |
 | `notices` | array | What is wrong, the severe first, each `{code, message, severe}`. Act on `code`, which is stable; the wording of `message` may change. A status notice carries no `hint`. The codes are below. |
 | `detail` | object | The provider's own body; the compose provider's (`source`, `replaced`, `services` with replicas, states, health and ports) is in [`status`](../../providers/compose/output.md#status). |
@@ -80,6 +80,7 @@ arcave's notice codes; the compose provider's are in [Warning codes](../../provi
 | `store-unreadable` | The store could not be read; the result shows the daemon alone. | Ask the user to check `storage` and `encryption.key`. |
 | `session-unresolved` | The current session names a session removed since, or the sessions could not be listed. | For a removed session, call `session_unset` or `session_set`. |
 | `inflight-marker-unreadable` | The inflight marker could not be read, so a rollback in progress may go unseen. | Call again; if it persists, check the daemon. |
+| `head-session-gone` | The head marker names a session this arcave project's store does not hold: the store was removed and made anew, or the session was removed. `head` is `null`; the next savepoint records no parent. | Nothing: the next `savepoint_create`, `rollback` or `up` replaces the marker. |
 | `deployed-savepoint-gone` | The deployed savepoint, or its session, was removed since: no rollback can return to it. | Call `savepoint_create` to keep what runs now. |
 | `other-arcave-project` | Another checkout of this compose project, under another `project.name`, deployed it. Its savepoint is not looked up. | Ask from that checkout. |
 | `other-session` | The deployed savepoint is another session's than the one the user works in. | Call `session_set` to work in it. |

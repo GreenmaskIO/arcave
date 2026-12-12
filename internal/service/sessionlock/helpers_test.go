@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
@@ -39,7 +40,7 @@ const (
 )
 
 var (
-	testSession = model.DefaultSession
+	testSession = baselineSession
 	testRunner  = heartbeat.RunnerInfo{Host: "box", PID: 42, ArcaveVersion: "dev"}
 	testStart   = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 	errStore    = errors.New("store hiccup")
@@ -157,3 +158,6 @@ func ownLock(revision int64) model.SessionLockRecord {
 		Revision:    revision,
 	}
 }
+
+// baselineSession is the default session, as the first savepoint create records it.
+var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

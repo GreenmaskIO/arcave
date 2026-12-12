@@ -50,7 +50,7 @@ func TestMCPHandler_createSavepointMCP(t *testing.T) {
 	svc.On("CreateSavepoint", mock.Anything, model.CreateSavepointRequest{Name: "before-migration"}).
 		Return(savepoint, nil).Once()
 	released := false
-	h := NewMCPHandler(MCPFactories{Savepoint: func(context.Context, string, string) (MCPSavepointService, func(), error) {
+	h := NewMCPHandler(MCPFactories{SavepointCreate: func(context.Context, string, string) (MCPSavepointService, func(), error) {
 		return svc, func() { released = true }, nil
 	}}, model.SessionID{}, "", RollbackConfig{})
 
@@ -235,7 +235,7 @@ func TestMCPHandler_openService(t *testing.T) {
 			}, tt.pin, model.SessionRefSourceFlag, RollbackConfig{})
 
 			// Act
-			_, _, savepointErr := h.openSavepointService(context.Background(), "demo", tt.session)
+			_, _, savepointErr := h.openSavepointService(context.Background(), h.factories.Savepoint, "demo", tt.session)
 			_, _, savepointStoreErr := h.openSavepointStoreService(context.Background(), "demo", tt.session)
 
 			// Assert
@@ -438,7 +438,7 @@ func sessionFactoryOf(svc MCPSessionService, released *bool) MCPSessionServiceFa
 }
 
 func TestMCPHandler_listSessionsMCP(t *testing.T) {
-	sessions := []model.SessionSummary{{Session: model.DefaultSessionRecord, CurrentSource: &model.CurrentSessionSource{Source: model.SessionRefSourcePointer}}}
+	sessions := []model.SessionSummary{{Session: baselineSessionRecord, CurrentSource: &model.CurrentSessionSource{Source: model.SessionRefSourcePointer}}}
 	tests := []struct {
 		name string
 		svc  []model.SessionSummary
@@ -469,7 +469,7 @@ func TestMCPHandler_listSessionsMCP(t *testing.T) {
 
 func TestMCPHandler_createSessionMCP(t *testing.T) {
 	// Arrange
-	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: model.DefaultSession}}
+	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: baselineSession}}
 	svc := &mockService{}
 	svc.On("CreateSession", mock.Anything, model.CreateSessionRequest{Name: "exp", From: "baseline"}).Return(record, nil).Once()
 	released := false
@@ -539,7 +539,7 @@ func TestMCPHandler_setSessionMCP_RefusedWhenPinned(t *testing.T) {
 
 func TestNewOutputSchema_ValidatesWhatASessionToolReturns(t *testing.T) {
 	// Arrange: every SessionID position — a record's id, its origin, a listing row, a delete response.
-	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: model.DefaultSession}}
+	record := model.Session{ID: handlerSession, Name: "exp", From: &model.SessionOrigin{Session: baselineSession}}
 	tests := []struct {
 		name   string
 		schema *jsonschema.Schema
@@ -572,7 +572,7 @@ func TestNewOutputSchema_ValidatesWhatASessionToolReturns(t *testing.T) {
 func TestMCPHandler_unsetSessionMCP(t *testing.T) {
 	// Arrange
 	svc := &mockService{}
-	svc.On("UnsetSession", mock.Anything).Return(model.DefaultSessionRecord, nil).Once()
+	svc.On("UnsetSession", mock.Anything).Return(baselineSessionRecord, nil).Once()
 	released := false
 	h := NewMCPHandler(MCPFactories{Session: sessionFactoryOf(svc, &released)}, model.SessionID{}, "", RollbackConfig{})
 
@@ -581,7 +581,7 @@ func TestMCPHandler_unsetSessionMCP(t *testing.T) {
 
 	// Assert
 	require.NoError(t, err)
-	assert.Equal(t, model.DefaultSessionRecord, out)
+	assert.Equal(t, baselineSessionRecord, out)
 	assert.True(t, released)
 	svc.AssertExpectations(t)
 }
@@ -697,7 +697,7 @@ func TestMCPHandler_ShowSessionMCP_ServiceError(t *testing.T) {
 
 func TestMCPHandler_Server_EveryTool(t *testing.T) {
 	savepoint := model.Savepoint{ID: "019e843e-1650-7000-8000-000000000000", Name: "v1"}
-	record := model.Session{ID: handlerSession, Name: "feat", From: &model.SessionOrigin{Session: model.DefaultSession}}
+	record := model.Session{ID: handlerSession, Name: "feat", From: &model.SessionOrigin{Session: baselineSession}}
 	// A partial gc is still a report; its session marshals as the string the schema says.
 	gcResult := model.GarbageCollectResult{DryRun: true, Session: handlerSession, Reports: []model.GarbageReport{{
 		DataKind: dataKindImageLayers, ComposeProject: "demo",
@@ -711,7 +711,7 @@ func TestMCPHandler_Server_EveryTool(t *testing.T) {
 		Session: &model.SessionRef{ID: handlerSession, Name: "feat"},
 		Deployment: &model.DeploymentStatus{
 			DeployedAt: deployedAt,
-			Session:    model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			Session:    model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
 			Savepoint: &model.DeployedSavepointStatus{DeployedSavepoint: model.DeployedSavepoint{
 				ID:        savepoint.ID,
 				Name:      savepoint.Name,
@@ -827,8 +827,8 @@ func TestMCPHandler_Server_EveryTool(t *testing.T) {
 			}, want: record},
 		{tool: "session_unset", args: map[string]any{},
 			setup: func(svc *mockService) {
-				svc.On("UnsetSession", mock.Anything).Return(model.DefaultSessionRecord, nil).Once()
-			}, want: model.DefaultSessionRecord},
+				svc.On("UnsetSession", mock.Anything).Return(baselineSessionRecord, nil).Once()
+			}, want: baselineSessionRecord},
 		{tool: "gc", args: map[string]any{"kinds": []string{"upstream-images"}},
 			setup: func(svc *mockService) {
 				svc.On("GarbageCollect", mock.Anything, model.GarbageCollectRequest{
@@ -850,6 +850,10 @@ func TestMCPHandler_Server_EveryTool(t *testing.T) {
 	var gotComposeProject string
 	h := NewMCPHandler(MCPFactories{
 		Savepoint: func(_ context.Context, composeProject, _ string) (MCPSavepointService, func(), error) {
+			gotComposeProject = composeProject
+			return svc, func() {}, nil
+		},
+		SavepointCreate: func(_ context.Context, composeProject, _ string) (MCPSavepointService, func(), error) {
 			gotComposeProject = composeProject
 			return svc, func() {}, nil
 		},

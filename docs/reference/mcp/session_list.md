@@ -6,7 +6,7 @@ keywords: [arcave MCP, session_list, sessions, AI agent, model context protocol]
 
 # session_list
 
-Lists the arcave project's sessions, newest first; `baseline`, created by no one, comes last. Read-only, and takes no lock.
+Lists the arcave project's sessions, newest first. Read-only, and takes no lock. `baseline` is listed once the first `savepoint_create` has created it.
 
 ## Arguments
 
@@ -28,7 +28,7 @@ Lists the arcave project's sessions, newest first; `baseline`, created by no one
       "id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31",
       "name": "agent-work",
       "created_at": "2026-10-10T12:00:00Z",
-      "from": { "session": "00000000-0000-0000-0000-000000000001" },
+      "from": { "session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17" },
       "status": "ready",
       "current_source": { "source": "pointer" },
       "savepoint_count": 1,
@@ -37,8 +37,9 @@ Lists the arcave project's sessions, newest first; `baseline`, created by no one
       "size_bytes": 734003396
     },
     {
-      "id": "00000000-0000-0000-0000-000000000001",
+      "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17",
       "name": "baseline",
+      "created_at": "2026-10-08T09:30:00Z",
       "status": "ready",
       "savepoint_count": 2,
       "safety_snapshot_count": 0,
@@ -54,7 +55,7 @@ Lists the arcave project's sessions, newest first; `baseline`, created by no one
 | `sessions` | array | The sessions, in `sort` order; `[]` when there are none. The CLI prints this array bare; MCP structured output must be an object. |
 | `sessions[].id` | string | The session's id. |
 | `sessions[].name` | string | Its name, or `""`. A directory without a record has none: address it by id. |
-| `sessions[].created_at` | string | RFC 3339. Omitted for `baseline` and for a directory without a record. |
+| `sessions[].created_at` | string | RFC 3339. Omitted for a directory without a record. |
 | `sessions[].from` | object | `{"session": <id>}`, the session it was forked from. Omitted for one created empty. |
 | `sessions[].status` | string | `ready` for a session you can work in. Under `all` also `cloning` (a fork is copying it, or died within the last 30 minutes), `failed` (a fork that failed, or went silent for 30 minutes), `incomplete` (an interrupted `session_remove`, or a directory arcave did not write) or `unknown` (its heartbeat could not be read, or reports another operation). |
 | `sessions[].current_source` | object | Only on the session a call given no `session` works in: `{"source": …, "overrides": …}` as `session_current` returns it. |

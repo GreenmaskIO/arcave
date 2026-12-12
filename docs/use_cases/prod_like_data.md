@@ -353,8 +353,8 @@ arcave up v1.0
 ```
 
 ```text title="stdout"
-Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 00000000-0000-0000-0000-000000000001
-Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 00000000-0000-0000-0000-000000000001
+Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
+Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
 Up from v1.0 · 01a23be9-4bc3-7b33-bcd2-1f5ebc813028 · 2026-12-03 14:37:54
   volumes   1
 ```
@@ -366,7 +366,7 @@ arcave session list
 ```text title="stdout"
   NAME               ID                                    CREATED           SAVEPOINTS  SIZE    COMPOSE PROJECTS
 * feat/search-hints  01a23be9-7715-7407-ae3b-98209c04069c  2026-12-03 14:38  1           332 MB  musicbrainz-dev
-  baseline           00000000-0000-0000-0000-000000000001  -                 1           332 MB  musicbrainz-dev
+  baseline           01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83  2026-12-03 14:37  1           332 MB  musicbrainz-dev
 ```
 
 The fork is a copy: `feat/search-hints`, marked current, holds its own `v1.0`.
@@ -463,13 +463,13 @@ arcave session remove --force baseline
 Took down musicbrainz-dev
   deployed  before-migration (01a23be9-a3b3-7bb8-9402-6ffbddad4eee) · session feat/search-hints
   dropped   1 container, 1 volume, 1 network
-Session baseline · 00000000-0000-0000-0000-000000000001
+Session baseline · 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
 Removed session 01a23be9-7715-7407-ae3b-98209c04069c · freed 333 MB
-Removed session 00000000-0000-0000-0000-000000000001 · freed 332 MB
+Removed session 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83 · freed 332 MB
 ```
 
-`session unset` returns to `baseline`. `session remove` frees the savepoints' data; `--force` empties `baseline`,
-which always exists. The source database goes last:
+`session unset` returns to `baseline`. `session remove` frees the savepoints' data; `--force` deletes `baseline`
+whole, and the next `savepoint create` makes it anew. The source database goes last:
 
 ```shell title="Docker Compose · source/"
 cd ../source

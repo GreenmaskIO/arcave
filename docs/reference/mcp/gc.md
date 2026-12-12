@@ -31,7 +31,7 @@ returns, as structured content:
 ```json title="result"
 {
   "dry_run": false,
-  "session": "00000000-0000-0000-0000-000000000001",
+  "session": "019e83f0-2b10-7000-8000-000000000000",
   "reports": [
     {
       "data_kind": "image-layers",
@@ -78,6 +78,7 @@ returns, as structured content:
 
 - **A deleting run stops midway (the call was cancelled or the session's lock was lost):** `garbage collection stopped deleting: …`, **with the report as structured content** beside the error — read the report: `deletion.deleted` went, `deletion.failed` with `interrupted` may be partly deleted, `deletion.not_run` never started. Call again.
 - **`kinds` names an unknown kind:** `invalid garbage collect request: unknown kind "layers"` — use the kinds listed above.
+- **The default session is not created yet:** `no savepoint has been taken in the default session yet; take one with savepoint_create` — call `savepoint_create` first.
 - **`session` names no session, or the session was removed meanwhile:** the text names `session not found` — call `session_list`.
 - **Another arcave run holds the project lock:** `another arcave command is already running in this project: a session fork holds the lock for its whole copy, as does a savepoint or rollback for its run; retry when it finishes` — retry when it finishes.
 - **Another operation holds the session's lock past the wait:** `session … is locked …: another arcave command, possibly on another machine sharing the store, works in this session; retry when it finishes` — retry when it finishes.

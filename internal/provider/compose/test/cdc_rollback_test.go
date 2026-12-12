@@ -331,7 +331,8 @@ func newCDCEnv(t *testing.T, cdcCfg composeconfig.CDCBackend) *cdcEnv {
 		hostNetwork:   hostNetwork,
 		containerHost: containerHost,
 	}
-	env.svc, env.composeProjectStore = env.serviceIn(t, model.DefaultSession)
+	seedBaseline(t, env.arcaveProjectStore(t))
+	env.svc, env.composeProjectStore = env.serviceIn(t, baselineSession)
 	return env
 }
 

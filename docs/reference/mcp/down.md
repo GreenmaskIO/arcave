@@ -10,7 +10,7 @@ Ends the environment on the Docker daemon: removes the compose project's contain
 
 **Destructive.** It takes no savepoint: whatever changed since the last one is lost, and so is every volume a savepoint leaves out. Call `savepoint_create` first to keep it.
 
-The call goes ahead only when every replica's deployment labels name this session of this arcave project; [`status`](status.md) shows who deployed the environment. A compose project the daemon holds nothing of is not refused: the result names nothing. The call takes the project lock and no session lock, and needs a reachable daemon. The tool is marked destructive.
+The call goes ahead only when every replica's deployment labels name this session of this arcave project; [`status`](status.md) shows who deployed the environment. A compose project the daemon holds nothing of is not refused: the result names nothing. Before the first `savepoint_create` creates `baseline`, no environment is that session's: only `force` takes one down there. The call takes the project lock and no session lock, and needs a reachable daemon. The tool is marked destructive.
 
 ## Arguments
 

@@ -43,6 +43,9 @@ const (
 	NoticeCodeOtherSession             NoticeCode = "other-session"
 	NoticeCodeSafetySnapshotDeployed   NoticeCode = "safety-snapshot-deployed"
 	NoticeCodeHeadMarkerUnreadable     NoticeCode = "head-marker-unreadable"
+	// NoticeCodeHeadSessionGone is a status's: the head marker names a session this arcave
+	// project's store does not hold.
+	NoticeCodeHeadSessionGone NoticeCode = "head-session-gone"
 	// NoticeCodeHeadMarkerNotWritten is a build's: it succeeded and its head marker did not.
 	NoticeCodeHeadMarkerNotWritten NoticeCode = "head-marker-not-written"
 	// NoticeCodeHeadMarkerNotCleared is a down's: the environment is gone and its head marker is not.
