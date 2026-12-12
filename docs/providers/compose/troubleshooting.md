@@ -209,12 +209,16 @@ Either way the daemon is a Docker older than 25: upgrade it — see [Docker 25 o
 ## Daemon unreachable
 
 ```text
-Cannot connect to the Docker daemon
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running
+Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```
 
-Error: `Cannot connect to the Docker daemon`
+Error: `failed to connect to the docker API`, `Cannot connect to the Docker daemon` or `permission denied while trying to connect to the docker API`
 
-`savepoint create` and `rollback` reach no daemon at the address they were given. Start the daemon, or point `DOCKER_HOST` or [`docker.host`](configuration.md#docker) at the one you use. On Podman this is the usual first error, since arcave does not read `CONTAINER_HOST`: see [Connecting to Podman](requirements.md#connecting-to-podman).
+arcave reaches no daemon at the address it was given. The first: there is no socket at that path — the daemon is not running, or the path is wrong. The second: something is there but no daemon answers — a stale socket, or a TCP address with nothing behind it. The third: the socket is there and your user may not open it. `savepoint create`, `rollback`, `up`, `down` and `status` stop on it before they change anything; `gc` leaves what lives on the daemon unjudged and exits `1`.
+
+Start the daemon, or point `DOCKER_HOST` or [`docker.host`](configuration.md#docker) at the one you use. On Podman this is the usual first error, since arcave does not read `CONTAINER_HOST`: see [Connecting to Podman](requirements.md#connecting-to-podman).
 
 ## Invalid capture label
 

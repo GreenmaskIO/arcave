@@ -20,9 +20,9 @@ Error: `unsupported image archive format`
 
 Podman, which names itself in `docker version`, is not held to Docker's floor: arcave commits and exports through Podman's own API, which writes the OCI layout, and reads a volume through a `tar` of its own, which keeps the owners Podman's archive API would rewrite to the container's user. Volumes, writable layers and images are all captured. A Podman daemon that reports no version is refused, since requests to its own API name it. A Podman daemon behind TLS is reached as a Docker one is: see [Podman behind TLS](#podman-behind-tls).
 
-The daemon must also be **reachable** for `savepoint create` and `rollback`, which ask it which engine it is before anything else. `init`, `savepoint list`, `savepoint remove` and the `session` commands reach no daemon: `savepoint create`, `rollback` and `up` contact it while they wire themselves up, before any workflow starts, and ask which engine it is; `down` reads and removes alike on every engine and asks nothing.
+The daemon must also be **reachable** for `savepoint create`, `rollback`, `up`, `down` and `status`; `gc` without it leaves what lives on the daemon unjudged. `init`, `savepoint list`, `savepoint remove` and the `session` commands reach no daemon. `savepoint create`, `rollback` and `up` contact it while they wire themselves up, before any workflow starts, and ask which engine it is; `down` reads and removes alike on every engine and asks nothing.
 
-Error: `Cannot connect to the Docker daemon`
+Error: `failed to connect to the docker API`, `Cannot connect to the Docker daemon` — see [Daemon unreachable](troubleshooting.md#daemon-unreachable)
 
 Which daemon, and how to reach it, is the [`docker` config section](configuration.md#docker); left empty, it reads `DOCKER_HOST` and friends.
 
