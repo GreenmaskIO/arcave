@@ -127,7 +127,7 @@ func TestCapturer_Capture_RecordsTheRequest(t *testing.T) {
 		Labels:      map[string]string{"team": "core"},
 		TakenBefore: &model.SavepointRef{ID: "019e843e-1650-7000-8000-000000000000", Name: "v1"},
 		Parent: &model.SavepointParent{
-			Session: model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
+			Session: model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName},
 			ID:      "019e843e-1650-7000-8000-000000000002",
 			Name:    "v2",
 		},
@@ -283,5 +283,5 @@ func TestCapturer_Capture_RefusesAnInvalidID(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

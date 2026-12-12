@@ -43,8 +43,8 @@ volumes:
 // sessionShowEnv is an arcave project directory over a directory store, its default session
 // created as session create creates one.
 type sessionShowEnv struct {
-	projectRoot string
-	baseline    model.SessionRef
+	projectRoot    string
+	defaultSession model.SessionRef
 }
 
 func newSessionShowEnv(t *testing.T) *sessionShowEnv {
@@ -54,12 +54,12 @@ func newSessionShowEnv(t *testing.T) *sessionShowEnv {
 	runArcave(t, projectRoot, nil, "init", "--name", "arcave-session-show-it-"+daemontest.RandomSuffix(t))
 	writeStorageConfigWith(t, projectRoot, startDirectoryStorage(t).file,
 		storageE2EBackend{name: string(composeconfig.SnapshotBackendFullCopy), backend: string(composeconfig.SnapshotBackendFullCopy)}, false)
-	baseline := decode[model.Session](t, runArcave(t, projectRoot, nil, "session", "create", "--name", model.DefaultSessionName))
+	defaultSession := decode[model.Session](t, runArcave(t, projectRoot, nil, "session", "create", "--name", model.DefaultSessionName))
 	return &sessionShowEnv{
 		projectRoot: projectRoot,
-		baseline: model.SessionRef{
-			ID:   baseline.ID,
-			Name: baseline.Name,
+		defaultSession: model.SessionRef{
+			ID:   defaultSession.ID,
+			Name: defaultSession.Name,
 		},
 	}
 }
@@ -172,7 +172,7 @@ func TestSessionShow_ArgumentOutranksSessionFlag(t *testing.T) {
 
 	// Assert: current is the session commands work in, --session included.
 	assert.Equal(t, "other", named.Session.Name)
-	assert.False(t, named.IsCurrent(), "the current session is baseline")
+	assert.False(t, named.IsCurrent(), "the current session is default")
 	assert.Equal(t, "other", flagged.Session.Name)
 	assert.True(t, flagged.IsCurrent(), "--session names the session commands work in")
 	assert.Equal(t, model.DefaultSessionName, both.Session.Name)
@@ -190,11 +190,11 @@ func TestSessionShow_NamesTheSessionItWasForkedFrom(t *testing.T) {
 
 	// Act
 	forked := env.show(t, "fork")
-	baseline := env.show(t)
+	defaultSession := env.show(t)
 
 	// Assert
-	assert.Equal(t, &env.baseline, forked.From)
-	assert.Nil(t, baseline.From, "a session forked from none names no origin")
+	assert.Equal(t, &env.defaultSession, forked.From)
+	assert.Nil(t, defaultSession.From, "a session forked from none names no origin")
 }
 
 func TestSessionShow_NamesWhereTheCurrentSessionCameFrom(t *testing.T) {
@@ -214,11 +214,11 @@ func TestSessionShow_NamesWhereTheCurrentSessionCameFrom(t *testing.T) {
 	byFlag := show([]string{"ARCAVE_SESSION=other"}, "--session", model.DefaultSessionName)
 	runArcave(t, env.projectRoot, nil, "session", "set", "other")
 	byPointer := show(nil)
-	current := decode[model.CurrentSession](t, runArcave(t, env.projectRoot, []string{"ARCAVE_SESSION=baseline"},
+	current := decode[model.CurrentSession](t, runArcave(t, env.projectRoot, []string{"ARCAVE_SESSION=default"},
 		"session", "current", "--format", "json"))
 
 	// Assert: an override names what it hides, unless it names that very session.
-	baseline := &env.baseline
+	defaultSession := &env.defaultSession
 	for _, tt := range []struct {
 		detail model.SessionDetail
 		name   string
@@ -227,7 +227,7 @@ func TestSessionShow_NamesWhereTheCurrentSessionCameFrom(t *testing.T) {
 		{detail: byDefault, name: model.DefaultSessionName,
 			source: model.CurrentSessionSource{Source: model.SessionRefSourceDefault}},
 		{detail: byVariable, name: "other",
-			source: model.CurrentSessionSource{Source: model.SessionRefSourceEnv, Overrides: baseline}},
+			source: model.CurrentSessionSource{Source: model.SessionRefSourceEnv, Overrides: defaultSession}},
 		{detail: byFlag, name: model.DefaultSessionName,
 			source: model.CurrentSessionSource{Source: model.SessionRefSourceFlag}},
 		{detail: byPointer, name: "other",

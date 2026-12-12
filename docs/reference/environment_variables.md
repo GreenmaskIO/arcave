@@ -30,7 +30,7 @@ The storage tenant `project.name`, by the rule every config key follows: the seg
 
 ## `ARCAVE_SESSION`
 
-The session a command works in, by id or by name — the same thing `--session` names, and beaten by it. It is not a config key. Unset, a command works in the current session `arcave session set` chose, else in `baseline`. See [`arcave session`](cli/session.md#naming-the-session-a-command-works-in).
+The session a command works in, by id or by name — the same thing `--session` names, and beaten by it. It is not a config key. Unset, a command works in the current session `arcave session set` chose, else in `default`. See [`arcave session`](cli/session.md#naming-the-session-a-command-works-in).
 
 ```shell title="Work in one session for the rest of the shell"
 export ARCAVE_SESSION=feat/add-new-table

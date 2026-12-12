@@ -39,7 +39,7 @@ func newTestMarker(arcaveProject model.ArcaveProjectName, at time.Time) model.He
 	return model.HeadMarker{
 		ArcaveProject: arcaveProject,
 		Session: model.SessionRef{
-			ID:   baselineSession,
+			ID:   defaultSessionID,
 			Name: model.DefaultSessionName,
 		},
 		Savepoint: model.SavepointRef{
@@ -287,5 +287,5 @@ func TestParseLabels_Refuses(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

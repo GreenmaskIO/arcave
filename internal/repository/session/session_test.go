@@ -48,13 +48,13 @@ func newStore(t *testing.T) (storages.Storager, string) {
 	return st, root
 }
 
-// record is a session cloned from baseline.
+// record is a session cloned from default.
 func record(id model.SessionID) model.Session {
 	return model.Session{
 		ID:        id,
 		Name:      "feat/add-new-table",
 		CreatedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC),
-		From:      &model.SessionOrigin{Session: baselineSession},
+		From:      &model.SessionOrigin{Session: defaultSessionID},
 	}
 }
 
@@ -199,7 +199,7 @@ func TestRepository_SessionSize(t *testing.T) {
 
 	// Act
 	got, err := repo.SessionSize(ctx, sessionA)
-	absent, absentErr := repo.SessionSize(ctx, baselineSession)
+	absent, absentErr := repo.SessionSize(ctx, defaultSessionID)
 
 	// Assert
 	require.NoError(t, err)
@@ -237,14 +237,14 @@ func TestRepository_CopySession(t *testing.T) {
 	assert.Equal(t, int64(2+10+4+4+6), got)
 }
 
-func TestRepository_CopySession_FromBaseline(t *testing.T) {
+func TestRepository_CopySession_FromDefault(t *testing.T) {
 	// Arrange: the default session has no record, but has a tree.
 	ctx := context.Background()
 	store, root := newStore(t)
-	writeObject(t, root, "sessions/"+baselineSession.String()+"/compose/shop/x/data.tar", "bytes")
+	writeObject(t, root, "sessions/"+defaultSessionID.String()+"/compose/shop/x/data.tar", "bytes")
 
 	// Act
-	got, err := New(store).CopySession(ctx, baselineSession, sessionB)
+	got, err := New(store).CopySession(ctx, defaultSessionID, sessionB)
 
 	// Assert
 	require.NoError(t, err)
@@ -516,5 +516,5 @@ func (f failingCopyAll) CopyAll(
 	return f.Storager.CopyAll(ctx, srcPrefix, dstPrefix, opts...)
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

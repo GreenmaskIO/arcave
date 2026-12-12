@@ -75,7 +75,7 @@ Every service of the compose project is stopped, the whole environment is captur
 
 ## Sessions
 
-Savepoints live in a **session** — an independent line of them inside the project. You start in `baseline`, which your first savepoint creates, and a fork copies a whole session into a new one beside it. A session is stored state, not a second running environment.
+Savepoints live in a **session** — an independent line of them inside the project. You start in `default`, which your first savepoint creates, and a fork copies a whole session into a new one beside it. A session is stored state, not a second running environment.
 
 ## Where to start
 

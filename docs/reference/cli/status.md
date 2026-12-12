@@ -71,7 +71,7 @@ arcave status -p myapp
 
 ```text title="stdout"
 myapp · running · savepoint before-migration (019e843e-1650-7000-8000-000000000000)
-  session    baseline
+  session    default
   deployed   2026-11-07 14:02 (3h 12m ago)
   savepoint  taken 2026-11-06 19:41 (18h 33m ago)
              the schema before 0042
@@ -94,11 +94,11 @@ arcave status -p myapp --format json
   "compose_project": "myapp",
   "checked_at": "2026-11-07T17:14:00Z",
   "state": "degraded",
-  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
   "deployment": {
     "deployed_at": "2026-11-07T14:02:11Z",
     "arcave_project": "myapp",
-    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
     "savepoint": {
       "id": "019e843e-1650-7000-8000-000000000000",
       "name": "before-migration",
@@ -110,7 +110,7 @@ arcave status -p myapp --format json
   },
   "rollback_in_flight": null,
   "head": {
-    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
     "savepoint": { "id": "019e843e-1650-7000-8000-000000000000", "name": "before-migration" },
     "operation": "rollback",
     "at": "2026-11-07T14:02:13Z"
@@ -144,7 +144,7 @@ With nothing running, the summary is one line and the session:
 
 ```text title="stdout"
 myapp · absent
-  session    baseline
+  session    default
 ```
 
 | Field | Meaning |
@@ -152,7 +152,7 @@ myapp · absent
 | `compose_project` | The compose project asked about. |
 | `checked_at` | When the daemon was read; every age is counted from it. |
 | `state` | `rollback-pending` while an inflight marker names the compose project, else the provider's word: see [The state](#the-state). |
-| `session` | The session your commands work in, `{id, name}` — only `name` while `baseline` is not created yet; `null` when it could not be resolved. |
+| `session` | The session your commands work in, `{id, name}` — only `name` while `default` is not created yet; `null` when it could not be resolved. |
 | `deployment` | What arcave deployed; `null` when nothing it deployed runs. |
 | `deployment.deployed_at`, `deployment.arcave_project`, `deployment.session` | When it was deployed, the arcave project whose store holds the savepoint, and the session it was rolled back from. Read off the daemon, so there when the store is not. |
 | `deployment.savepoint` | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |

@@ -35,7 +35,7 @@ var (
 	errDaemon  = errors.New("daemon unreachable")
 	testRunner = Runner{
 		ArcaveProject: "demo-arcave",
-		Session:       baselineSession,
+		Session:       defaultSessionID,
 		Host:          "laptop",
 		PID:           42,
 		ArcaveVersion: "v0.1.0",
@@ -63,7 +63,7 @@ func newOtherVolume(name, claim, createdAt string) func() servicevolume.Volume {
 					Host:          "desktop",
 					PID:           7,
 					ArcaveProject: "other-arcave",
-					Session:       baselineSession,
+					Session:       defaultSessionID,
 					AcquiredAt:    testAcquiredAt,
 				},
 			}.Labels(),
@@ -127,7 +127,7 @@ func TestLocker_Lock(t *testing.T) {
 				Host:          "desktop",
 				PID:           7,
 				ArcaveProject: "other-arcave",
-				Session:       baselineSession,
+				Session:       defaultSessionID,
 				AcquiredAt:    testAcquiredAt,
 			},
 		},
@@ -190,7 +190,7 @@ func TestLocker_Lock(t *testing.T) {
 				Host:          "desktop",
 				PID:           7,
 				ArcaveProject: "other-arcave",
-				Session:       baselineSession,
+				Session:       defaultSessionID,
 				AcquiredAt:    testAcquiredAt,
 			},
 		},
@@ -430,7 +430,7 @@ func TestParseLockVolume(t *testing.T) {
 			PID:           42,
 			ArcaveVersion: "v0.1.0",
 			ArcaveProject: "demo-arcave",
-			Session:       baselineSession,
+			Session:       defaultSessionID,
 			AcquiredAt:    testAcquiredAt,
 		},
 	}
@@ -476,5 +476,5 @@ func TestParseLockVolume(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

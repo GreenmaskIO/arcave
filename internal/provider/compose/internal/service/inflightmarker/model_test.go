@@ -30,7 +30,7 @@ func newTestInflightMarkerVolume(safety model.SavepointID) inflightMarkerVolume 
 		ArcaveProject: "demo-arcave",
 		Marker: model.InflightMarker{
 			Phase:          model.InflightRestoring,
-			Session:        baselineSession,
+			Session:        defaultSessionID,
 			ComposeProject: "demo",
 			Target:         "019e843e-1650-7000-8000-000000000001",
 			Safety:         safety,

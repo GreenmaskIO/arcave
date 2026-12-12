@@ -33,7 +33,7 @@ func demoDeployment() Deployment {
 			DeployedAt:    time.Date(2026, 11, 7, 14, 2, 11, 0, time.UTC),
 			ArcaveProject: "demo",
 			Session: model.SessionRef{
-				ID:   baselineSession,
+				ID:   defaultSessionID,
 				Name: model.DefaultSessionName,
 			},
 			Savepoint: model.DeployedSavepoint{
@@ -64,7 +64,7 @@ func TestNewDeploymentLabels(t *testing.T) {
 			want: map[string]string{
 				"io.arcave.deployment.deployed-at":                  "2026-11-07T14:02:11Z",
 				"io.arcave.deployment.arcave-project":               "demo",
-				"io.arcave.deployment.session-id":                   baselineSession.String(),
+				"io.arcave.deployment.session-id":                   defaultSessionID.String(),
 				"io.arcave.deployment.session-name":                 model.DefaultSessionName,
 				"io.arcave.deployment.savepoint-id":                 "019e843e-1650-7000-8000-000000000000",
 				"io.arcave.deployment.savepoint-name":               "before-migration",
@@ -79,7 +79,7 @@ func TestNewDeploymentLabels(t *testing.T) {
 			want: map[string]string{
 				"io.arcave.deployment.deployed-at":                  "2026-11-07T14:02:11Z",
 				"io.arcave.deployment.arcave-project":               "demo",
-				"io.arcave.deployment.session-id":                   baselineSession.String(),
+				"io.arcave.deployment.session-id":                   defaultSessionID.String(),
 				"io.arcave.deployment.session-name":                 model.DefaultSessionName,
 				"io.arcave.deployment.savepoint-id":                 "019e843e-1650-7000-8000-000000000000",
 				"io.arcave.deployment.savepoint-name":               "",
@@ -93,7 +93,7 @@ func TestNewDeploymentLabels(t *testing.T) {
 			deployment: Deployment{SavepointDeployment: model.SavepointDeployment{
 				DeployedAt:    time.Date(2026, 11, 7, 14, 2, 11, 0, time.UTC),
 				ArcaveProject: "demo",
-				Session:       model.SessionRef{ID: baselineSession},
+				Session:       model.SessionRef{ID: defaultSessionID},
 				Savepoint: model.DeployedSavepoint{
 					ID:        "019e843e-1650-7000-8000-000000000000",
 					CreatedAt: time.Date(2026, 11, 6, 19, 41, 0, 0, time.UTC),
@@ -102,7 +102,7 @@ func TestNewDeploymentLabels(t *testing.T) {
 			want: map[string]string{
 				"io.arcave.deployment.deployed-at":                  "2026-11-07T14:02:11Z",
 				"io.arcave.deployment.arcave-project":               "demo",
-				"io.arcave.deployment.session-id":                   baselineSession.String(),
+				"io.arcave.deployment.session-id":                   defaultSessionID.String(),
 				"io.arcave.deployment.session-name":                 "",
 				"io.arcave.deployment.savepoint-id":                 "019e843e-1650-7000-8000-000000000000",
 				"io.arcave.deployment.savepoint-name":               "",
@@ -141,7 +141,7 @@ func TestNewOriginLabels(t *testing.T) {
 			deployment: demoDeployment(),
 			want: map[string]string{
 				"io.arcave.origin.arcave-project": "demo",
-				"io.arcave.origin.session-id":     baselineSession.String(),
+				"io.arcave.origin.session-id":     defaultSessionID.String(),
 				"io.arcave.origin.session-name":   model.DefaultSessionName,
 				"io.arcave.origin.savepoint-id":   "019e843e-1650-7000-8000-000000000000",
 				"io.arcave.origin.savepoint-name": "before-migration",
@@ -153,7 +153,7 @@ func TestNewOriginLabels(t *testing.T) {
 			deployment: safetySnapshot,
 			want: map[string]string{
 				"io.arcave.origin.arcave-project": "demo",
-				"io.arcave.origin.session-id":     baselineSession.String(),
+				"io.arcave.origin.session-id":     defaultSessionID.String(),
 				"io.arcave.origin.session-name":   model.DefaultSessionName,
 				"io.arcave.origin.savepoint-id":   "019e843e-1650-7000-8000-000000000000",
 				"io.arcave.origin.savepoint-name": "",
@@ -353,5 +353,5 @@ func withLabel(key SystemLabel, value string) map[string]string {
 	return labels
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

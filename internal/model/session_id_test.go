@@ -79,7 +79,7 @@ func TestSessionID_JSON(t *testing.T) {
 	require.NoError(t, err)
 	var back wrapper
 	backErr := json.Unmarshal(data, &back)
-	badErr := json.Unmarshal([]byte(`{"id":"baseline"}`), &back)
+	badErr := json.Unmarshal([]byte(`{"id":"default"}`), &back)
 
 	// Assert
 	assert.JSONEq(t, `{"id":"019b1e00-0000-7000-8000-000000000001"}`, string(data))

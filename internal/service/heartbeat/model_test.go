@@ -38,7 +38,7 @@ func TestHeartbeat_JSON(t *testing.T) {
 		UpdatedAt:  testAt,
 		FinishedAt: testAt,
 		Error:      "disk full",
-		Data:       json.RawMessage(`{"from":"` + baselineSession.String() + `"}`),
+		Data:       json.RawMessage(`{"from":"` + defaultSessionID.String() + `"}`),
 	}
 
 	// Act
@@ -50,7 +50,7 @@ func TestHeartbeat_JSON(t *testing.T) {
 		`"runner_info":{"host":"box","pid":42,"arcave_version":"dev"},`+
 		`"started_at":"2026-10-12T09:00:00Z","updated_at":"2026-10-12T09:00:00Z",`+
 		`"finished_at":"2026-10-12T09:00:00Z","error":"disk full",`+
-		`"data":{"from":"`+baselineSession.String()+`"}}`, string(got))
+		`"data":{"from":"`+defaultSessionID.String()+`"}}`, string(got))
 }
 
 func TestHeartbeat_JSON_InProgressOmitsTheEnd(t *testing.T) {
@@ -101,7 +101,7 @@ func TestHeartbeat_StatusAt(t *testing.T) {
 
 func TestData_RoundTrips(t *testing.T) {
 	// Arrange
-	data, err := EncodeData(model.ForkHeartbeatData{From: baselineSession})
+	data, err := EncodeData(model.ForkHeartbeatData{From: defaultSessionID})
 	require.NoError(t, err)
 	h := Heartbeat{Operation: model.HeartbeatOperationFork, Data: data}
 
@@ -110,8 +110,8 @@ func TestData_RoundTrips(t *testing.T) {
 
 	// Assert
 	require.NoError(t, err)
-	assert.Equal(t, model.ForkHeartbeatData{From: baselineSession}, got)
-	assert.JSONEq(t, `{"from":"`+baselineSession.String()+`"}`, string(data))
+	assert.Equal(t, model.ForkHeartbeatData{From: defaultSessionID}, got)
+	assert.JSONEq(t, `{"from":"`+defaultSessionID.String()+`"}`, string(data))
 }
 
 func TestDecodeData_Malformed(t *testing.T) {
@@ -125,5 +125,5 @@ func TestDecodeData_Malformed(t *testing.T) {
 	require.ErrorContains(t, err, "decode fork heartbeat data")
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

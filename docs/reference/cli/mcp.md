@@ -22,7 +22,7 @@ A savepoint or environment tool works in the session its `session` argument name
 
 * **the pinned session**, when the server was started with `--session` or `ARCAVE_SESSION`. The pin is resolved once at startup, to an id — a session created later under the same name is not the pinned one — and a server whose `--session` names no session refuses to start. A pinned server refuses `session_set` and `session_unset`, and `session_remove` refuses the pinned session unless `force` is set.
 * otherwise **the current session**, `.arcave/current_session`, read on every call — the same pointer `arcave session set` writes, so `session_set` from an agent moves your own shell too.
-* otherwise `baseline`.
+* otherwise `default`.
 
 Pin the server when an agent should stay in one line of work whatever you do in your shell:
 

@@ -69,7 +69,7 @@ func TestGarbageCollector_GarbageCollect_Progress(t *testing.T) {
 	ctx := progress.WithTracker(context.Background(), progress.New(recorder, func() time.Time {
 		return time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
 	}))
-	svc := New(newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t)))
+	svc := New(newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t)))
 
 	// Act
 	_, err := svc.GarbageCollect(ctx, model.GarbageCollectRequest{})

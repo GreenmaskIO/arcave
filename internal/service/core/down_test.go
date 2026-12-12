@@ -53,8 +53,8 @@ func newDownService(stages *mockStages, inflight inflightMarkers) (*DownService,
 	locker := &mockLocker{}
 	expectLock(locker)
 	return NewDownService(DownDeps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ProjectLocker:        locker,
 		ComposeProjectLocker: fakeComposeProjectLocker{},
 		Inflight:             inflight,
@@ -254,7 +254,7 @@ func TestDownService_Down_InterruptAfterTheDrop(t *testing.T) {
 	stages.dropped.On("RemoveRestoredLayers", mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil })).
 		Return([]model.ImageRef{}, []model.Notice(nil)).Once()
 	inflight := &fakeInflight{marker: &model.InflightMarker{
-		Phase: model.InflightRestoring, Session: baselineSession, ComposeProject: demoProject, Target: demoRecord().ID,
+		Phase: model.InflightRestoring, Session: defaultSessionID, ComposeProject: demoProject, Target: demoRecord().ID,
 	}}
 	svc, _ := newDownService(stages, inflight)
 

@@ -277,7 +277,7 @@ A target is relative to the compose project's directory in the store. A `restore
 * **An unused image.** Its layers go on the run after the image.
 * **An interrupted prune.** If a `cdc` repository's `restic forget --prune` is cut short after the snapshots are forgotten, the next gc prunes that repository again.
 
-`arcave session remove` frees everything a session holds, `cdc` repositories included; `arcave session list --all` lists the trees a failed fork left, and `session remove <id>` deletes one. The default `baseline` session takes `--force`: `arcave session remove baseline --force` deletes it whole, and the next `savepoint create` makes it anew.
+`arcave session remove` frees everything a session holds, `cdc` repositories included; `arcave session list --all` lists the trees a failed fork left, and `session remove <id>` deletes one. The default `default` session takes `--force`: `arcave session remove default --force` deletes it whole, and the next `savepoint create` makes it anew.
 
 ### Some layer tags gc never judges
 

@@ -163,7 +163,7 @@ func TestGarbageCollector_GarbageCollect_RefusedWhileLocked(t *testing.T) {
 	locker := &mockLocker{}
 	locker.On("Acquire", mock.Anything).Return(model.ErrProjectLocked).Once()
 	session := &mockSession{}
-	svc := New(newDeps(baselineSession, &mockSessions{}, session, locker))
+	svc := New(newDeps(defaultSessionID, &mockSessions{}, session, locker))
 
 	// Act
 	_, err := svc.GarbageCollect(context.Background(), model.GarbageCollectRequest{DryRun: true})
@@ -330,7 +330,7 @@ func TestGarbageCollector_GarbageCollect_InvalidRequest(t *testing.T) {
 			locker := &mockLocker{}
 			session := &mockSession{}
 			session.On("GarbageDataKinds").Return([]model.GarbageDataKind{dataKindSavepointData, dataKindImageLayers}).Once()
-			svc := New(newDeps(baselineSession, &mockSessions{}, session, locker))
+			svc := New(newDeps(defaultSessionID, &mockSessions{}, session, locker))
 			req := model.GarbageCollectRequest{DryRun: true, DataKinds: tt.dataKinds}
 
 			// Act
@@ -437,7 +437,7 @@ func TestGarbageCollector_GarbageCollect_Partial(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			session := newFindingSession(blobKinds, newMockGarbage(tt.report))
-			svc := New(newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t)))
+			svc := New(newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t)))
 
 			// Act
 			result, err := svc.GarbageCollect(context.Background(), model.GarbageCollectRequest{DryRun: true, DataKinds: blobKinds})
@@ -496,7 +496,7 @@ func TestGarbageCollector_GarbageCollect_Retention(t *testing.T) {
 				DataKind:  model.GarbageDataKindSafetySnapshots,
 				Collector: model.GarbageCollectorKindSafetySnapshotRetention,
 				Summary: model.GarbageSummary{
-					Aborted: "cannot read the scope: list compose projects of session " + baselineSession.String() + ": access denied",
+					Aborted: "cannot read the scope: list compose projects of session " + defaultSessionID.String() + ": access denied",
 				},
 			}},
 			wantPartial: true,
@@ -543,7 +543,7 @@ func TestGarbageCollector_GarbageCollect_Retention(t *testing.T) {
 			if tt.listsSavepoints {
 				demoSavepoints.On("List", mock.Anything).Return([]model.Savepoint{}, tt.listErr).Once()
 			}
-			svc := New(newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t)))
+			svc := New(newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t)))
 
 			// Act
 			result, err := svc.GarbageCollect(context.Background(), model.GarbageCollectRequest{
@@ -579,7 +579,7 @@ func TestGarbageCollector_GarbageCollect_DryRunDeletesNothing(t *testing.T) {
 	session.On("Savepoints", provider.WorkloadName("demo")).Return(demoSavepoints, nil).Once()
 	grantedLock := &mockGrantedSessionLock{}
 	grantedLock.On("Unlock", mock.Anything).Return(nil).Once()
-	deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+	deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 	deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 	svc := New(deps)
 
@@ -629,7 +629,7 @@ func TestGarbageCollector_GarbageCollect_Deletes(t *testing.T) {
 		grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
 	)
 	locker := newHeldLocker(t)
-	deps := newDeps(baselineSession, newBaselineSessions(t), session, locker)
+	deps := newDeps(defaultSessionID, newDefaultSessions(t), session, locker)
 	deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 	svc := New(deps)
 
@@ -669,7 +669,7 @@ func TestGarbageCollector_GarbageCollect_VerifyRefuses(t *testing.T) {
 		grantedLock.On("Verify", mock.Anything).Return(model.ErrSessionLockNotHeld).Once(),
 		grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
 	)
-	deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+	deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 	deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 	svc := New(deps)
 
@@ -782,7 +782,7 @@ func TestGarbageCollector_GarbageCollect_DeletesAReport(t *testing.T) {
 			chain = append(chain, grantedLock.On("Unlock", mock.Anything).Return(nil).Once())
 			mock.InOrder(chain...)
 			session := newFindingSession(blobKinds, blobs)
-			deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+			deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 			deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 			svc := New(deps)
 
@@ -820,7 +820,7 @@ func TestGarbageCollector_GarbageCollect_LockLostAfterTheLastDeletion(t *testing
 		grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
 	)
 	session := newFindingSession(blobKinds, trees)
-	deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+	deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 	deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 	svc := New(deps)
 
@@ -853,7 +853,7 @@ func TestGarbageCollector_GarbageCollect_LockLostWhileDeleting(t *testing.T) {
 		grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
 	)
 	session := newFindingSession(blobKinds, trees, blobs)
-	deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+	deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 	deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 	svc := New(deps)
 
@@ -907,7 +907,7 @@ func TestGarbageCollector_GarbageCollect_LockLostFailingTheLastDeletion(t *testi
 				grantedLock.On("Unlock", mock.Anything).Return(nil).Once(),
 			)
 			session := newFindingSession(blobKinds, trees)
-			deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+			deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 			deps.SessionLocker = newGrantingSessionLocker(t, grantedLock)
 			svc := New(deps)
 
@@ -1053,7 +1053,7 @@ func TestLogGarbageFound(t *testing.T) {
 // session, or one that cannot be read, does not.
 func TestGarbageCollector_GarbageCollect_InterruptedRollback(t *testing.T) {
 	marker := model.InflightMarker{
-		Session:        baselineSession,
+		Session:        defaultSessionID,
 		ComposeProject: "demo",
 		Target:         "019e843e-1650-7000-8000-000000000001",
 	}
@@ -1077,7 +1077,7 @@ func TestGarbageCollector_GarbageCollect_InterruptedRollback(t *testing.T) {
 			if !tt.wantRefused {
 				session = newFindingSession(blobKinds)
 			}
-			deps := newDeps(baselineSession, newBaselineSessions(t), session, newHeldLocker(t))
+			deps := newDeps(defaultSessionID, newDefaultSessions(t), session, newHeldLocker(t))
 			deps.Inflight = tt.inflight
 			svc := New(deps)
 
@@ -1098,15 +1098,15 @@ func TestGarbageCollector_GarbageCollect_InterruptedRollback(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
-// newBaselineSessions is a store holding baselineSession, read once under the lock, asserted when
+// newDefaultSessions is a store holding defaultSessionID, read once under the lock, asserted when
 // the test ends.
-func newBaselineSessions(t *testing.T) *mockSessions {
+func newDefaultSessions(t *testing.T) *mockSessions {
 	sessions := &mockSessions{}
-	sessions.On("LoadSession", mock.Anything, baselineSession).
-		Return(model.Session{ID: baselineSession, Name: model.DefaultSessionName}, true, nil).Once()
+	sessions.On("LoadSession", mock.Anything, defaultSessionID).
+		Return(model.Session{ID: defaultSessionID, Name: model.DefaultSessionName}, true, nil).Once()
 	t.Cleanup(func() { sessions.AssertExpectations(t) })
 	return sessions
 }

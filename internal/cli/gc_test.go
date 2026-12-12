@@ -43,8 +43,8 @@ type fakeGarbageStat struct{ model.GarbageFindings }
 
 func TestGCHandler_GarbageCollect(t *testing.T) {
 	req := model.GarbageCollectRequest{DryRun: true, DataKinds: []model.GarbageDataKind{dataKindUpstreamImages}}
-	res := model.GarbageCollectResult{DryRun: true, Session: baselineSession}
-	deleted := model.GarbageCollectResult{Session: baselineSession, Reports: []model.GarbageReport{{
+	res := model.GarbageCollectResult{DryRun: true, Session: defaultSessionID}
+	deleted := model.GarbageCollectResult{Session: defaultSessionID, Reports: []model.GarbageReport{{
 		DataKind: dataKindSavepointData,
 		Deletion: &model.GarbageDeletion{NotRun: 1},
 	}}}
@@ -102,7 +102,7 @@ func TestGCOutputSchema_AcceptsADetail(t *testing.T) {
 	resolved, err := newOutputSchema[model.GarbageCollectResult]().Resolve(nil)
 	require.NoError(t, err)
 	size := int64(3)
-	result := model.GarbageCollectResult{Session: baselineSession, Reports: []model.GarbageReport{{
+	result := model.GarbageCollectResult{Session: defaultSessionID, Reports: []model.GarbageReport{{
 		DataKind: dataKindImageLayers, ComposeProject: "demo", Summary: model.GarbageSummary{Found: 1, Bytes: &size},
 		Detail: fakeGarbageStat{GarbageFindings: model.GarbageFindings{Ops: []model.GarbageOp{{
 			Action: actionDeleteObject, Target: "shared/oci/blobs/sha256/ab", Bytes: &size,
@@ -125,11 +125,11 @@ func TestGCOutputSchema_AcceptsADetail(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
-// baselineSessionRecord is baselineSession's record.
-var baselineSessionRecord = model.Session{
-	ID:   baselineSession,
+// defaultSessionRecord is defaultSessionID's record.
+var defaultSessionRecord = model.Session{
+	ID:   defaultSessionID,
 	Name: model.DefaultSessionName,
 }

@@ -45,7 +45,7 @@ var (
 func newTestMarker(phase model.InflightPhase, at time.Time) model.InflightMarker {
 	return model.InflightMarker{
 		Phase:          phase,
-		Session:        baselineSession,
+		Session:        defaultSessionID,
 		ComposeProject: testComposeProject,
 		Target:         "019e843e-1650-7000-8000-000000000001",
 		Safety:         "019e843e-1650-7000-8000-000000000002",
@@ -312,5 +312,5 @@ func TestNewStore(t *testing.T) {
 	api.AssertExpectations(t)
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

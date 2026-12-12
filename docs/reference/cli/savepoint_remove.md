@@ -126,7 +126,7 @@ Deletion is permanent. It frees the savepoint's own directory; what it shares wi
 - **`invalid retain-for duration`:** use a duration: `24h`, `7d`, `2w`.
 - **`invalid before-date timestamp`:** use RFC 3339: `2026-06-01T00:00:00Z`.
 - **`savepoint(s) not found`:** fix the names it lists. Nothing is deleted.
-- **`no savepoint has been taken in the default session yet`:** `baseline` is not created yet; `arcave savepoint create` creates it.
+- **`no savepoint has been taken in the default session yet`:** `default` is not created yet; `arcave savepoint create` creates it.
 - **`… savepoints are named …`:** name it by id. Nothing is deleted.
 - **`another arcave command is already running in this project`:** wait for it to finish. `--dry-run` takes no lock.
 - **`session … is locked by …`:** another run, possibly on another machine sharing the store, works in this session: wait for it to finish. `--dry-run` takes no lock.

@@ -20,7 +20,7 @@ A fork touches no container, and the new session does not become the current one
 ## Result
 
 ```json title="tools/call"
-{ "name": "session_create", "arguments": { "name": "agent-work", "from": "baseline" } }
+{ "name": "session_create", "arguments": { "name": "agent-work", "from": "default" } }
 ```
 
 ```json title="result"

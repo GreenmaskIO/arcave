@@ -32,7 +32,7 @@ arcave status
 myapp · rollback in progress or interrupted · target 019e843e-1650-7000-8000-000000000000
   phase      restoring, since 2026-06-01 21:22 (0s ago)
   safety     019e8491-04c8-7000-8000-000000000000
-  session    baseline
+  session    default
 
 SERVICE  REPLICAS  STATE    UP  PORTS
 db       0/1       created  —
@@ -50,7 +50,7 @@ Warnings (3)
 {
   "compose_project": "myapp",
   "state": "rollback-pending",
-  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
   "rollback_in_flight": {
     "phase": "restoring",
     "session": "019e83f0-2b10-7000-8000-000000000000",

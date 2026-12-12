@@ -25,10 +25,10 @@ import (
 )
 
 var (
-	checkedAt  = time.Date(2026, 11, 7, 17, 14, 0, 0, time.UTC)
-	deployedAt = time.Date(2026, 11, 7, 14, 2, 0, 0, time.UTC)
-	baseline   = model.SessionRef{
-		ID:   baselineSession,
+	checkedAt      = time.Date(2026, 11, 7, 17, 14, 0, 0, time.UTC)
+	deployedAt     = time.Date(2026, 11, 7, 14, 2, 0, 0, time.UTC)
+	defaultSession = model.SessionRef{
+		ID:   defaultSessionID,
 		Name: model.DefaultSessionName,
 	}
 )
@@ -68,7 +68,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 				ComposeProject: "myapp",
 				CheckedAt:      checkedAt,
 				State:          "running",
-				Session:        &baseline,
+				Session:        &defaultSession,
 				Detail: fakeDetail{table: model.Table{Columns: statusColumns, Rows: [][]string{
 					{"db", "1", "running", "3h 11m", "127.0.0.1:5432→5432/tcp"},
 				}}},
@@ -80,9 +80,9 @@ func TestPrinter_Print_Status(t *testing.T) {
 				ComposeProject: "myapp",
 				CheckedAt:      checkedAt,
 				State:          "running",
-				Session:        &baseline,
+				Session:        &defaultSession,
 				Head: &model.HeadStatus{
-					Session:   baseline,
+					Session:   defaultSession,
 					Savepoint: model.SavepointRef{ID: savepointID, Name: "before-migration"},
 					Operation: model.HeadOperationCreate,
 					At:        checkedAt.Add(-5 * time.Minute),
@@ -97,7 +97,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 			status: func() model.ComposeProjectStatus {
 				status := newRunningStatus()
 				status.Head = &model.HeadStatus{
-					Session:   baseline,
+					Session:   defaultSession,
 					Savepoint: model.SavepointRef{ID: safetyID},
 					Operation: model.HeadOperationCreate,
 					At:        checkedAt.Add(-5 * time.Minute),
@@ -110,7 +110,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 			status: func() model.ComposeProjectStatus {
 				status := newRunningStatus()
 				status.Head = &model.HeadStatus{
-					Session:   baseline,
+					Session:   defaultSession,
 					Savepoint: model.SavepointRef{ID: savepointID, Name: "before-migration"},
 					Operation: model.HeadOperationRollback,
 					At:        deployedAt,
@@ -124,7 +124,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 				ComposeProject: "myapp",
 				CheckedAt:      checkedAt,
 				State:          "absent",
-				Session:        &baseline,
+				Session:        &defaultSession,
 				Detail:         fakeDetail{table: model.Table{Columns: statusColumns}},
 			},
 		},
@@ -134,7 +134,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 				status := newRunningStatus()
 				status.State = model.StatusStateRollbackPending
 				status.RollbackInFlight = &model.RollbackInFlight{
-					Phase: model.InflightRestoring, Session: baselineSession, Target: savepointID, Safety: safetyID,
+					Phase: model.InflightRestoring, Session: defaultSessionID, Target: savepointID, Safety: safetyID,
 					At: checkedAt.Add(-3 * time.Minute), Recover: safetyID,
 				}
 				status.Notices = []model.Notice{{
@@ -182,7 +182,7 @@ func TestPrinter_Print_Status(t *testing.T) {
 				status.Session = &model.SessionRef{ID: sessionID, Name: "feat"}
 				status.Notices = []model.Notice{{
 					Code: model.NoticeCodeOtherSession,
-					Message: "running savepoint before-migration (" + savepointID.String() + ") of session baseline; " +
+					Message: "running savepoint before-migration (" + savepointID.String() + ") of session default; " +
 						"arcave commands act on session feat",
 				}}
 				return status
@@ -233,10 +233,10 @@ func newRunningStatus() model.ComposeProjectStatus {
 		ComposeProject: "myapp",
 		CheckedAt:      checkedAt,
 		State:          "running",
-		Session:        &baseline,
+		Session:        &defaultSession,
 		Deployment: &model.DeploymentStatus{
 			DeployedAt: deployedAt,
-			Session:    model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
+			Session:    model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName},
 			Savepoint: &model.DeployedSavepointStatus{
 				DeployedSavepoint: model.DeployedSavepoint{
 					ID:        savepointID,

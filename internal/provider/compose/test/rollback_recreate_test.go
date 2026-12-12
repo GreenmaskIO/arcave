@@ -269,17 +269,17 @@ func newRecreateEnv(t *testing.T) *recreateEnv {
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
 	}
-	store, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), baselineSession, model.DockerComposeProjectName(project))
+	store, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), defaultSessionID, model.DockerComposeProjectName(project))
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
-		Session:              baselineSession,
-		Sessions:             openBaselineSessions(t, storage, projectRoot, arcaveProject),
+		Session:              defaultSessionID,
+		Sessions:             openDefaultSessions(t, storage, projectRoot, arcaveProject),
 		Savepoints:           compose.NewStoreSavepoints(store),
 		Store:                store,
 		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
 		ComposeProject:       model.DockerComposeProjectName(project),
-		SessionLocker:        newStoreLocker(store, baselineSession),
+		SessionLocker:        newStoreLocker(store, defaultSessionID),
 		WriteAdmission:       newPlainAdmission(store),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),

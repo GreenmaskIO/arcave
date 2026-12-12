@@ -47,7 +47,7 @@ sessions/<session>.lock.json                   the session's lock, while a comma
 
 The lock lies beside the session's directory, not in it, and exists only while a command works in the session; see [One session at a time across hosts](guarantees.md#one-session-at-a-time-across-hosts).
 
-A session directory without `session.json` is not a session: no `--session` finds it, and only `session list --all` shows it, with the status its `heartbeat.json` gives. The default session `baseline` is a session like any other, record included; the first `savepoint create` in it creates it. See [Sessions](../concepts/sessions.md).
+A session directory without `session.json` is not a session: no `--session` finds it, and only `session list --all` shows it, with the status its `heartbeat.json` gives. The default session `default` is a session like any other, record included; the first `savepoint create` in it creates it. See [Sessions](../concepts/sessions.md).
 
 ## Inside a compose project's store root
 

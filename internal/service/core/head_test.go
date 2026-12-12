@@ -100,7 +100,7 @@ func TestService_readParent(t *testing.T) {
 		{name: "another arcave project's marker", marker: new(newStandingHead("another-arcave", record))},
 		{name: "a marker that does not read", markerErr: errHead, wantWarned: []string{wantHeadUnreadable}},
 		{name: "a marker of a session this store does not hold", marker: &ownHead,
-			wantWarned: []string{"the head marker names savepoint " + record.Name + " of session baseline, " +
+			wantWarned: []string{"the head marker names savepoint " + record.Name + " of session default, " +
 				"which this arcave project's store does not hold: the savepoint records no parent"}},
 		{name: "sessions that do not read", marker: &ownHead, loadErr: errLoad,
 			wantWarned: []string{"the head marker's session could not be read, so the savepoint records no parent: " +
@@ -117,10 +117,10 @@ func TestService_readParent(t *testing.T) {
 				head.On("Get", mock.Anything).Return(nil, false, tt.markerErr).Once()
 			}
 			if tt.marker != nil && tt.marker.ArcaveProject == demoArcaveProject {
-				sessions.On("LoadSession", mock.Anything, baselineSession).
-					Return(model.Session{ID: baselineSession, Name: model.DefaultSessionName}, tt.loaded, tt.loadErr).Once()
+				sessions.On("LoadSession", mock.Anything, defaultSessionID).
+					Return(model.Session{ID: defaultSessionID, Name: model.DefaultSessionName}, tt.loaded, tt.loadErr).Once()
 			}
-			svc := New(Deps{Session: baselineSession, Sessions: sessions, Head: head, ArcaveProject: demoArcaveProject})
+			svc := New(Deps{Session: defaultSessionID, Sessions: sessions, Head: head, ArcaveProject: demoArcaveProject})
 			recorder := &warnRecorder{}
 
 			// Act
@@ -296,7 +296,7 @@ func TestService_beginReplacement_AHeadMarkerNotClearedIsAWarning(t *testing.T) 
 		head.On("Clear", mock.Anything).Return(errHead).Once(),
 		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(nil).Once(),
 	)
-	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
 	recorder := &warnRecorder{}
 
 	// Act
@@ -388,7 +388,7 @@ func TestService_beginReplacement_AnInflightMarkerNotWritten(t *testing.T) {
 		head.On("Clear", mock.Anything).Return(nil).Once(),
 		inflight.On("Put", mock.Anything, isInflightMarker(demoRecord().ID, model.InflightRecreating)).Return(errInflight).Once(),
 	)
-	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Head: head, Inflight: inflight, ComposeProject: demoProject})
 
 	// Act
 	err := svc.beginReplacement(context.Background(), model.InflightRecreating, demoRecord().ID, "")
@@ -413,7 +413,7 @@ func TestService_headMarker_OutlivesAnInterrupt(t *testing.T) {
 		inflight.On("Put", isLive, isInflightMarker(record.ID, model.InflightRecreating)).Return(nil).Once(),
 		head.On("Put", isLive, isHeadMarker(model.HeadOperationRollback, record)).Return(nil).Once(),
 	)
-	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Head: head, Inflight: inflight, ArcaveProject: demoArcaveProject, ComposeProject: demoProject})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Head: head, Inflight: inflight, ArcaveProject: demoArcaveProject, ComposeProject: demoProject})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

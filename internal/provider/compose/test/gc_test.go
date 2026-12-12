@@ -58,23 +58,23 @@ func TestGC_DeletesOnlyTheDead(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
-	baseline := env.in(t, baselineSession)
-	replica := baseline.replicas(t)[0]
-	baseline.write(t, replica, "first")
-	first, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "first"})
+	defaultSession := env.in(t, defaultSessionID)
+	replica := defaultSession.replicas(t)[0]
+	defaultSession.write(t, replica, "first")
+	first, err := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "first"})
 	require.NoError(t, err)
-	baseline.write(t, replica, "second")
-	second, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "second"})
+	defaultSession.write(t, replica, "second")
+	second, err := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "second"})
 	require.NoError(t, err)
 	// Two rollbacks: the first's tag is left behind unused once the second runs.
-	olderUndo, err := baseline.svc.Rollback(env.ctx, model.RollbackRequest{ID: &first.ID})
+	olderUndo, err := defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{ID: &first.ID})
 	require.NoError(t, err)
-	newestUndo, err := baseline.svc.Rollback(env.ctx, model.RollbackRequest{ID: &second.ID})
+	newestUndo, err := defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{ID: &second.ID})
 	require.NoError(t, err)
-	_, err = baseline.svc.RemoveSavepoints(env.ctx, model.RemoveRequest{Refs: []string{first.ID.String()}})
+	_, err = defaultSession.svc.RemoveSavepoints(env.ctx, model.RemoveRequest{Refs: []string{first.ID.String()}})
 	require.NoError(t, err)
 
-	composeDir := filepath.Join(env.sessionDir(baselineSession), "compose", env.project)
+	composeDir := filepath.Join(env.sessionDir(defaultSessionID), "compose", env.project)
 	// A fresh tree with no heartbeat and one whose heartbeat reads in progress: both are dead.
 	deadTree, staleTree := model.NewSavepointID(), model.NewSavepointID()
 	plant(t, filepath.Join(composeDir, deadTree.String(), "volume-named-x", "data.tar"), "partial capture")
@@ -83,7 +83,7 @@ func TestGC_DeletesOnlyTheDead(t *testing.T) {
 	// An upstream image no record names, whose manifest alone lists a blob.
 	orphanImage, orphanBlob := plantUnreferencedImage(t, composeDir)
 
-	svc := env.newGarbageCollector(t, baselineSession, baseline.engine())
+	svc := env.newGarbageCollector(t, defaultSessionID, defaultSession.engine())
 	// Each image and blob op names a file the store holds, at its size.
 	preview, err := svc.GarbageCollect(env.ctx, model.GarbageCollectRequest{DryRun: true})
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestGC_DeletesOnlyTheDead(t *testing.T) {
 			assert.Empty(t, report.Deletion.Failed)
 			assert.Len(t, report.Deletion.Deleted, report.Summary.Found)
 			for _, tag := range tags {
-				exists, err := baseline.engine().ImageRefExists(env.ctx, tag)
+				exists, err := defaultSession.engine().ImageRefExists(env.ctx, tag)
 				require.NoError(t, err)
 				assert.False(t, exists, "%s is untagged", tag)
 			}
@@ -185,17 +185,17 @@ func TestGC_DeletesOnlyTheDead(t *testing.T) {
 	}
 
 	// The safety snapshot that stayed is whole: it holds what the second rollback overwrote.
-	_, err = baseline.svc.Rollback(env.ctx, model.RollbackRequest{ID: &newestUndo.SafetySnapshot})
+	_, err = defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{ID: &newestUndo.SafetySnapshot})
 	require.NoError(t, err, "nothing a retained safety snapshot needs was deleted")
-	assert.Equal(t, "first", baseline.read(t, baseline.replicas(t)[0], daemontest.VolumeMarker))
-	assert.Equal(t, "first", baseline.read(t, baseline.replicas(t)[0], daemontest.LayerMarker))
+	assert.Equal(t, "first", defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.VolumeMarker))
+	assert.Equal(t, "first", defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.LayerMarker))
 
 	// The surviving savepoint is whole.
-	baseline.write(t, baseline.replicas(t)[0], "drifted")
-	_, err = baseline.svc.Rollback(env.ctx, model.RollbackRequest{ID: &second.ID})
+	defaultSession.write(t, defaultSession.replicas(t)[0], "drifted")
+	_, err = defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{ID: &second.ID})
 	require.NoError(t, err, "nothing a live savepoint needs was deleted")
-	assert.Equal(t, "second", baseline.read(t, baseline.replicas(t)[0], daemontest.VolumeMarker))
-	assert.Equal(t, "second", baseline.read(t, baseline.replicas(t)[0], daemontest.LayerMarker))
+	assert.Equal(t, "second", defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.VolumeMarker))
+	assert.Equal(t, "second", defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.LayerMarker))
 }
 
 // plantUnreferencedImage stores, under composeDir, an upstream image no record names whose intact
@@ -250,7 +250,7 @@ func TestGC_DryRun_StaysInItsSession(t *testing.T) {
 	require.NoError(t, err)
 	deadTree := model.NewSavepointID()
 	plant(t, filepath.Join(env.sessionDir(feat.ID), "compose", env.project, deadTree.String(), "x"), "partial")
-	baselineSvc := env.newGarbageCollector(t, baselineSession, nil)
+	defaultSvc := env.newGarbageCollector(t, defaultSessionID, nil)
 	featSvc := env.newGarbageCollector(t, feat.ID, nil)
 
 	// Act
@@ -258,14 +258,14 @@ func TestGC_DryRun_StaysInItsSession(t *testing.T) {
 		DryRun:    true,
 		DataKinds: []model.GarbageDataKind{composemodel.GarbageDataKindSavepointData},
 	}
-	baseline, baselineErr := baselineSvc.GarbageCollect(env.ctx, request)
+	defaultSession, defaultErr := defaultSvc.GarbageCollect(env.ctx, request)
 	inFeat, featErr := featSvc.GarbageCollect(env.ctx, request)
 
 	// Assert
-	require.NoError(t, baselineErr)
+	require.NoError(t, defaultErr)
 	require.NoError(t, featErr)
-	assert.Equal(t, baselineSession, baseline.Session)
-	assert.Zero(t, baseline.Total.Found, "feat's dead tree is not baseline's")
+	assert.Equal(t, defaultSessionID, defaultSession.Session)
+	assert.Zero(t, defaultSession.Total.Found, "feat's dead tree is not default's")
 	assert.Equal(t, []string{deadTree.String()}, targetsOf(opsByKind(inFeat)[composemodel.GarbageDataKindSavepointData]))
 }
 
@@ -327,7 +327,7 @@ func TestGC_DryRun_ForgetsTheSnapshotsOfADeadSavepoint(t *testing.T) {
 	t.Cleanup(func() { _ = root.Close() })
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(env.arcaveProject))
 	require.NoError(t, err)
-	svc := newGC(t, env.arcaveProject, arcaveProjectStore, env.projectRoot, baselineSession, newCDCGarbage(t, env))
+	svc := newGC(t, env.arcaveProject, arcaveProjectStore, env.projectRoot, defaultSessionID, newCDCGarbage(t, env))
 
 	// Act
 	result, err := svc.GarbageCollect(env.ctx, model.GarbageCollectRequest{
@@ -449,7 +449,7 @@ var resticKinds = []model.GarbageDataKind{composemodel.GarbageDataKindDeduplicat
 func newCDCGarbageCollector(t *testing.T, env *cdcEnv) *gc.GarbageCollector {
 	t.Helper()
 	arcaveProjectStore := env.arcaveProjectStore(t)
-	return newGC(t, env.arcaveProject, arcaveProjectStore, env.projectRoot, baselineSession, newCDCGarbage(t, env))
+	return newGC(t, env.arcaveProject, arcaveProjectStore, env.projectRoot, defaultSessionID, newCDCGarbage(t, env))
 }
 
 // newCDCGarbage is what a gc of env finds its garbage with, its restic repositories served over

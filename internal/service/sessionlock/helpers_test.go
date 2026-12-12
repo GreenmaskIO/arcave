@@ -40,7 +40,7 @@ const (
 )
 
 var (
-	testSession = baselineSession
+	testSession = defaultSessionID
 	testRunner  = heartbeat.RunnerInfo{Host: "box", PID: 42, ArcaveVersion: "dev"}
 	testStart   = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 	errStore    = errors.New("store hiccup")
@@ -159,5 +159,5 @@ func ownLock(revision int64) model.SessionLockRecord {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

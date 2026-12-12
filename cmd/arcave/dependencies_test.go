@@ -116,7 +116,7 @@ func TestOpenSavepointStoreService(t *testing.T) {
 	assert.False(t, exists, "the tree goes with the record")
 }
 
-// The default session not created yet is refused, or created as session create baseline creates
+// The default session not created yet is refused, or created as session create default creates
 // it, which a second open finds.
 func TestOpenSessionScope(t *testing.T) {
 	tests := []struct {
@@ -221,13 +221,13 @@ func (m *mockScopeSessions) CreateSession(ctx context.Context, req model.CreateS
 // is found.
 func TestResolveScopeSession_CreatedByAnother(t *testing.T) {
 	// Arrange
-	baseline := model.Session{ID: model.NewSessionID(), Name: model.DefaultSessionName}
+	defaultSession := model.Session{ID: model.NewSessionID(), Name: model.DefaultSessionName}
 	sessions := &mockScopeSessions{}
 	mock.InOrder(
 		sessions.On("ResolveSession", mock.Anything, "").Return(model.Session{}, model.ErrDefaultSessionAbsent).Once(),
 		sessions.On("CreateSession", mock.Anything, model.CreateSessionRequest{Name: model.DefaultSessionName}).
 			Return(model.Session{}, model.ErrSessionNameTaken).Once(),
-		sessions.On("ResolveSession", mock.Anything, "").Return(baseline, nil).Once(),
+		sessions.On("ResolveSession", mock.Anything, "").Return(defaultSession, nil).Once(),
 	)
 
 	// Act
@@ -235,7 +235,7 @@ func TestResolveScopeSession_CreatedByAnother(t *testing.T) {
 
 	// Assert
 	require.NoError(t, err)
-	assert.Equal(t, baseline, got)
+	assert.Equal(t, defaultSession, got)
 	sessions.AssertExpectations(t)
 }
 

@@ -144,7 +144,7 @@ func ptrString(s string) *string { return &s }
 
 // defaultSessionRef is the default session as the deployment labels name it.
 var defaultSessionRef = model.SessionRef{
-	ID:   baselineSession,
+	ID:   defaultSessionID,
 	Name: model.DefaultSessionName,
 }
 
@@ -223,18 +223,18 @@ func newLockTestContext() context.Context {
 	return zerolog.Nop().WithContext(context.Background())
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
-// baselineSessions holds baselineSession alone, as a store the first savepoint create wrote it in.
-type baselineSessions struct{}
+// defaultSessions holds defaultSessionID alone, as a store the first savepoint create wrote it in.
+type defaultSessions struct{}
 
-func (baselineSessions) LoadSession(_ context.Context, id model.SessionID) (model.Session, bool, error) {
-	if id != baselineSession {
+func (defaultSessions) LoadSession(_ context.Context, id model.SessionID) (model.Session, bool, error) {
+	if id != defaultSessionID {
 		return model.Session{}, false, nil
 	}
 	return model.Session{
-		ID:   baselineSession,
+		ID:   defaultSessionID,
 		Name: model.DefaultSessionName,
 	}, true, nil
 }

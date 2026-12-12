@@ -29,7 +29,7 @@ One session and its committed savepoints, grouped by compose project: compose pr
     "from": { "session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17" }
   },
   "current_source": { "source": "pointer" },
-  "from": { "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "baseline" },
+  "from": { "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default" },
   "savepoint_count": 1,
   "safety_snapshot_count": 1,
   "compose_projects": [

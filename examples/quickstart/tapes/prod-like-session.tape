@@ -1,5 +1,5 @@
-# Prod-like data, part 3: fork baseline into a session, break the data with a migration, roll back.
-# Recorded by prod-like.record.sh against examples/prod-like-data, v1.0 already saved in baseline.
+# Prod-like data, part 3: fork the default session into a session, break the data with a migration, roll back.
+# Recorded by prod-like.record.sh against examples/prod-like-data, v1.0 already saved in the default session.
 
 Source "common.tape"
 Output "prod-like-session.mp4"
@@ -17,7 +17,7 @@ Type "arcave down --force"
 Enter
 Wait+Screen /Took down/
 Wait
-Type "arcave session create --from=baseline --name=feat/search-hints"
+Type "arcave session create --from=default --name=feat/search-hints"
 Enter
 Wait+Screen /Session feat/
 Wait

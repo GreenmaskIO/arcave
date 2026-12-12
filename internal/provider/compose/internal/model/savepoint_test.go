@@ -137,7 +137,7 @@ func TestNewSavepointRecord(t *testing.T) {
 			Labels:                map[string]string{model.SavepointLabelSafetySnapshot: model.SavepointLabelSafetySnapshotValue},
 			TakenBeforeRollbackTo: &model.SavepointRef{ID: "019e843e-1650-7000-8000-000000000001", Name: "v1"},
 			Parent: &model.SavepointParent{
-				Session: model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName},
+				Session: model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName},
 				ID:      "019e843e-1650-7000-8000-000000000002",
 				Name:    "v2",
 			},

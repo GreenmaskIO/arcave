@@ -139,7 +139,7 @@ rm -rf .arcave
 
 ```text title="stdout"
 Took down myapp
-  deployed  before-migration (01a251f8-3016-7b3e-9be2-8497675d6c95) · session baseline
+  deployed  before-migration (01a251f8-3016-7b3e-9be2-8497675d6c95) · session default
   dropped   1 container, 1 volume, 1 network
   layers    1 tag removed
 ```

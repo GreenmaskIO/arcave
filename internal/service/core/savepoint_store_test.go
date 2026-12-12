@@ -63,8 +63,8 @@ func TestService_ListSavepoints(t *testing.T) {
 			repo.On("List", mock.Anything).Return([]model.Savepoint{demoRecord(), demoSafetySnapshot()}, nil).Once()
 			// No daemon collaborator at all: savepoint list runs where no daemon does.
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},
@@ -96,8 +96,8 @@ func TestService_RemoveSavepoints(t *testing.T) {
 
 	// No daemon collaborator at all: savepoint remove runs where no daemon does.
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ArcaveProject:        demoArcaveProject,
 		SessionLocker:        fakeSessionLocker{},
 		ComposeProjectLocker: fakeComposeProjectLocker{},
@@ -159,8 +159,8 @@ func TestService_RemoveSavepoints_SafetySnapshotVisibility(t *testing.T) {
 			repo := &mockSavepoints{}
 			repo.On("List", mock.Anything).Return([]model.Savepoint{record, backup}, nil).Once()
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},
@@ -191,8 +191,8 @@ func TestService_RemoveSavepoints_DeleteFailureNamesTheOrphan(t *testing.T) {
 	repo.On("Remove", mock.Anything, record.ID).Return(errors.New("remove boom")).Once()
 
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ArcaveProject:        demoArcaveProject,
 		SessionLocker:        fakeSessionLocker{},
 		ComposeProjectLocker: fakeComposeProjectLocker{},
@@ -221,8 +221,8 @@ func TestService_RemoveSavepoints_DryRun(t *testing.T) {
 	locker := &mockLocker{}
 
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ArcaveProject:        demoArcaveProject,
 		SessionLocker:        fakeSessionLocker{},
 		ComposeProjectLocker: fakeComposeProjectLocker{},
@@ -443,8 +443,8 @@ func TestService_parseRetentionCutoffs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				SessionLocker:        fakeSessionLocker{},
 				ComposeProjectLocker: fakeComposeProjectLocker{},

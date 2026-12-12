@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # arcave session create
 
-Opens a new line of savepoints. Without `--from` it is empty. With `--from`, it is a copy of that session: every compose project, every savepoint and the data they name. The copy keeps each savepoint's id and name, so `v1.0` in `baseline` is `v1.0` in the new session too.
+Opens a new line of savepoints. Without `--from` it is empty. With `--from`, it is a copy of that session: every compose project, every savepoint and the data they name. The copy keeps each savepoint's id and name, so `v1.0` in `default` is `v1.0` in the new session too.
 
 ```text title="Synopsis"
 arcave session create [--name <name>] [--from <session>]
@@ -20,7 +20,7 @@ arcave session create [--name <name>] [--from <session>]
 | Flag | Default | Description |
 |---|---|---|
 | `--name` | — | The session's name. What you address it by; the id is assigned either way. |
-| `--from` | — | The session to copy, by name or id; `current` for the session you work in, `latest` for the newest. `baseline` is a session like any other, there to copy once the first `savepoint create` has created it. |
+| `--from` | — | The session to copy, by name or id; `current` for the session you work in, `latest` for the newest. `default` is a session like any other, there to copy once the first `savepoint create` has created it. |
 
 Global flags apply — see [the CLI reference](index.md#global-flags).
 
@@ -37,7 +37,7 @@ Global flags apply — see [the CLI reference](index.md#global-flags).
 ## Output
 
 ```shell
-arcave session create --name feat/add-new-table --from baseline
+arcave session create --name feat/add-new-table --from default
 ```
 
 <Tabs groupId="output">

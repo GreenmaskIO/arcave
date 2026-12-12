@@ -109,7 +109,7 @@ func TestSession_BeforeTheFirstSavepoint(t *testing.T) {
 	// Assert
 	assert.Empty(t, savepoints)
 	assert.Empty(t, sessions)
-	assert.Equal(t, "Session baseline (not created yet) · current (default session)\n", current)
+	assert.Equal(t, "Session default (not created yet) · current (default session)\n", current)
 	assert.Contains(t, rollback, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")
 	assert.Contains(t, removedSavepoint, model.ErrDefaultSessionAbsent.Error())
 	assert.Contains(t, down, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")

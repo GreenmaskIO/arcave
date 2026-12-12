@@ -51,7 +51,7 @@ docker compose exec -T db psql -U musicbrainz \
 
 ```shell
 arcave -p musicbrainz-dev down      # add --session <name> for the session it runs from
-arcave session remove <name> && arcave session remove --force baseline
+arcave session remove <name> && arcave session remove --force default
 cd ../source && docker compose down -v
 ```
 

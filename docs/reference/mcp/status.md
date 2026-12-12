@@ -32,11 +32,11 @@ returns, as structured content:
   "compose_project": "myapp",
   "checked_at": "2026-11-07T17:14:00Z",
   "state": "degraded",
-  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+  "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
   "deployment": {
     "deployed_at": "2026-11-07T14:02:11Z",
     "arcave_project": "myapp",
-    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "baseline" },
+    "session": { "id": "019e83f0-2b10-7000-8000-000000000000", "name": "default" },
     "savepoint": {
       "id": "019e843e-1650-7000-8000-000000000000",
       "name": "before-migration",
@@ -61,7 +61,7 @@ returns, as structured content:
 | `compose_project` | string | The compose project asked about. |
 | `checked_at` | string | When the daemon was read, RFC 3339; every age is counted from it. |
 | `state` | string | One word for the environment: `rollback-pending` while an inflight marker names the compose project, else the provider's word. The compose provider's (`running`, `starting`, `degraded`, `stopped`, `absent`) are in [States](../../providers/compose/output.md#states). An unhealthy project is no error. |
-| `session` | object or null | The session the user works in, `{id, name}` — only `name` while `baseline` is not created yet; `null` when it could not be resolved. |
+| `session` | object or null | The session the user works in, `{id, name}` — only `name` while `default` is not created yet; `null` when it could not be resolved. |
 | `deployment` | object or null | What arcave deployed; `null` when nothing it deployed runs. |
 | `deployment.deployed_at`, `deployment.arcave_project`, `deployment.session` | | When it was deployed, the arcave project whose store holds the savepoint, and the session it was rolled back from. Read off the daemon. |
 | `deployment.savepoint` | object | `id`, `created_at`, `safety_snapshot`, and `name` unless it has none (a safety snapshot never has), read off the daemon; `description`, from the record, only when `record` is `found`. |

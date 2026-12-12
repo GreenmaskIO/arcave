@@ -51,8 +51,8 @@ func newStagedServiceOnDaemon(
 ) *Service {
 	t.Helper()
 	return New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		Store:                newDirStore(t),
 		Savepoints:           savepoints,
 		ProjectLocker:        locker,
@@ -77,7 +77,7 @@ func isInflightMarker(target model.SavepointID, phase model.InflightPhase) any {
 func isInflightMarkerOf(target model.SavepointID, phase model.InflightPhase, safety model.SavepointID) any {
 	return mock.MatchedBy(func(marker model.InflightMarker) bool {
 		return marker.Target == target && marker.Phase == phase && marker.Safety == safety &&
-			marker.Session == baselineSession && marker.ComposeProject == demoProject
+			marker.Session == defaultSessionID && marker.ComposeProject == demoProject
 	})
 }
 
@@ -86,7 +86,7 @@ func isInflightMarkerOf(target model.SavepointID, phase model.InflightPhase, saf
 func newRecoveredMarker(id model.SavepointID, phase model.InflightPhase, toSafety bool) model.InflightMarker {
 	marker := model.InflightMarker{
 		Phase:          phase,
-		Session:        baselineSession,
+		Session:        defaultSessionID,
 		ComposeProject: demoProject,
 		Target:         id,
 		At:             time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC),
@@ -187,8 +187,8 @@ func TestService_Rollback_RefusesAMissingSavepointBeforeTheLocks(t *testing.T) {
 			savepoints.On("List", mock.Anything).Return([]model.Savepoint{demoRecord()}, nil).Once()
 			projectLocker, sessionLocker := &mockLocker{}, &mockSessionLocker{}
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				Savepoints:           savepoints,
 				ProjectLocker:        projectLocker,
@@ -211,7 +211,7 @@ func TestService_Rollback_RefusesAMissingSavepointBeforeTheLocks(t *testing.T) {
 func TestService_Rollback_RefusesNoArcaveProject(t *testing.T) {
 	// Arrange
 	locker := &mockSessionLocker{}
-	svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, SessionLocker: locker})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, SessionLocker: locker})
 
 	// Act
 	_, err := svc.Rollback(context.Background(), model.RollbackRequest{
@@ -581,7 +581,7 @@ func TestService_takeSafetySnapshot(t *testing.T) {
 				id    model.SavepointID
 				store = newDirStore(t)
 			)
-			svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Store: store})
+			svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Store: store})
 			stages := newMockStages(false)
 			grantedLock := &mockGrantedSessionLock{}
 			// The hold runs inside the heartbeat: its tree holds exactly one object then.

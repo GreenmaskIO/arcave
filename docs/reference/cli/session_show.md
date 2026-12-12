@@ -32,7 +32,7 @@ arcave session show feat/add-new-table
 Session feat/add-new-table · 019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31 · current
   Created    2026-10-10 12:00 (2h 05m ago)
   From       019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17
-             baseline
+             default
   Savepoints 3 (+1 safety)
 
 blog
@@ -56,7 +56,7 @@ shop
   "session": {"id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31", "name": "feat/add-new-table",
               "created_at": "2026-10-10T12:00:00Z", "from": {"session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17"}},
   "current_source": {"source": "pointer"},
-  "from": {"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "baseline"},
+  "from": {"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default"},
   "savepoint_count": 3,
   "safety_snapshot_count": 1,
   "compose_projects": [

@@ -35,7 +35,7 @@ import (
 
 // demoSession is the session a drop test runs in, demoOtherSession another.
 var (
-	demoSession      = model.SessionRef{ID: baselineSession, Name: model.DefaultSessionName}
+	demoSession      = model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName}
 	demoOtherSession = model.SessionRef{ID: model.SessionID(uuid.MustParse("7d1e3b2a-4c5f-4a6e-8b9d-0e1f2a3b4c5d")), Name: "feat"}
 )
 
@@ -365,5 +365,5 @@ func TestSurveyed_PrepareSavepoint_RefusesAnOldDaemon(t *testing.T) {
 	require.ErrorIs(t, err, composemodel.ErrUnsupportedDaemon)
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

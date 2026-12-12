@@ -35,7 +35,7 @@ import (
 func demoMarker(phase model.InflightPhase) model.InflightMarker {
 	return model.InflightMarker{
 		Phase:          phase,
-		Session:        baselineSession,
+		Session:        defaultSessionID,
 		ComposeProject: demoProject,
 		Target:         demoRecord().ID,
 		Safety:         demoSafetySnapshot().ID,
@@ -108,8 +108,8 @@ func TestService_locked(t *testing.T) {
 			)
 			mock.InOrder(calls...)
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				ProjectLocker:        locker,
 				WriteAdmission:       admission,
@@ -234,8 +234,8 @@ func TestService_lockedOnDaemon(t *testing.T) {
 			)
 			mock.InOrder(calls...)
 			svc := New(Deps{
-				Session:              baselineSession,
-				Sessions:             baselineSessions{},
+				Session:              defaultSessionID,
+				Sessions:             defaultSessions{},
 				ArcaveProject:        demoArcaveProject,
 				ProjectLocker:        locker,
 				WriteAdmission:       admission,
@@ -274,8 +274,8 @@ func TestService_locked_AWriteRefused(t *testing.T) {
 		locker.On("Release").Return(nil).Once(),
 	)
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ArcaveProject:        demoArcaveProject,
 		ProjectLocker:        locker,
 		WriteAdmission:       admission,
@@ -370,15 +370,15 @@ func TestService_requireNoInflight(t *testing.T) {
 	}{
 		{name: "safety snapshot in the marker's session", marker: marker, session: demoSession,
 			restoring: marker.Safety, wantPass: true},
-		{name: "safety snapshot id in another session", marker: marker, session: baselineSession,
+		{name: "safety snapshot id in another session", marker: marker, session: defaultSessionID,
 			restoring: marker.Safety},
 		{name: "cold-start target in the marker's session", marker: coldMarker, session: demoSession,
 			restoring: coldMarker.Target, wantPass: true},
-		{name: "cold-start target id in another session", marker: coldMarker, session: baselineSession,
+		{name: "cold-start target id in another session", marker: coldMarker, session: defaultSessionID,
 			restoring: coldMarker.Target},
 		{name: "any savepoint under a marker naming no safety snapshot", marker: coldMarker, session: demoSession,
 			restoring: marker.Safety, wantPass: true},
-		{name: "any savepoint in another session", marker: coldMarker, session: baselineSession,
+		{name: "any savepoint in another session", marker: coldMarker, session: defaultSessionID,
 			restoring: marker.Safety},
 		{name: "any other workflow under a marker naming no safety snapshot", marker: coldMarker, session: demoSession},
 		{name: "any other workflow", marker: marker, session: demoSession},
@@ -392,7 +392,7 @@ func TestService_requireNoInflight(t *testing.T) {
 			// Arrange
 			inflight := &fakeInflight{}
 			require.NoError(t, inflight.Put(context.Background(), tt.marker))
-			svc := New(Deps{Sessions: baselineSessions{}, SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, Inflight: inflight, Head: &fakeHead{}, Session: tt.session, ComposeProject: demoProject})
+			svc := New(Deps{Sessions: defaultSessions{}, SessionLocker: fakeSessionLocker{}, ComposeProjectLocker: fakeComposeProjectLocker{}, Inflight: inflight, Head: &fakeHead{}, Session: tt.session, ComposeProject: demoProject})
 			ctx := zerolog.Nop().WithContext(context.Background())
 
 			// Act
@@ -421,8 +421,8 @@ func TestService_CreateSavepoint_RefusedWhileInflight(t *testing.T) {
 	savepoints := &mockSavepoints{}
 	stages := newMockStages(false)
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		Store:                newDirStore(t),
 		ArcaveProject:        demoArcaveProject,
 		SessionLocker:        fakeSessionLocker{},
@@ -531,7 +531,7 @@ func TestService_Rollback_MarkerWithoutSafetySnapshot(t *testing.T) {
 			savepoints, locker := demoResolution(record)
 			inflight := &fakeInflight{}
 			require.NoError(t, inflight.Put(context.Background(), model.InflightMarker{
-				Phase: model.InflightRestoring, Session: baselineSession, ComposeProject: demoProject, Target: tt.target,
+				Phase: model.InflightRestoring, Session: defaultSessionID, ComposeProject: demoProject, Target: tt.target,
 				At: time.Date(2026, 10, 8, 10, 0, 0, 0, time.UTC),
 			}))
 			// A recovery takes no safety snapshot: nothing is planned or held.
@@ -592,8 +592,8 @@ func TestService_CreateSavepoint_RefusedWhileSessionLocked(t *testing.T) {
 	mock.InOrder(acquire, lock, release)
 	stages := newMockStages(false)
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		Store:                newDirStore(t),
 		ArcaveProject:        demoArcaveProject,
 		ProjectLocker:        locker,
@@ -630,8 +630,8 @@ func TestService_RemoveSavepoints_LostLockRemovesNothing(t *testing.T) {
 	unlock := grantedLock.On("Unlock", mock.Anything).Return(nil).Once()
 	mock.InOrder(lock, list, verify, unlock)
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		WriteAdmission:       fakeWriteAdmission{},
 		ArcaveProject:        demoArcaveProject,
 		ProjectLocker:        locker,
@@ -657,7 +657,7 @@ func TestSavepointStoreService_ListSavepoints_AdmitsNoWrite(t *testing.T) {
 	admission := &mockWriteAdmission{}
 	repo := &mockSavepoints{}
 	repo.On("List", mock.Anything).Return([]model.Savepoint{}, nil).Once()
-	svc := NewSavepointStoreService(SavepointStoreDeps{Session: baselineSession, Sessions: baselineSessions{}, Savepoints: repo, WriteAdmission: admission})
+	svc := NewSavepointStoreService(SavepointStoreDeps{Session: defaultSessionID, Sessions: defaultSessions{}, Savepoints: repo, WriteAdmission: admission})
 
 	// Act
 	_, err := svc.ListSavepoints(newLockTestContext(), model.ListRequest{Sort: model.SortDesc})

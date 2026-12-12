@@ -34,7 +34,7 @@ The `session_*` tools reach no Docker daemon and take no `compose_project`: a [s
 
 ## Which session a call works in
 
-Each savepoint and environment tool takes an optional `session`, by name or id, for that call only. Without it, the call works in the session the server was pinned to with `--session` or `ARCAVE_SESSION`, else in the current session (`.arcave/current_session`, shared with your own shell), else in `baseline`. `baseline` is created by the first `savepoint_create` in it; until then `savepoint_list` returns none, and `rollback`, `up`, `down`, `savepoint_remove` and `gc` are refused: `no savepoint has been taken in the default session yet; take one with savepoint_create`. See [`arcave mcp`](../cli/mcp.md#sessions).
+Each savepoint and environment tool takes an optional `session`, by name or id, for that call only. Without it, the call works in the session the server was pinned to with `--session` or `ARCAVE_SESSION`, else in the current session (`.arcave/current_session`, shared with your own shell), else in `default`. `default` is created by the first `savepoint_create` in it; until then `savepoint_list` returns none, and `rollback`, `up`, `down`, `savepoint_remove` and `gc` are refused: `no savepoint has been taken in the default session yet; take one with savepoint_create`. See [`arcave mcp`](../cli/mcp.md#sessions).
 
 ## Where the tools differ from the CLI
 

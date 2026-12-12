@@ -126,8 +126,8 @@ func TestService_CreateSavepoint_CapturesUnderTheSessionLock(t *testing.T) {
 		stages.expectRelease(0, nil),
 	)
 	svc := New(Deps{
-		Session:              baselineSession,
-		Sessions:             baselineSessions{},
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		Store:                newDirStore(t),
 		ArcaveProject:        demoArcaveProject,
 		SessionLocker:        sessionLocker,
@@ -398,7 +398,7 @@ func TestCaptureHeld(t *testing.T) {
 			}
 			req := provider.CaptureRequest{ID: committed.ID, Name: "sp", InResult: true}
 			store := newDirStore(t)
-			svc := New(Deps{Session: baselineSession, Sessions: baselineSessions{}, Store: store, Head: &fakeHead{}})
+			svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Store: store, Head: &fakeHead{}})
 			grantedLock := &mockGrantedSessionLock{}
 			capturer := newMockStages(false)
 			calls := []*mock.Call{capturer.expectHold(tt.holdErr).Run(interruptIf("Hold"))}

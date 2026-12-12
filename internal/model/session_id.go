@@ -26,7 +26,7 @@ type SessionID uuid.UUID
 
 // DefaultSessionName names the default session: the one a command works in unless it
 // names another. The first savepoint create made in it creates it.
-const DefaultSessionName = "baseline"
+const DefaultSessionName = "default"
 
 // NewSessionID returns a fresh UUIDv7.
 func NewSessionID() SessionID {

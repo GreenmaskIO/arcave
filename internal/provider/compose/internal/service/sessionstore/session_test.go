@@ -47,7 +47,7 @@ func newSessionStore(t *testing.T, names ...string) storages.Storager {
 	t.Helper()
 	store := inmemory.New("")
 	for _, name := range names {
-		key := "sessions/" + baselineSession.String() + "/compose/" + name + "/.keep"
+		key := "sessions/" + defaultSessionID.String() + "/compose/" + name + "/.keep"
 		require.NoError(t, store.PutObject(t.Context(), key, strings.NewReader("")))
 	}
 	return store
@@ -75,7 +75,7 @@ func TestSession_Workloads(t *testing.T) {
 			// Arrange
 			session := New(Deps{
 				Store:   newSessionStore(t, tt.names...),
-				Session: baselineSession,
+				Session: defaultSessionID,
 			})
 
 			// Act
@@ -103,7 +103,7 @@ func TestSession_Savepoints(t *testing.T) {
 	var openedAt string
 	session := New(Deps{
 		Store:   newSessionStore(t, "blog", "shop"),
-		Session: baselineSession,
+		Session: defaultSessionID,
 		NewSavepointRecords: func(store storages.Storager) SavepointRecords {
 			openedAt = store.Dirname()
 			return records
@@ -129,7 +129,7 @@ func TestSession_Savepoints_RefusesABadName(t *testing.T) {
 	// Arrange: no records are opened, so a call would panic the test.
 	session := New(Deps{
 		Store:   newSessionStore(t),
-		Session: baselineSession,
+		Session: defaultSessionID,
 	})
 
 	// Act
@@ -157,11 +157,11 @@ func TestSession_FindGarbage(t *testing.T) {
 				finder = &mockGarbageFinder{}
 				want   []provider.Garbage
 				store  = newSessionStore(t)
-				deps   = Deps{Store: store, Session: baselineSession}
+				deps   = Deps{Store: store, Session: defaultSessionID}
 			)
 			if tt.hasFinder {
 				want = []provider.Garbage{nil}
-				finder.On("Find", mock.Anything, store, baselineSession, dataKinds).Return(want).Once()
+				finder.On("Find", mock.Anything, store, defaultSessionID, dataKinds).Return(want).Once()
 				deps.Garbage = finder
 			}
 
@@ -175,5 +175,5 @@ func TestSession_FindGarbage(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

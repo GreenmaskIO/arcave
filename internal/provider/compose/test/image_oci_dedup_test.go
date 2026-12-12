@@ -93,20 +93,20 @@ func newOCIDedupEnv(t *testing.T) *ociDedupEnv {
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
 	}
-	composeProjectStore, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), baselineSession, model.DockerComposeProjectName(project))
+	composeProjectStore, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), defaultSessionID, model.DockerComposeProjectName(project))
 	require.NoError(t, err)
 
 	blobStore, err := composeProjectStore.SubStorage(sharedBlobPrefix, true)
 	require.NoError(t, err)
 
 	svc := core.New(core.Deps{
-		Session:              baselineSession,
-		Sessions:             openBaselineSessions(t, storage, projectRoot, arcaveProject),
+		Session:              defaultSessionID,
+		Sessions:             openDefaultSessions(t, storage, projectRoot, arcaveProject),
 		Savepoints:           compose.NewStoreSavepoints(composeProjectStore),
 		Store:                composeProjectStore,
 		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
 		ComposeProject:       model.DockerComposeProjectName(project),
-		SessionLocker:        newStoreLocker(composeProjectStore, baselineSession),
+		SessionLocker:        newStoreLocker(composeProjectStore, defaultSessionID),
 		WriteAdmission:       newPlainAdmission(composeProjectStore),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),

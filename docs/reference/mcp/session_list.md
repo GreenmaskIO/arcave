@@ -6,7 +6,7 @@ keywords: [arcave MCP, session_list, sessions, AI agent, model context protocol]
 
 # session_list
 
-Lists the arcave project's sessions, newest first. Read-only, and takes no lock. `baseline` is listed once the first `savepoint_create` has created it.
+Lists the arcave project's sessions, newest first. Read-only, and takes no lock. `default` is listed once the first `savepoint_create` has created it.
 
 ## Arguments
 
@@ -38,7 +38,7 @@ Lists the arcave project's sessions, newest first. Read-only, and takes no lock.
     },
     {
       "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17",
-      "name": "baseline",
+      "name": "default",
       "created_at": "2026-10-08T09:30:00Z",
       "status": "ready",
       "savepoint_count": 2,

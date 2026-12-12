@@ -45,23 +45,23 @@ var testSessionLockTiming = sessionlock.Timing{
 
 const testSessionLockSettle = 50 * time.Millisecond
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
-// seedBaseline writes baselineSession's record into arcaveProjectStore, as the first savepoint create
+// seedDefault writes defaultSessionID's record into arcaveProjectStore, as the first savepoint create
 // does, and returns the sessions the store holds.
-func seedBaseline(t *testing.T, arcaveProjectStore storages.Storager) *sessionrepo.Repository {
+func seedDefault(t *testing.T, arcaveProjectStore storages.Storager) *sessionrepo.Repository {
 	t.Helper()
 	sessions := sessionrepo.New(arcaveProjectStore)
 	require.NoError(t, sessions.SaveSession(t.Context(), model.Session{
-		ID:   baselineSession,
+		ID:   defaultSessionID,
 		Name: model.DefaultSessionName,
 	}))
 	return sessions
 }
 
-// openBaselineSessions opens arcaveProject's store under projectRoot and seeds baselineSession in it.
-func openBaselineSessions(
+// openDefaultSessions opens arcaveProject's store under projectRoot and seeds defaultSessionID in it.
+func openDefaultSessions(
 	t *testing.T, storage config.Storage, projectRoot, arcaveProject string,
 ) *sessionrepo.Repository {
 	t.Helper()
@@ -70,7 +70,7 @@ func openBaselineSessions(
 	t.Cleanup(func() { _ = root.Close() })
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(arcaveProject))
 	require.NoError(t, err)
-	return seedBaseline(t, arcaveProjectStore)
+	return seedDefault(t, arcaveProjectStore)
 }
 
 // newSessionLocker is session's lock in the arcave project store, where the DI root keeps it.

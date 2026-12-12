@@ -463,7 +463,7 @@ level=INFO msg="mcp policy: allowed" action=invokeTool server=arcave-orders targ
 
 * **The tools act on the host's Docker.** Through them the agent can also call `down`, `up` with `force`, or `gc`;
   the local `sbx` policy has no rule per tool, so the brief asks it not to. To keep its savepoints apart from yours,
-  create a session for it, `arcave session create --name agent --from baseline`, and pin the server to it:
+  create a session for it, `arcave session create --name agent --from default`, and pin the server to it:
   `--args mcp,--session,agent` (see [`arcave mcp`](../reference/cli/mcp.md#sessions)).
 * **Each savepoint and rollback stops the environment** for seconds. The services in the sandbox lose their
   connections and must reconnect; a service that caches data in memory is restarted after a rollback. While Kafka is
@@ -527,13 +527,13 @@ sbx rm -f orders-agent
 sbx mcp rm -f arcave-orders
 cd ../stateless-services/env
 arcave -p orders-env down --force
-arcave session remove --force baseline
+arcave session remove --force default
 rm -rf ~/orders-service
 ```
 
 `sbx rm` deletes the sandbox with its Docker, its images and its policy rules. `arcave down` removes the environment
 with its volumes and network, `--force` because `docker compose up` deployed it until the first rollback;
-`session remove --force baseline` deletes `baseline` whole, `--force` because with no current session set it is the
+`session remove --force default` deletes the `default` session whole, `--force` because with no current session set it is the
 current one; the next `savepoint create` makes it anew.
 
 ## Related docs

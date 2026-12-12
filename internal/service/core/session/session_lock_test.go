@@ -55,7 +55,7 @@ func TestSessionService_RemoveSession_SessionLock(t *testing.T) {
 			repo := &mockSessionRepo{}
 			// Twice: to resolve the ref, and, with no pointer, to tell the default.
 			repo.On("ListSessions", mock.Anything).
-				Return([]model.Session{baselineSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
+				Return([]model.Session{defaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 			sessionLocker := &mockSessionLocker{}
 			grantedLock := &mockGrantedSessionLock{}
 			sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionRemove).Return(grantedLock, tt.lockErr).Once()
@@ -93,7 +93,7 @@ func TestSessionService_CreateSession_CloneLostLockCommitsNothing(t *testing.T) 
 	repo := &mockSessionRepo{}
 	beats := &mockHeartbeats{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{baselineSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{defaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
 	repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(true, nil).Once()
 	beats.On("Write", mock.Anything, mock.Anything, forkBeatOf(heartbeat.StatusInProgress)).Return(nil).Once()
 	repo.On("CopySession", mock.Anything, otherSession, mock.Anything, []string{heartbeat.FileName}).
@@ -135,7 +135,7 @@ func TestSessionService_CreateSession_CloneOfASourceRemovedMeanwhile(t *testing.
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{baselineSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{defaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
 	sessionLocker := &mockSessionLocker{}
 	grantedLock := &mockGrantedSessionLock{}
 	lock := sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionFork).Return(grantedLock, nil).Once()
@@ -234,11 +234,11 @@ func TestSessionService_withWriteUnlock(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
 
-// baselineSessionRecord is baselineSession's record.
-var baselineSessionRecord = model.Session{
-	ID:   baselineSession,
+// defaultSessionRecord is defaultSessionID's record.
+var defaultSessionRecord = model.Session{
+	ID:   defaultSessionID,
 	Name: model.DefaultSessionName,
 }

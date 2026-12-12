@@ -79,7 +79,7 @@ proving arcave restored both named volumes and the anonymous volume together.
 
 The store is `.arcave/storage/`, and everything this demo writes sits under
 `.arcave/storage/arcave/projects/quickstart/sessions/<session-id>/compose/arcave-demo/`
-— the arcave project (`init` names it after the directory), the `baseline`
+— the arcave project (`init` names it after the directory), the `default`
 session, which the first `savepoint create` made, and the compose project. Below,
 `<root>` stands for that directory.
 

@@ -59,7 +59,7 @@ func TestNewObservedReplica(t *testing.T) {
 			DeployedAt:    time.Date(2026, 11, 7, 14, 2, 11, 0, time.UTC),
 			ArcaveProject: "demo",
 			Session: model.SessionRef{
-				ID:   baselineSession,
+				ID:   defaultSessionID,
 				Name: model.DefaultSessionName,
 			},
 			Savepoint: model.DeployedSavepoint{
@@ -231,5 +231,5 @@ func TestParseAwaitsCompletion(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

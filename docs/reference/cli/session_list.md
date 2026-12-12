@@ -15,7 +15,7 @@ The project's sessions, newest first, or oldest first with `--sort asc`: each on
 arcave session list [--all] [--sort desc|asc]
 ```
 
-It reads the store alone — no daemon, no lock — and writes nothing. `baseline` is listed once the first `savepoint create` has created it.
+It reads the store alone — no daemon, no lock — and writes nothing. `default` is listed once the first `savepoint create` has created it.
 
 ## Flags
 
@@ -54,15 +54,15 @@ arcave session list
 ```text title="stdout"
   NAME                ID                                    CREATED           SAVEPOINTS  SIZE    COMPOSE PROJECTS
 * feat/add-new-table  019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31  2026-10-10 12:00  3           292 MB  shop
-  baseline            019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17  2026-10-08 09:30  2           251 MB  shop
+  default             019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17  2026-10-08 09:30  2           251 MB  shop
 ```
 
-With `ARCAVE_SESSION=baseline` set over that, the star moves and the listing says what it hides:
+With `ARCAVE_SESSION=default` set over that, the star moves and the listing says what it hides:
 
 ```text title="stdout"
   NAME                ID                                    CREATED           SAVEPOINTS  SIZE    COMPOSE PROJECTS
   feat/add-new-table  019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31  2026-10-10 12:00  3           292 MB  shop
-* baseline            019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17  2026-10-08 09:30  2           251 MB  shop
+* default             019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17  2026-10-08 09:30  2           251 MB  shop
 
 Current session overridden by ARCAVE_SESSION; without it: feat/add-new-table.
 ```
@@ -77,7 +77,7 @@ Current session overridden by ARCAVE_SESSION; without it: feat/add-new-table.
   {"id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31", "name": "feat/add-new-table",
    "created_at": "2026-10-10T12:00:00Z", "from": {"session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17"},
    "status": "ready", "current_source": {"source": "pointer"}, "savepoint_count": 3, "safety_snapshot_count": 0, "compose_projects": ["shop"], "size_bytes": 291585156},
-  {"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "baseline",
+  {"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default",
    "created_at": "2026-10-08T09:30:00Z",
    "status": "ready", "savepoint_count": 2, "safety_snapshot_count": 0, "compose_projects": ["shop"], "size_bytes": 250689663}
 ]

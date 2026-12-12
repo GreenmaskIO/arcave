@@ -188,7 +188,7 @@ func runStorageE2E(t *testing.T, target storageTarget, backend storageE2EBackend
 	// runArcave fails on a partial gc's non-zero exit.
 	collected := decode[storageE2EGarbage](t, runArcave(t, projectRoot, env, "gc"))
 	afterGC := decode[[]model.Savepoint](t, run("savepoint", "list"))
-	baseline := readDefaultSession(t, projectRoot, env)
+	defaultSession := readDefaultSession(t, projectRoot, env)
 
 	// Assert
 	assert.Equal(t, []string{backend.backend}, statKinds(t, sp1),
@@ -215,10 +215,10 @@ func runStorageE2E(t *testing.T, target storageTarget, backend storageE2EBackend
 	}
 	assert.Equal(t, []string{"sp1"}, savepointNames(afterGC), "gc keeps what a record names")
 
-	assertRecord(t, target.storage, arcaveProject, compose.project, baseline.ID, sp1.ID, true)
-	assertRecord(t, target.storage, arcaveProject, compose.project, baseline.ID, sp2.ID, false)
+	assertRecord(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp1.ID, true)
+	assertRecord(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp2.ID, false)
 	assertRecord(t, target.storage, arcaveProject, compose.project, fork.ID, sp2.ID, true)
-	assertRecordEncrypted(t, target.storage, arcaveProject, compose.project, baseline.ID, sp1, encrypted)
+	assertRecordEncrypted(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp1, encrypted)
 }
 
 func startDirectoryStorage(t *testing.T) storageTarget {

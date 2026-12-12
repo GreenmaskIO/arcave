@@ -127,7 +127,7 @@ func newSessionStore(t *testing.T, names ...model.DockerComposeProjectName) stor
 	t.Helper()
 	store := inmemory.New("")
 	for _, name := range names {
-		key := "sessions/" + baselineSession.String() + "/compose/" + name.String() + "/.keep"
+		key := "sessions/" + defaultSessionID.String() + "/compose/" + name.String() + "/.keep"
 		require.NoError(t, store.PutObject(t.Context(), key, strings.NewReader("")))
 	}
 	return store
@@ -232,7 +232,7 @@ func TestFinder_Find(t *testing.T) {
 	deps.ComposeProjectCollectors = []ComposeProjectCollector{blobs, trees}
 
 	// Act
-	found := New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil)
+	found := New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil)
 
 	// Assert
 	assert.Equal(t, []model.GarbageReport{
@@ -278,7 +278,7 @@ func TestFinder_Find_FailuresStayInTheirReport(t *testing.T) {
 	deps.ComposeProjectCollectors = []ComposeProjectCollector{blobs, images}
 
 	// Act
-	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil))
+	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil))
 
 	// Assert
 	require.Len(t, reports, 4)
@@ -305,7 +305,7 @@ func TestFinder_Find_UnlistedSessionAbortsTheDaemon(t *testing.T) {
 	deps.ComposeProjectCollectors = []ComposeProjectCollector{blobs}
 
 	// Act
-	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil))
+	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil))
 
 	// Assert
 	require.Len(t, reports, 2)
@@ -325,7 +325,7 @@ func TestFinder_Find_NoFinding(t *testing.T) {
 	deps.DaemonCollectors = []DaemonCollector{tags}
 
 	// Act
-	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil))
+	reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil))
 
 	// Assert
 	require.Len(t, reports, 1)
@@ -370,7 +370,7 @@ func TestFinder_Find_UncommittedTreesAreDead(t *testing.T) {
 			// Arrange
 			ctx := context.Background()
 			store := newDirStore(t)
-			composeProjectStore, err := store.SubStorage("sessions/"+baselineSession.String()+"/compose/demo", true)
+			composeProjectStore, err := store.SubStorage("sessions/"+defaultSessionID.String()+"/compose/demo", true)
 			require.NoError(t, err)
 			require.NoError(t, composeProjectStore.PutObject(ctx, tree.String()+"/volume-named-db/data.tar", strings.NewReader("x")))
 			if tt.raw != "" {
@@ -397,7 +397,7 @@ func TestFinder_Find_UncommittedTreesAreDead(t *testing.T) {
 			deps.ComposeProjectCollectors = []ComposeProjectCollector{trees}
 
 			// Act
-			New(deps.Deps).Find(ctx, deps.store, baselineSession, nil)
+			New(deps.Deps).Find(ctx, deps.store, defaultSessionID, nil)
 
 			// Assert
 			demoSavepoints.AssertExpectations(t)
@@ -470,7 +470,7 @@ func TestFinder_Find_SelectsDataKinds(t *testing.T) {
 			}
 
 			// Act
-			reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, baselineSession, tt.dataKinds))
+			reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, tt.dataKinds))
 
 			// Assert
 			var kinds []model.GarbageDataKind
@@ -524,7 +524,7 @@ func TestFinder_Find_ProbeFails(t *testing.T) {
 			deps.ComposeProjectCollectors = []ComposeProjectCollector{blobs, restic}
 
 			// Act
-			reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, baselineSession, tt.dataKinds))
+			reports := reportsOf(New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, tt.dataKinds))
 
 			// Assert
 			aborted := map[model.GarbageDataKind]string{}
@@ -556,7 +556,7 @@ func TestFinder_Find_ListsAllButTheUnlistedNamespaces(t *testing.T) {
 	ctx := context.Background()
 	const tree = model.SavepointID("019e843e-1650-7000-8000-000000000003")
 	store := newDirStore(t)
-	composeProjectStore, err := store.SubStorage("sessions/"+baselineSession.String()+"/compose/demo", true)
+	composeProjectStore, err := store.SubStorage("sessions/"+defaultSessionID.String()+"/compose/demo", true)
 	require.NoError(t, err)
 	for _, key := range []string{
 		"root.keep",
@@ -591,7 +591,7 @@ func TestFinder_Find_ListsAllButTheUnlistedNamespaces(t *testing.T) {
 	deps.UnlistedNamespaces = []string{"restic"}
 
 	// Act
-	New(deps.Deps).Find(ctx, deps.store, baselineSession, nil)
+	New(deps.Deps).Find(ctx, deps.store, defaultSessionID, nil)
 
 	// Assert
 	demoSavepoints.AssertExpectations(t)
@@ -629,7 +629,7 @@ func TestFound_Delete(t *testing.T) {
 	deps.ComposeProjectCollectors = []ComposeProjectCollector{trees, restic}
 	deps.DaemonErasers = []DaemonEraser{tagEraser}
 	deps.ComposeProjectErasers = []ComposeProjectEraser{treeEraser, newMockEraser(composemodel.GarbageActionDeleteImage), forgetEraser}
-	found := New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil)
+	found := New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil)
 
 	// Act
 	deletions := make([]model.GarbageDeletion, 0, len(found))
@@ -722,7 +722,7 @@ func TestFound_Delete_NothingToErase(t *testing.T) {
 				deps.NewSavepointReader = newSavepointsInOrder(t, newEmptySavepoints(t))
 				deps.ComposeProjectCollectors = []ComposeProjectCollector{collector}
 			}
-			found := New(deps.Deps).Find(context.Background(), deps.store, baselineSession, nil)
+			found := New(deps.Deps).Find(context.Background(), deps.store, defaultSessionID, nil)
 			require.Len(t, found, 1)
 
 			// Act
@@ -739,5 +739,5 @@ func TestFound_Delete_NothingToErase(t *testing.T) {
 	}
 }
 
-// baselineSession is the default session, as the first savepoint create records it.
-var baselineSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

@@ -8,7 +8,7 @@ keywords: [arcave MCP, session_remove, sessions, AI agent, model context protoco
 
 Deletes a session and every savepoint it holds, permanently. A compose project running from it is left as it is: only the savepoints go.
 
-`baseline` is removed like any session, and the next `savepoint_create` makes it anew. The current session — `baseline` when none is set — and the one the server is pinned to are refused without `force`; with it, a removed current session clears `.arcave/current_session`, so calls given no `session` work in `baseline` again. A directory without a record (`failed`, `incomplete`, `cloning` or `unknown` in `session_list` with `all`) is removed by its id.
+`default` is removed like any session, and the next `savepoint_create` makes it anew. The current session — `default` when none is set — and the one the server is pinned to are refused without `force`; with it, a removed current session clears `.arcave/current_session`, so calls given no `session` work in `default` again. A directory without a record (`failed`, `incomplete`, `cloning` or `unknown` in `session_list` with `all`) is removed by its id.
 
 ## Arguments
 
