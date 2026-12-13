@@ -156,6 +156,7 @@ Rolled back to the state before rollback to before-migration · 019e8491-04c8-70
 - **`savepoint not found`:** check `arcave savepoint list`.
 - **`… savepoints are named …`:** name it by id.
 - **`no savepoints exist`:** take one first.
+- **`no savepoint has been taken in the default session yet`:** `default` is not created yet; `arcave savepoint create` creates it.
 - **`rollback to savepoint … was interrupted`:** run the `arcave rollback` the error names — [An interrupted rollback](../interrupted_rollback.md#an-interrupted-rollback).
 - **`another arcave command is already running in this project`:** wait for it to finish.
 - **`session … is locked by …`:** another run, possibly on another machine sharing the store, works in this session: wait for it to finish.

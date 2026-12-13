@@ -26,10 +26,10 @@ One session and its committed savepoints, grouped by compose project: compose pr
     "id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31",
     "name": "agent-work",
     "created_at": "2026-10-10T12:00:00Z",
-    "from": { "session": "00000000-0000-0000-0000-000000000001" }
+    "from": { "session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17" }
   },
   "current_source": { "source": "pointer" },
-  "from": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" },
+  "from": { "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default" },
   "savepoint_count": 1,
   "safety_snapshot_count": 1,
   "compose_projects": [
@@ -41,7 +41,7 @@ One session and its committed savepoints, grouped by compose project: compose pr
 
 | Field | Type | Meaning |
 |---|---|---|
-| `session` | object | The session's record: `id`, `name`, `created_at` (omitted for `baseline`), `from` (omitted for one created empty). |
+| `session` | object | The session's record: `id`, `name`, `created_at`, `from` (omitted for one created empty). |
 | `current_source` | object | Present only when this is the session a call given no `session` works in; as `session_current` returns it. |
 | `from` | object | The session it was forked from: `id`, and the `name` it carries now, `""` when it has none or was removed. Omitted for one created empty. |
 | `savepoint_count` | number | Its savepoints, safety snapshots not counted. |

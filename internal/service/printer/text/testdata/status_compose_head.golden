@@ -1,5 +1,5 @@
 myapp · running · not deployed by arcave
-  session    baseline
+  session    default
   head       savepoint before-migration (01a188c4-1650-7000-8000-000000000001) · create, 2026-11-07 17:09 (5m ago)
 
 SERVICE  REPLICAS  STATE    UP      PORTS

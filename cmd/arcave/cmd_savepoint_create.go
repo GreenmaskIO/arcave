@@ -51,7 +51,7 @@ func runSavepointCreate(cmd *cobra.Command, args []string) error {
 	var opened utils.Closers
 	defer opened.Release(ctx)
 
-	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, composeProject, &opened)
+	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, true, composeProject, &opened)
 	if err != nil {
 		return err
 	}

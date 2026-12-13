@@ -18,6 +18,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -52,8 +53,9 @@ func TestSessionService_RemoveSession_SessionLock(t *testing.T) {
 			locker := &mockLocker{}
 			expectLock(locker)
 			repo := &mockSessionRepo{}
+			// Twice: to resolve the ref, and, with no pointer, to tell the default.
 			repo.On("ListSessions", mock.Anything).
-				Return([]model.Session{model.DefaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Once()
+				Return([]model.Session{defaultSessionRecord, sessionRecord(demoSession, "exp", sessionNow)}, nil).Twice()
 			sessionLocker := &mockSessionLocker{}
 			grantedLock := &mockGrantedSessionLock{}
 			sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionRemove).Return(grantedLock, tt.lockErr).Once()
@@ -91,7 +93,7 @@ func TestSessionService_CreateSession_CloneLostLockCommitsNothing(t *testing.T) 
 	repo := &mockSessionRepo{}
 	beats := &mockHeartbeats{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{defaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
 	repo.On("IsSessionTreeEmpty", mock.Anything, mock.Anything).Return(true, nil).Once()
 	beats.On("Write", mock.Anything, mock.Anything, forkBeatOf(heartbeat.StatusInProgress)).Return(nil).Once()
 	repo.On("CopySession", mock.Anything, otherSession, mock.Anything, []string{heartbeat.FileName}).
@@ -133,7 +135,7 @@ func TestSessionService_CreateSession_CloneOfASourceRemovedMeanwhile(t *testing.
 	expectLock(locker)
 	repo := &mockSessionRepo{}
 	repo.On("ListSessions", mock.Anything).
-		Return([]model.Session{model.DefaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
+		Return([]model.Session{defaultSessionRecord, sessionRecord(otherSession, "exp", sessionNow)}, nil).Once()
 	sessionLocker := &mockSessionLocker{}
 	grantedLock := &mockGrantedSessionLock{}
 	lock := sessionLocker.On("Lock", mock.Anything, model.SessionLockOperationSessionFork).Return(grantedLock, nil).Once()
@@ -230,4 +232,13 @@ func TestSessionService_withWriteUnlock(t *testing.T) {
 			repo.AssertExpectations(t)
 		})
 	}
+}
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// defaultSessionRecord is defaultSessionID's record.
+var defaultSessionRecord = model.Session{
+	ID:   defaultSessionID,
+	Name: model.DefaultSessionName,
 }

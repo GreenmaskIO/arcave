@@ -100,6 +100,9 @@ type storeView struct {
 	// session is the session commands work in; nil when it could not be resolved.
 	session           *model.SessionRef
 	sessionUnreadable *model.StatusUnreadable
+	// sessions are the store's committed sessions, when sessionsRead.
+	sessions     []model.Session
+	sessionsRead bool
 	// record says whether the store holds the deployed savepoint, savepoint its record when found.
 	record          model.DeploymentRecordState
 	savepoint       *model.Savepoint
@@ -118,6 +121,7 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 		markerUnreadable *model.StatusUnreadable
 		head             *model.HeadStatus
 		headUnreadable   *model.StatusUnreadable
+		goneHead         *model.HeadMarker
 		view             storeView
 		report           model.WorkloadReport
 		unreadable       []model.StatusUnreadable
@@ -128,10 +132,10 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 	}
 	deployment = observed.Deployment()
 	marker, markerUnreadable = s.readInflightMarker(ctx)
-	head, headUnreadable = s.readHead(ctx)
 	if view, err = s.readStoreView(ctx, req.Session, deployment); err != nil {
 		return model.ComposeProjectStatus{}, err
 	}
+	head, goneHead, headUnreadable = s.readHead(ctx, view)
 	report = observed.Report(checkedAt, view.savepoint)
 	unreadable = newUnreadableList(markerUnreadable, headUnreadable, view.sessionUnreadable, view.storeUnreadable)
 	status := model.ComposeProjectStatus{
@@ -148,6 +152,7 @@ func (s *Service) Status(ctx context.Context, req model.StatusRequest) (model.Co
 			ref:           req.Session,
 			marker:        marker,
 			deployment:    deployment,
+			goneHead:      goneHead,
 			view:          view,
 			unreadable:    unreadable,
 		}, report.Notices),
@@ -173,22 +178,28 @@ func (s *Service) readInflightMarker(ctx context.Context) (*model.InflightMarker
 }
 
 // readHead reads the head marker as a status reports it; another arcave project's is not this
-// one's to show.
-func (s *Service) readHead(ctx context.Context) (*model.HeadStatus, *model.StatusUnreadable) {
+// one's to show, nor one naming a session view's store does not hold, which is returned as gone.
+// A store whose sessions did not read shows the marker.
+func (s *Service) readHead(
+	ctx context.Context, view storeView,
+) (*model.HeadStatus, *model.HeadMarker, *model.StatusUnreadable) {
 	marker, found, err := s.head.Get(ctx)
 	switch {
 	case err != nil:
-		return nil, newUnreadable(model.StatusUnreadableHeadMarker, err)
+		return nil, nil, newUnreadable(model.StatusUnreadableHeadMarker, err)
 	case !found || marker.ArcaveProject != s.arcaveProject:
-		return nil, nil
-	default:
-		return &model.HeadStatus{
-			Session:   marker.Session,
-			Savepoint: marker.Savepoint,
-			Operation: marker.Operation,
-			At:        marker.At,
-		}, nil
+		return nil, nil, nil
 	}
+	_, held := model.FindSessionByID(view.sessions, marker.Session.ID.String())
+	if view.sessionsRead && !held {
+		return nil, &marker, nil
+	}
+	return &model.HeadStatus{
+		Session:   marker.Session,
+		Savepoint: marker.Savepoint,
+		Operation: marker.Operation,
+		At:        marker.At,
+	}, nil, nil
 }
 
 // readStoreView resolves the session the user works in and reads the deployed savepoint's record.
@@ -203,26 +214,38 @@ func (s *Service) readStoreView(
 			storeUnreadable: newUnreadable(model.StatusUnreadableStore, err),
 		}, nil
 	}
-	session, sessionUnreadable, err := s.readResolvedSession(ctx, s.newSessionReader(store), ref)
-	if err != nil {
+	var (
+		session           *model.SessionRef
+		sessionUnreadable *model.StatusUnreadable
+	)
+	sessions, listErr := s.newSessionReader(store).ListSessions(ctx)
+	if listErr != nil {
+		sessionUnreadable = newUnreadable(model.StatusUnreadableSession, fmt.Errorf("listing sessions: %w", listErr))
+	} else if session, sessionUnreadable, err = s.readResolvedSession(ctx, sessions, ref); err != nil {
 		return storeView{}, err
 	}
 	savepoint, err := s.readDeployedSavepoint(ctx, store, deployment)
 	return storeView{
 		session:           session,
 		sessionUnreadable: sessionUnreadable,
+		sessions:          sessions,
+		sessionsRead:      listErr == nil,
 		record:            s.newRecordState(deployment, err, savepoint),
 		savepoint:         savepoint,
 		storeUnreadable:   newUnreadable(model.StatusUnreadableStore, err),
 	}, nil
 }
 
-// readResolvedSession resolves ref as every command does. A ref naming no session, several, or a
-// keyword is the user's to fix and the error; any other failure is one thing the status could not read.
+// readResolvedSession resolves ref among sessions as every command does. A ref naming no session,
+// several, or a keyword is the user's to fix and the error; any other failure is one thing the
+// status could not read. The default not created yet is named alone.
 func (s *Service) readResolvedSession(
-	ctx context.Context, sessions SessionReader, ref string,
+	ctx context.Context, sessions []model.Session, ref string,
 ) (*model.SessionRef, *model.StatusUnreadable, error) {
-	session, err := sessionref.Resolve(ctx, sessions, s.current, ref)
+	session, err := sessionref.Resolve(ctx, sessionref.Listed(sessions), s.current, ref)
+	if errors.Is(err, model.ErrDefaultSessionAbsent) {
+		return &model.SessionRef{Name: model.DefaultSessionName}, nil, nil
+	}
 	if err != nil {
 		if isSessionRefError(err) {
 			return nil, nil, err

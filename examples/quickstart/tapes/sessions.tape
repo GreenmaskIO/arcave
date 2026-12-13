@@ -6,7 +6,7 @@ Output "sessions.mp4"
 Set PlaybackSpeed 1.4
 
 Set TypingSpeed 45ms
-Type "arcave session create --name feature-x --from baseline"
+Type "arcave session create --name feature-x --from default"
 Enter
 Wait+Screen /Session feature-x/
 Wait

@@ -94,11 +94,6 @@ func TestReadSessionRef(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name: "the default reads no record",
-			id:   model.DefaultSession,
-			want: model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
-		},
-		{
 			name: "a session is named as its record names it",
 			id:   demoSession,
 			setup: func(sessions *mockSessionLookup) {

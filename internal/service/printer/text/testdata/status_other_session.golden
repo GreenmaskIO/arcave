@@ -1,7 +1,7 @@
 myapp · running · savepoint before-migration (01a188c4-1650-7000-8000-000000000001)
   session    feat
   deployed   2026-11-07 14:02 (3h 12m ago)
-  from       session baseline
+  from       session default
   savepoint  taken 2026-10-29 19:45 (8d 21h ago)
              the schema before 0042
 
@@ -11,4 +11,4 @@ web      2/2       running    3h 11m  0.0.0.0:8080→80/tcp
 migrate  1/1       completed  —
 
 Warnings (1)
-  ! running savepoint before-migration (01a188c4-1650-7000-8000-000000000001) of session baseline; arcave commands act on session feat [other-session]
+  ! running savepoint before-migration (01a188c4-1650-7000-8000-000000000001) of session default; arcave commands act on session feat [other-session]

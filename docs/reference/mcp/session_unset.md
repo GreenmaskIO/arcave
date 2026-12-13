@@ -6,7 +6,7 @@ keywords: [arcave MCP, session_unset, sessions, AI agent, model context protocol
 
 # session_unset
 
-Clears the current session, so calls given no `session` work in `baseline` again, and so do the user's own arcave commands. It is also the way out when the current session no longer exists.
+Clears the current session, so calls given no `session` work in `default` again, and so do the user's own arcave commands. It is also the way out when the current session no longer exists. Before the first `savepoint_create` creates `default`, the result carries only its `name`.
 
 ## Arguments
 
@@ -19,15 +19,15 @@ None.
 ```
 
 ```json title="result"
-{ "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" }
+{ "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default", "created_at": "2026-10-08T09:30:00Z" }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | `baseline`'s id. |
-| `name` | string | `baseline`. |
-| `created_at` | string | Omitted: `baseline` has none. |
-| `from` | object | Omitted: `baseline` was forked from none. |
+| `id` | string | `default`'s id. Omitted while `default` is not created yet. |
+| `name` | string | `default`. |
+| `created_at` | string | RFC 3339. Omitted while `default` is not created yet. |
+| `from` | object | Omitted: `default` was forked from none. |
 
 ## Errors
 

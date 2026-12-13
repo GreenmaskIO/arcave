@@ -28,6 +28,8 @@ type statusFacts struct {
 	ref        string
 	marker     *model.InflightMarker
 	deployment *model.SavepointDeployment
+	// goneHead is the head marker naming a session the store does not hold; nil for none.
+	goneHead   *model.HeadMarker
 	view       storeView
 	unreadable []model.StatusUnreadable
 }
@@ -44,6 +46,9 @@ func newStatusNotices(facts statusFacts, reported []model.Notice) []model.Notice
 	}
 	if facts.deployment != nil {
 		notices = append(notices, newDeploymentNotices(facts, *facts.deployment)...)
+	}
+	if facts.goneHead != nil {
+		notices = append(notices, newHeadSessionGoneNotice(*facts.goneHead))
 	}
 	notices = append(notices, reported...)
 	// Non-nil, so none marshals as [], not null: slices.Concat of empty slices is nil.
@@ -73,6 +78,16 @@ func formatInflightPhase(phase model.InflightPhase) string {
 		return "and its revert failed"
 	default:
 		return fmt.Sprintf("in phase %q", phase)
+	}
+}
+
+// newHeadSessionGoneNotice says the head marker names a session this arcave project's store does
+// not hold: its store was made anew, or the session removed.
+func newHeadSessionGoneNotice(marker model.HeadMarker) model.Notice {
+	return model.Notice{
+		Code: model.NoticeCodeHeadSessionGone,
+		Message: fmt.Sprintf("the head marker names savepoint %s (%s) of session %s, which this arcave "+
+			"project's store does not hold", marker.Savepoint, marker.Savepoint.ID, marker.Session),
 	}
 }
 

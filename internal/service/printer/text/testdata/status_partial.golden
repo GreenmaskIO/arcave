@@ -1,6 +1,6 @@
 myapp · running · savepoint before-migration (01a188c4-1650-7000-8000-000000000001)
   deployed   2026-11-07 14:02 (3h 12m ago)
-  from       session baseline
+  from       session default
   savepoint  taken 2026-10-29 19:45 (8d 21h ago)
 
 SERVICE  REPLICAS  STATE      UP      PORTS

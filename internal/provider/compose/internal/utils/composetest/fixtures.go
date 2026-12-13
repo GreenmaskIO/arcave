@@ -22,6 +22,7 @@ import (
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/google/uuid"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
 	"github.com/stretchr/testify/assert"
@@ -244,9 +245,12 @@ func DemoAbsentIntrospection() composemodel.IntrospectionResult {
 	return introspection
 }
 
+// DefaultSession is the default session, as the first savepoint create records it.
+var DefaultSession = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
 // DefaultSessionRef is the default session as the deployment labels name it.
 var DefaultSessionRef = model.SessionRef{
-	ID:   model.DefaultSession,
+	ID:   DefaultSession,
 	Name: model.DefaultSessionName,
 }
 

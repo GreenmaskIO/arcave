@@ -22,10 +22,10 @@ import (
 	"time"
 )
 
-// Session is a session's record — sessions/<id>/session.json. DefaultSession has
-// none and always exists implicitly.
+// Session is a session's record — sessions/<id>/session.json. A default session not created yet
+// is named with no id.
 type Session struct {
-	ID        SessionID `json:"id"`
+	ID        SessionID `json:"id,omitzero"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at,omitzero"`
 	// From is the session this one was cloned from; nil for one started empty.
@@ -37,9 +37,10 @@ type SessionOrigin struct {
 	Session SessionID `json:"session"`
 }
 
-// SessionRef names a session by id and by the name it carried.
+// SessionRef names a session by id and by the name it carried; a default session not created yet
+// by its name alone.
 type SessionRef struct {
-	ID   SessionID `json:"id"`
+	ID   SessionID `json:"id,omitzero"`
 	Name string    `json:"name"`
 }
 
@@ -62,7 +63,7 @@ type ComposeProjectSavepoints struct {
 type SessionStatus string
 
 const (
-	// SessionStatusReady is a session whose record is written; DefaultSession is always ready.
+	// SessionStatusReady is a session whose record is written.
 	SessionStatusReady SessionStatus = "ready"
 	// SessionStatusCloning is a tree without a record whose fork still keeps its heartbeat fresh.
 	SessionStatusCloning SessionStatus = "cloning"

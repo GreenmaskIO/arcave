@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,7 @@ func newTestMarker(arcaveProject model.ArcaveProjectName, at time.Time) model.He
 	return model.HeadMarker{
 		ArcaveProject: arcaveProject,
 		Session: model.SessionRef{
-			ID:   model.DefaultSession,
+			ID:   defaultSessionID,
 			Name: model.DefaultSessionName,
 		},
 		Savepoint: model.SavepointRef{
@@ -285,3 +286,6 @@ func TestParseLabels_Refuses(t *testing.T) {
 		})
 	}
 }
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

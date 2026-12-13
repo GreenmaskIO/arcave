@@ -15,7 +15,6 @@
 package sessionstore
 
 import (
-	"cmp"
 	"context"
 
 	"github.com/greenmaskio/storages"
@@ -37,7 +36,7 @@ type garbageFinder interface {
 type Deps struct {
 	// Store is the arcave project's store the session lies in.
 	Store storages.Navigator
-	// Session is the session; zero is model.DefaultSession.
+	// Session is the session whose savepoints this reads.
 	Session model.SessionID
 	// NewSavepointRecords opens the savepoints of a compose project's store.
 	NewSavepointRecords func(store storages.Storager) SavepointRecords
@@ -57,7 +56,7 @@ type session struct {
 func New(deps Deps) provider.Session {
 	return session{
 		store:               deps.Store,
-		id:                  cmp.Or(deps.Session, model.DefaultSession),
+		id:                  deps.Session,
 		newSavepointRecords: deps.NewSavepointRecords,
 		garbage:             deps.Garbage,
 	}

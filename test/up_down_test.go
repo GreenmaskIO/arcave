@@ -124,7 +124,7 @@ func TestUpDown_TheEnvironmentCycle(t *testing.T) {
 	run("savepoint", "create", "--name", "x")
 	down := decode[model.DownResult](t, run("down"))
 	require.NotNil(t, down.Deployment)
-	assert.Equal(t, model.DefaultSession, down.Deployment.Session.ID)
+	assert.Equal(t, readDefaultSession(t, projectRoot, nil).ID, down.Deployment.Session.ID)
 	assert.False(t, down.Forced)
 	assert.NotEmpty(t, down.RemovedTags, "the restored layer's tag")
 	daemontest.RequireComposeProjectGone(t, env.daemon, env.project)
@@ -282,12 +282,7 @@ func TestUpDown_VolumesSharingALogicalName(t *testing.T) {
 				_, err := env.daemon.VolumeCreate(env.ctx, client.VolumeCreateOptions{Name: env.project + suffix, Labels: labels})
 				require.NoError(t, err)
 			}
-			projectRoot := t.TempDir()
-			runArcave(t, projectRoot, nil, "init", "--name", "arcave-up-down-volumes-"+daemontest.RandomSuffix(t))
-			writeStorageConfig(t, projectRoot, config.Storage{
-				Type:      config.StorageTypeDirectory,
-				Directory: &config.DirectoryStorage{Path: t.TempDir()},
-			}, string(composeconfig.SnapshotBackendFullCopy))
+			projectRoot := initDownProject(t)
 
 			// Act
 			runArcave(t, projectRoot, nil, "-p", env.project, "down", "--force")
@@ -409,7 +404,7 @@ func TestUpDown_ANetworkInUseOutsideStays(t *testing.T) {
 }
 
 // initDownProject is an arcave project over a directory store, for a down of a compose project
-// arcave did not build.
+// arcave did not build: the default session is created empty, as a down refuses before it exists.
 func initDownProject(t *testing.T) string {
 	t.Helper()
 
@@ -419,6 +414,7 @@ func initDownProject(t *testing.T) string {
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: t.TempDir()},
 	}, string(composeconfig.SnapshotBackendFullCopy))
+	runArcave(t, projectRoot, nil, "session", "create", "--name", model.DefaultSessionName)
 	return projectRoot
 }
 

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,11 +46,11 @@ func TestRepository_PutGetClear(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, first, got)
 
-	require.NoError(t, repo.Put(ctx, model.DefaultSession))
+	require.NoError(t, repo.Put(ctx, defaultSessionID))
 	got, found, err = repo.Get(ctx)
 	require.NoError(t, err)
 	require.True(t, found)
-	assert.Equal(t, model.DefaultSession, got)
+	assert.Equal(t, defaultSessionID, got)
 
 	require.NoError(t, repo.Clear(ctx))
 	_, found, err = repo.Get(ctx)
@@ -114,8 +115,8 @@ func TestRepository_Put_LeavesOnlyThePointer(t *testing.T) {
 	repo := New(root)
 
 	// Act
-	require.NoError(t, repo.Put(context.Background(), model.DefaultSession))
-	require.NoError(t, repo.Put(context.Background(), model.DefaultSession))
+	require.NoError(t, repo.Put(context.Background(), defaultSessionID))
+	require.NoError(t, repo.Put(context.Background(), defaultSessionID))
 
 	// Assert
 	entries, err := os.ReadDir(filepath.Join(root, ".arcave"))
@@ -133,7 +134,7 @@ func TestRepository_Get_NeverSeesAPartialPut(t *testing.T) {
 	ctx := context.Background()
 	first, err := model.ParseSessionID("019e843e-1650-7000-8000-000000000000")
 	require.NoError(t, err)
-	ids := []model.SessionID{first, model.DefaultSession}
+	ids := []model.SessionID{first, defaultSessionID}
 	require.NoError(t, repo.Put(ctx, first))
 	const rounds = 500
 
@@ -164,3 +165,6 @@ func TestRepository_Get_NeverSeesAPartialPut(t *testing.T) {
 		assert.Contains(t, ids, id)
 	}
 }
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

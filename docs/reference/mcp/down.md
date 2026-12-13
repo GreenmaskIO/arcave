@@ -10,7 +10,7 @@ Ends the environment on the Docker daemon: removes the compose project's contain
 
 **Destructive.** It takes no savepoint: whatever changed since the last one is lost, and so is every volume a savepoint leaves out. Call `savepoint_create` first to keep it.
 
-The call goes ahead only when every replica's deployment labels name this session of this arcave project; [`status`](status.md) shows who deployed the environment. A compose project the daemon holds nothing of is not refused: the result names nothing. The call takes the project lock and no session lock, and needs a reachable daemon. The tool is marked destructive.
+The call goes ahead only when every replica's deployment labels name this session of this arcave project; [`status`](status.md) shows who deployed the environment. A compose project the daemon holds nothing of is not refused: the result names nothing. Before the first `savepoint_create` creates `default`, a call naming no `session` is refused, `force` or not. The call takes the project lock and no session lock, and needs a reachable daemon. The tool is marked destructive.
 
 ## Arguments
 
@@ -79,6 +79,7 @@ A refused or failed call is a tool error whose text reads as below. Every refusa
 - **Something outside the compose project holds one of its volumes:** `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …; stop or remove what holds them, then call it again` — ask the user to stop or remove the holder, then call again. The marker and the tags stay.
 - **The environment went, but the marker could not be cleared:** `the environment is down; clearing the inflight marker: …` — call again with `force`.
 - **`session` names no session:** the text names `session not found` — call `session_list`.
+- **No savepoint was taken in the default session yet:** `no savepoint has been taken in the default session yet; take one with savepoint_create` — call `savepoint_create`, or ask the user to take the environment down with `docker compose down`.
 - **Another arcave run holds the project lock:** `another arcave command is already running in this project: a session fork holds the lock for its whole copy, as does a savepoint or rollback for its run; retry when it finishes` — retry when it finishes.
 
 The compose provider's own errors: [`arcave down`](../../providers/compose/troubleshooting.md#arcave-down).

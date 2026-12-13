@@ -16,6 +16,8 @@ package test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/moby/moby/client"
@@ -43,7 +45,8 @@ volumes:
 // headEnv is a compose project the user's own compose brought up, and an arcave project over it.
 type headEnv struct {
 	*composeProject
-	projectRoot string
+	projectRoot   string
+	arcaveProject string
 }
 
 func newHeadEnv(t *testing.T) *headEnv {
@@ -53,11 +56,34 @@ func newHeadEnv(t *testing.T) *headEnv {
 	env := &headEnv{
 		composeProject: compose,
 		projectRoot:    t.TempDir(),
+		arcaveProject:  "arcave-head-it-" + daemontest.RandomSuffix(t),
 	}
-	runArcave(t, env.projectRoot, nil, "init", "--name", "arcave-head-it-"+daemontest.RandomSuffix(t))
-	writeStorageConfig(t, env.projectRoot, startDirectoryStorage(t).file, string(composeconfig.SnapshotBackendFullCopy))
+	env.initStore(t)
 	compose.upDocument(t, fmt.Sprintf(headSpec, compose.project))
 	return env
+}
+
+// initStore makes the arcave project anew over a store of its own: .arcave/ and the store gone, the
+// same name inited again.
+func (e *headEnv) initStore(t *testing.T) {
+	t.Helper()
+
+	require.NoError(t, os.RemoveAll(filepath.Join(e.projectRoot, ".arcave")))
+	runArcave(t, e.projectRoot, nil, "init", "--name", e.arcaveProject)
+	writeStorageConfig(t, e.projectRoot, startDirectoryStorage(t).file, string(composeconfig.SnapshotBackendFullCopy))
+}
+
+// statusNotices are the codes of the notices status reports.
+func (e *headEnv) statusNotices(t *testing.T) []model.NoticeCode {
+	t.Helper()
+
+	var codes []model.NoticeCode
+	for _, notice := range decode[struct {
+		Notices []model.Notice `json:"notices"`
+	}](t, e.run(t, "status", "--format", "json")).Notices {
+		codes = append(codes, notice.Code)
+	}
+	return codes
 }
 
 func (e *headEnv) run(t *testing.T, args ...string) []byte {
@@ -96,14 +122,13 @@ func (e *headEnv) headVolumes(t *testing.T) []string {
 }
 
 // newParent is the parent a savepoint taken over savepoint in the default session records.
-func newParent(savepoint model.Savepoint) *model.SavepointParent {
+func (e *headEnv) newParent(t *testing.T, savepoint model.Savepoint) *model.SavepointParent {
+	t.Helper()
+
 	return &model.SavepointParent{
-		Session: model.SessionRef{
-			ID:   model.DefaultSession,
-			Name: model.DefaultSessionName,
-		},
-		ID:   savepoint.ID,
-		Name: savepoint.Name,
+		Session: readDefaultSession(t, e.projectRoot, nil),
+		ID:      savepoint.ID,
+		Name:    savepoint.Name,
 	}
 }
 
@@ -132,11 +157,11 @@ func TestHeadMarker_LinksSavepoints(t *testing.T) {
 	require.NotNil(t, afterFirst)
 	assert.Equal(t, model.SavepointRef{ID: sp1.ID, Name: "sp1"}, afterFirst.Savepoint)
 	assert.Equal(t, model.HeadOperationCreate, afterFirst.Operation)
-	assert.Equal(t, newParent(sp1), sp2.Parent)
+	assert.Equal(t, env.newParent(t, sp1), sp2.Parent)
 	require.NotNil(t, afterRollback)
 	assert.Equal(t, model.SavepointRef{ID: sp1.ID, Name: "sp1"}, afterRollback.Savepoint)
 	assert.Equal(t, model.HeadOperationRollback, afterRollback.Operation)
-	assert.Equal(t, newParent(sp1), sp3.Parent, "the savepoint rolled back to, not the one taken last")
+	assert.Equal(t, env.newParent(t, sp1), sp3.Parent, "the savepoint rolled back to, not the one taken last")
 	require.NotEmpty(t, rolledBack.SafetySnapshot)
 	parents := map[model.SavepointID]*model.SavepointParent{}
 	for _, savepoint := range listed {
@@ -144,8 +169,8 @@ func TestHeadMarker_LinksSavepoints(t *testing.T) {
 	}
 	require.Contains(t, parents, rolledBack.SafetySnapshot)
 	require.Contains(t, parents, sp2.ID)
-	assert.Equal(t, newParent(sp2), parents[rolledBack.SafetySnapshot], "the safety snapshot is taken of what stood at sp2")
-	assert.Equal(t, newParent(sp1), parents[sp2.ID], "a list reads the parent back")
+	assert.Equal(t, env.newParent(t, sp2), parents[rolledBack.SafetySnapshot], "the safety snapshot is taken of what stood at sp2")
+	assert.Equal(t, env.newParent(t, sp1), parents[sp2.ID], "a list reads the parent back")
 	assert.Empty(t, rolledBack.Restored.Notices)
 	assert.Len(t, standing, 1, "one marker stands however many were written")
 	assert.Empty(t, afterDown)
@@ -176,8 +201,37 @@ func TestHeadMarker_RemovedByHand(t *testing.T) {
 	sp5 := env.create(t, "sp5")
 
 	// Assert
-	assert.Equal(t, newParent(sp1), sp3.Parent, "a rollback without a safety snapshot moves the head too")
+	assert.Equal(t, env.newParent(t, sp1), sp3.Parent, "a rollback without a safety snapshot moves the head too")
 	assert.Nil(t, noHead)
 	assert.Nil(t, sp4.Parent, "sp3's marker being gone, nothing says where the environment stood")
-	assert.Equal(t, newParent(sp4), sp5.Parent, "an environment rebuilt outside arcave keeps its history")
+	assert.Equal(t, env.newParent(t, sp4), sp5.Parent, "an environment rebuilt outside arcave keeps its history")
+}
+
+// A store made anew under the same arcave project name holds none of the old store's sessions: the
+// head marker the old one left names no parent and shows as no head, until the next savepoint
+// replaces it. The marker itself is left as it stands.
+func TestHead_ANewStoreTakesNoParentFromTheOldOne(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	env := newHeadEnv(t)
+	a := env.create(t, "a")
+	env.initStore(t)
+
+	// Act
+	before := env.head(t)
+	beforeNotices := env.statusNotices(t)
+	standing := env.headVolumes(t)
+	b := env.create(t, "b")
+	after := env.head(t)
+
+	// Assert
+	assert.Nil(t, before, "the old store's marker is no head of this one")
+	assert.Contains(t, beforeNotices, model.NoticeCodeHeadSessionGone)
+	assert.Len(t, standing, 1, "the marker stands as the old store left it")
+	assert.NotEqual(t, a.ID, b.ID)
+	assert.Nil(t, b.Parent, "the old store's savepoint is not the new one's parent")
+	require.NotNil(t, after)
+	assert.Equal(t, model.SavepointRef{ID: b.ID, Name: "b"}, after.Savepoint)
+	assert.NotContains(t, env.statusNotices(t), model.NoticeCodeHeadSessionGone)
 }

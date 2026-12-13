@@ -103,12 +103,15 @@ type MCPStatusServiceFactory func(ctx context.Context, composeProject string) (s
 
 // MCPFactories builds what each family of tools runs on, once per tool call.
 type MCPFactories struct {
-	Savepoint      MCPSavepointServiceFactory
-	Down           MCPDownServiceFactory
-	SavepointStore MCPSavepointStoreServiceFactory
-	Session        MCPSessionServiceFactory
-	GC             MCPGCServiceFactory
-	Status         MCPStatusServiceFactory
+	Savepoint MCPSavepointServiceFactory
+	// SavepointCreate is Savepoint for savepoint_create, which creates the default session not
+	// created yet.
+	SavepointCreate MCPSavepointServiceFactory
+	Down            MCPDownServiceFactory
+	SavepointStore  MCPSavepointStoreServiceFactory
+	Session         MCPSessionServiceFactory
+	GC              MCPGCServiceFactory
+	Status          MCPStatusServiceFactory
 }
 
 // RollbackConfig is the project's config as the rollback tool reads it; a call may override
@@ -140,11 +143,12 @@ func NewMCPHandler(
 	}
 }
 
-// openSavepointService builds the workflows for composeProject in session, else in the pinned or current session.
+// openSavepointService builds the workflows for composeProject in session, else in the pinned or
+// current session, with factory.
 func (h *MCPHandler) openSavepointService(
-	ctx context.Context, composeProject, session string,
+	ctx context.Context, factory MCPSavepointServiceFactory, composeProject, session string,
 ) (MCPSavepointService, func(), error) {
-	svc, release, err := h.factories.Savepoint(ctx, composeProject, cmp.Or(session, h.pinRef()))
+	svc, release, err := factory(ctx, composeProject, cmp.Or(session, h.pinRef()))
 	if err != nil {
 		return nil, nil, h.mcpError(err)
 	}
@@ -246,15 +250,15 @@ const (
 		"session_set (or pass session) and then rollback to one of its savepoints. A fork holds the project " +
 		"lock for its whole copy, so every other tool fails with a lock error until it finishes."
 	descSessionRemove = "Remove a session and every savepoint it holds, permanently. A compose project " +
-		"running from it is left as it is. The default session (baseline) is only emptied, and only with force. The current " +
-		"session, and the one this server is pinned to, are refused unless force is set, which also resets the current session to baseline; force " +
+		"running from it is left as it is. The default session, named default, goes like any other; the next savepoint_create makes it anew. The current " +
+		"session (the default one when none is set), and the one this server is pinned to, are refused unless force is set, which also resets the current session to the default one; force " +
 		"likewise removes a tree whose fork still looks alive — only when no fork is running."
 	descSessionSet = "Make a session the current one, by name or id: every later tool call that is given " +
 		"no session works in it — and so do the user's own arcave commands in this project directory, " +
 		"which share the pointer. session_unset goes back to the default session. Refused when the server " +
 		"was started with --session: pass session per call instead."
 	descSessionCurrent = "Show the session tool calls work in when they are given no session: the one the " +
-		"server was started with --session, else the current session, else the default (baseline). Read-only. " +
+		"server was started with --session, else the current session, else the default session. Read-only. " +
 		"current_source says which: source flag or env for the pin the server was started with, pointer for the " +
 		"current session session_set made, default for none; overrides names the session the pin hides, " +
 		"when it hides another. Fails when the current session no longer exists; session_unset or session_set repairs it."
@@ -280,7 +284,7 @@ const (
 		"savepoint_count and safety_snapshot_count count each apart. " +
 		"Read-only; reads only the store, never the daemon."
 	descSessionUnset = "Clear the current session: every later tool call that is given no session works in " +
-		"the default session (baseline) again, and so do the user's own arcave commands in this project " +
+		"the default session again, and so do the user's own arcave commands in this project " +
 		"directory. It is also the way out when the current session no longer exists. Refused when the " +
 		"server was started with --session."
 )
@@ -300,7 +304,7 @@ func (h *MCPHandler) createSavepointMCP(ctx context.Context, _ *mcpsdk.CallToolR
 	if err != nil {
 		return nil, model.Savepoint{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.SavepointCreate, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.Savepoint{}, err
 	}
@@ -353,6 +357,10 @@ func (h *MCPHandler) listSavepointsMCP(ctx context.Context, _ *mcpsdk.CallToolRe
 		return nil, listOutput{}, err
 	}
 	svc, release, err := h.openSavepointStoreService(ctx, in.ComposeProject, in.Session)
+	if errors.Is(err, model.ErrDefaultSessionAbsent) {
+		// The default session not created yet holds no savepoint.
+		return nil, listOutput{Savepoints: []model.Savepoint{}}, nil
+	}
 	if err != nil {
 		return nil, listOutput{}, err
 	}
@@ -428,7 +436,7 @@ func (h *MCPHandler) rollbackMCP(ctx context.Context, _ *mcpsdk.CallToolRequest,
 	if err != nil {
 		return nil, model.RollbackResult{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.Savepoint, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.RollbackResult{}, err
 	}
@@ -457,7 +465,7 @@ func (h *MCPHandler) upMCP(ctx context.Context, _ *mcpsdk.CallToolRequest, in up
 	if err != nil {
 		return nil, model.UpResult{}, err
 	}
-	svc, release, err := h.openSavepointService(ctx, in.ComposeProject, in.Session)
+	svc, release, err := h.openSavepointService(ctx, h.factories.Savepoint, in.ComposeProject, in.Session)
 	if err != nil {
 		return nil, model.UpResult{}, err
 	}
@@ -641,7 +649,7 @@ func (h *MCPHandler) createSessionMCP(ctx context.Context, _ *mcpsdk.CallToolReq
 // sessionRemoveInput is session_remove's input schema.
 type sessionRemoveInput struct {
 	Session string `json:"session" jsonschema:"the session to remove, by name or id; a tree without a record by id only"`
-	Force   bool   `json:"force,omitempty" jsonschema:"also empty the default session, remove the current session, resetting the current session to baseline, or a tree whose fork still looks alive"`
+	Force   bool   `json:"force,omitempty" jsonschema:"also remove the current session, resetting the current session to the default one, the pinned one, or a tree whose fork still looks alive"`
 }
 
 // removeSessionMCP removes a session and reports the bytes it freed.
@@ -661,7 +669,7 @@ func (h *MCPHandler) removeSessionMCP(ctx context.Context, _ *mcpsdk.CallToolReq
 
 // sessionSetInput is session_set's input schema.
 type sessionSetInput struct {
-	Session string `json:"session" jsonschema:"the session to make current, by name or id; baseline is the default session"`
+	Session string `json:"session" jsonschema:"the session to make current, by name or id; the default session is named default"`
 }
 
 // setSessionMCP makes a session the current one; a server pinned by --session refuses.

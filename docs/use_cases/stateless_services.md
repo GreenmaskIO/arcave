@@ -331,15 +331,15 @@ git restore v2/migrations/002_amount_currency.sql
 
 ```shell title="env/"
 arcave down
-arcave session remove --force baseline
+arcave session remove --force default
 ```
 
 ```text title="stdout"
 Took down orders-env
-  deployed  before-v2 (01a240d5-bdb1-7562-bc08-2b1b2075d1d5) · session baseline
+  deployed  before-v2 (01a240d5-bdb1-7562-bc08-2b1b2075d1d5) · session default
   dropped   2 containers, 2 volumes, 1 network
-Removed session 00000000-0000-0000-0000-000000000001 · freed 8.7 MB
+Removed session 01a240d5-bc12-7f3a-8e54-1d9c6b2a7f08 · freed 8.7 MB
 ```
 
-`arcave down` removes the environment with its volumes; `session remove --force baseline` deletes the savepoints.
+`arcave down` removes the environment with its volumes; `session remove --force default` deletes `default` whole; the next `savepoint create` makes it anew.
 The images `orders:v1` and `orders:v2` stay.

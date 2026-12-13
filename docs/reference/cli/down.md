@@ -35,7 +35,7 @@ arcave down
 | Another session, or another arcave project — a checkout with another `project.name` | `the environment was deployed from elsewhere` |
 | Not arcave — `docker compose up` | `the environment was not deployed by arcave` |
 
-A checkout with the same `project.name` is the same arcave project: from it, in the same session, `down` takes the environment.
+A checkout with the same `project.name` is the same arcave project: from it, in the same session, `down` takes the environment. Before the first `savepoint create` creates `default`, `down` naming no session is refused, `--force` or not: take the environment down with `docker compose down`, or take a savepoint first.
 
 The error names the session to run it in — `arcave --session feat/add-new-table down` — or pass `--force`. [`arcave status`](status.md) shows who deployed it. `--force` is also how to take down what `docker compose up` built.
 
@@ -147,6 +147,7 @@ Every refusal comes before anything is removed.
 - **Something outside the compose project holds one of its volumes:** `the daemon still holds the compose project after its drop: volumes myapp_pgdata: …; stop or remove what holds them, then run it again`. The marker and the tags stay.
 - **The environment went, but the marker could not be cleared:** `the environment is down; clearing the inflight marker: …`. Run `arcave down --force` again.
 - **Another arcave run holds the lock:** `another arcave command is already running in this project`
+- **`no savepoint has been taken in the default session yet`:** `default` is not created yet; `arcave savepoint create` creates it, or `docker compose down` takes the environment down without arcave.
 - **Another arcave command works on the compose project through the same daemon for over 60 seconds:** `compose project <name> is locked on the daemon by <operation> on <host> (pid <pid>), …`
 
 The compose provider's errors: [`arcave down`](../../providers/compose/troubleshooting.md#arcave-down).

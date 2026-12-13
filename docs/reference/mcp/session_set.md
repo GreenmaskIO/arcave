@@ -25,7 +25,7 @@ Makes a session the current one: every later call given no `session` works in it
   "id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31",
   "name": "agent-work",
   "created_at": "2026-10-10T12:00:00Z",
-  "from": { "session": "00000000-0000-0000-0000-000000000001" }
+  "from": { "session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17" }
 }
 ```
 
@@ -33,7 +33,7 @@ Makes a session the current one: every later call given no `session` works in it
 |---|---|---|
 | `id` | string | The session's id. |
 | `name` | string | Its name, or `""`. |
-| `created_at` | string | RFC 3339. Omitted for `baseline`. |
+| `created_at` | string | RFC 3339. |
 | `from` | object | `{"session": <id>}`, the session it was forked from. Omitted for one created empty. |
 
 ## Errors

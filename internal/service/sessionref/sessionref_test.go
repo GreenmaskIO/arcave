@@ -39,7 +39,7 @@ var (
 )
 
 // listed is the arcave project's sessions every resolve reads.
-var listed = Listed{model.DefaultSessionRecord, exp}
+var listed = Listed{defaultSessionRecord, exp}
 
 // mockCurrent is a strict pointer reader: a test expecting no read sets no expectation.
 type mockCurrent struct{ mock.Mock }
@@ -73,12 +73,12 @@ func TestResolve(t *testing.T) {
 		want    model.Session
 		wantErr error
 	}{
-		{name: "no ref and no pointer is the default", want: model.DefaultSessionRecord},
+		{name: "no ref and no pointer is the default", want: defaultSessionRecord},
 		{name: "a name", ref: "exp", want: exp},
 		{name: "an id", ref: exp.ID.String(), want: exp},
 		{name: "an unknown ref", ref: "nope", wantErr: model.ErrSessionNotFound},
-		{name: "a ref outranks a dangling pointer", ref: "baseline", current: fakeCurrent{id: gone, found: true},
-			want: model.DefaultSessionRecord},
+		{name: "a ref outranks a dangling pointer", ref: "default", current: fakeCurrent{id: gone, found: true},
+			want: defaultSessionRecord},
 		{name: "a pointer to a session", current: fakeCurrent{id: exp.ID, found: true}, want: exp},
 		{name: "a pointer to a deleted session is refused", current: fakeCurrent{id: gone, found: true},
 			wantErr: model.ErrCurrentSessionNotFound},
@@ -102,18 +102,27 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// The default named by no ref and no pointer reads no session record.
-func TestResolve_DefaultListsNothing(t *testing.T) {
-	// Arrange
-	sessions := &mockLister{}
+// The default, which the first savepoint create creates, is absent before it when no ref names a
+// session; its name, like any other, names no session.
+func TestResolve_DefaultAbsent(t *testing.T) {
+	tests := []struct {
+		name    string
+		ref     string
+		wantErr error
+	}{
+		{name: "no ref", ref: "", wantErr: model.ErrDefaultSessionAbsent},
+		{name: "by its name", ref: model.DefaultSessionName, wantErr: model.ErrSessionNotFound},
+		{name: "another name", ref: "feat", wantErr: model.ErrSessionNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := Resolve(context.Background(), Listed{exp}, fakeCurrent{}, tt.ref)
 
-	// Act
-	got, err := Resolve(context.Background(), sessions, fakeCurrent{}, "")
-
-	// Assert
-	require.NoError(t, err)
-	assert.Equal(t, model.DefaultSessionRecord, got)
-	sessions.AssertExpectations(t)
+			// Assert
+			require.ErrorIs(t, err, tt.wantErr)
+		})
+	}
 }
 
 func TestResolve_ListingFails(t *testing.T) {
@@ -131,7 +140,7 @@ func TestResolve_ListingFails(t *testing.T) {
 }
 
 func TestResolveCurrent_Source(t *testing.T) {
-	baseline := &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}
+	defaultSession := &model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName}
 	tests := []struct {
 		name    string
 		ref     model.CurrentSessionRef
@@ -143,7 +152,7 @@ func TestResolveCurrent_Source(t *testing.T) {
 			want: model.CurrentSessionSource{Source: model.SessionRefSourcePointer}},
 		{name: "the variable over no pointer overrides the default",
 			ref:  model.CurrentSessionRef{Ref: "exp", Source: model.SessionRefSourceEnv},
-			want: model.CurrentSessionSource{Source: model.SessionRefSourceEnv, Overrides: baseline}},
+			want: model.CurrentSessionSource{Source: model.SessionRefSourceEnv, Overrides: defaultSession}},
 		{name: "the flag over the pointer overrides it",
 			ref:     model.CurrentSessionRef{Ref: model.DefaultSessionName, Source: model.SessionRefSourceFlag},
 			current: fakeCurrent{id: exp.ID, found: true},
@@ -189,11 +198,11 @@ func TestFindOverridden(t *testing.T) {
 		want    *model.SessionRef
 	}{
 		{name: "no pointer: the default", chosen: exp.ID,
-			want: &model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName}},
+			want: &model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName}},
 		{name: "a pointer to another session", current: fakeCurrent{id: exp.ID, found: true},
-			chosen: model.DefaultSession, want: &model.SessionRef{ID: exp.ID, Name: exp.Name}},
+			chosen: defaultSessionID, want: &model.SessionRef{ID: exp.ID, Name: exp.Name}},
 		{name: "a pointer to the chosen session", current: fakeCurrent{id: exp.ID, found: true}, chosen: exp.ID},
-		{name: "no pointer, the default chosen", chosen: model.DefaultSession},
+		{name: "no pointer, the default chosen", chosen: defaultSessionID},
 		{name: "a dangling pointer", current: fakeCurrent{id: gone, found: true}, chosen: exp.ID},
 		{name: "an unreadable pointer", current: fakeCurrent{err: errPointer}, chosen: exp.ID},
 	}
@@ -206,6 +215,15 @@ func TestFindOverridden(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// With no pointer and no default yet, nothing is overridden.
+func TestFindOverridden_DefaultAbsent(t *testing.T) {
+	// Act
+	got := FindOverridden(context.Background(), Listed{exp}, fakeCurrent{}, exp.ID)
+
+	// Assert
+	assert.Nil(t, got)
 }
 
 func TestNewCurrentNotFoundError(t *testing.T) {
@@ -237,4 +255,13 @@ func mustSessionID(s string) model.SessionID {
 		panic(err)
 	}
 	return id
+}
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = mustSessionID("019b1e00-0000-7000-8000-000000000001")
+
+// defaultSessionRecord is defaultSessionID's record.
+var defaultSessionRecord = model.Session{
+	ID:   defaultSessionID,
+	Name: model.DefaultSessionName,
 }

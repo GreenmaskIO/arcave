@@ -176,6 +176,8 @@ func TestService_RemoveSavepoints_Progress(t *testing.T) {
 	savepoints.On("List", mock.Anything).Return([]model.Savepoint{record}, nil).Once()
 	savepoints.On("Remove", mock.Anything, record.ID).Return(nil).Once()
 	svc := New(Deps{
+		Session:              defaultSessionID,
+		Sessions:             defaultSessions{},
 		ArcaveProject:        demoArcaveProject,
 		ProjectLocker:        locker,
 		SessionLocker:        fakeSessionLocker{},

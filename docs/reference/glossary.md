@@ -13,7 +13,7 @@ Each term means one thing everywhere in the documentation. The page named last i
 | Term | Meaning | Explained in |
 |---|---|---|
 | arcave project | The storage tenant, `project.name` in `.arcave/config.yaml`. It scopes the store, so several compose projects can share one storage path. | [Environments and projects](../concepts/environments_and_projects.md) |
-| `baseline` | The default session. `arcave init` puts you in it, and it always exists. | [Sessions](../concepts/sessions.md) |
+| `default` | The default session. The first `savepoint create` creates it; until then it does not exist. | [Sessions](../concepts/sessions.md) |
 | current session | The session a command works in when neither `--session` nor `ARCAVE_SESSION` names one. `arcave session set` records it, on this host only. | [Sessions](../concepts/sessions.md) |
 | fork | A copy of a whole session as a new one: `arcave session create --from`. | [Fork and rollback](../concepts/sessions.md#fork-and-rollback) |
 | gc | `arcave gc`: deletes what no remaining savepoint uses and retires old safety snapshots. It runs only when you run it. | [`arcave gc`](cli/gc.md) |

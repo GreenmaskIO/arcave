@@ -118,21 +118,24 @@ func TestEncryption_OnlyAWriterMarksAnEmptyProject(t *testing.T) {
 		assert.Empty(t, readProjectTree(t, env))
 	})
 
-	t.Run("a gc dry run, which takes the session's lock, marks the project", func(t *testing.T) {
+	t.Run("a gc dry run before the first savepoint is refused and writes nothing", func(t *testing.T) {
 		// Act
 		_, err := runArcaveWith(t, env.projectRoot, encrypted, "gc", "--dry-run")
 
 		// Assert
-		require.NoError(t, err)
-		assert.FileExists(t, encryptionMarkerPath(env))
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "refused: %v", err)
+		assert.Contains(t, string(exitErr.Stderr), model.ErrDefaultSessionAbsent.Error())
+		assert.Empty(t, readProjectTree(t, env))
 	})
 
-	t.Run("a capture writes into the marked project", func(t *testing.T) {
+	t.Run("a capture marks the project", func(t *testing.T) {
 		// Act
 		_, err := runArcaveWith(t, env.projectRoot, encrypted, "-p", env.project, "savepoint", "create", "encrypted-1")
 
 		// Assert
 		require.NoError(t, err)
+		assert.FileExists(t, encryptionMarkerPath(env))
 	})
 }
 

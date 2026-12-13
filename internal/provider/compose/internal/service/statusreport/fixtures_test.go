@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/greenmaskio/arcave/internal/model"
@@ -61,7 +62,7 @@ func newStatusDeployment(savepoint composemodel.Savepoint) composemodel.Deployme
 		SavepointDeployment: model.SavepointDeployment{
 			DeployedAt:    time.Date(2026, 11, 7, 14, 2, 0, 0, time.UTC),
 			ArcaveProject: demoArcaveProject,
-			Session:       model.SessionRef{ID: model.DefaultSession, Name: model.DefaultSessionName},
+			Session:       model.SessionRef{ID: defaultSessionID, Name: model.DefaultSessionName},
 			Savepoint: model.DeployedSavepoint{
 				ID:               savepoint.Header.ID,
 				Name:             savepoint.Header.Name,
@@ -154,3 +155,6 @@ func assertNotice(t *testing.T, notices []model.Notice, code model.NoticeCode, m
 		return notice.Code == code && notice.Message == message
 	}), "no %s notice %q among %v", code, message, notices)
 }
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

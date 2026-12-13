@@ -18,7 +18,7 @@ Four things are named there, outermost first:
 |---|---|---|
 | `arcave` | The static namespace every store is rooted under. Not configurable. | — |
 | `<project>` | The storage tenant, `project.name`. | Starts with `[a-z0-9]`, continues with `[a-z0-9_-]` |
-| `<session>` | The session — the line of savepoints, and the lifetime everything below it dies with. | A canonical UUID; the default session `baseline` is `00000000-0000-0000-0000-000000000001` |
+| `<session>` | The session — the line of savepoints, and the lifetime everything below it dies with. | A canonical UUID |
 | `<compose-project>` | The compose project, named per invocation with `-p`. | Starts with `[a-z0-9]`, continues with `[a-z0-9_-]` |
 
 The static `arcave` segment is what bounds every write and every delete: point the path at `/etc` and arcave operates in `/etc/arcave`. Each segment below it is checked against an allowlist rather than a denylist, because a list of what a path segment must *not* be is never provably complete.
@@ -47,7 +47,7 @@ sessions/<session>.lock.json                   the session's lock, while a comma
 
 The lock lies beside the session's directory, not in it, and exists only while a command works in the session; see [One session at a time across hosts](guarantees.md#one-session-at-a-time-across-hosts).
 
-A session directory without `session.json` is not a session: no `--session` finds it, and only `session list --all` shows it, with the status its `heartbeat.json` gives. The default session `baseline` has no record; it always exists. See [Sessions](../concepts/sessions.md).
+A session directory without `session.json` is not a session: no `--session` finds it, and only `session list --all` shows it, with the status its `heartbeat.json` gives. The default session `default` is a session like any other, record included; the first `savepoint create` in it creates it. See [Sessions](../concepts/sessions.md).
 
 ## Inside a compose project's store root
 

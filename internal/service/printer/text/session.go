@@ -23,8 +23,12 @@ import (
 	"github.com/greenmaskio/arcave/internal/model"
 )
 
-// formatSession is one session: its name, its id and where it was cloned from.
+// formatSession is one session: its name, its id and where it was cloned from; a default session
+// not created yet has no id to show.
 func formatSession(session model.Session) string {
+	if session.ID.IsNil() {
+		return fmt.Sprintf("Session %s (not created yet)\n", session.Name)
+	}
 	line := fmt.Sprintf("Session %s · %s", session.Name, session.ID)
 	if session.From != nil {
 		line += " · from " + session.From.Session.String()

@@ -115,7 +115,7 @@ Names are unique within a compose project and session. Pick another name, or rem
 
 Error: `the current session no longer exists`
 
-`.arcave/current_session` names a session that was deleted, from another machine or by hand in the store. arcave refuses rather than quietly falling back to `baseline`. Run `arcave session unset` to return to `baseline`, or `arcave session set <session>` to pick another.
+`.arcave/current_session` names a session that was deleted, from another machine or by hand in the store. arcave refuses rather than quietly falling back to `default`. Run `arcave session unset` to return to `default`, or `arcave session set <session>` to pick another.
 
 ## Encrypted store refuses to open
 

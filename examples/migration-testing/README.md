@@ -46,6 +46,6 @@ docker compose run --rm --quiet migrate up      # 1/u rental_days
 
 ```shell
 arcave down
-arcave session remove --force baseline
+arcave session remove --force default
 git restore migrations
 ```

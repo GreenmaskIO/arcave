@@ -24,7 +24,7 @@ import (
 	"github.com/greenmaskio/arcave/internal/model"
 )
 
-// SessionLister lists an arcave project's committed sessions, the default included.
+// SessionLister lists an arcave project's committed sessions.
 type SessionLister interface {
 	ListSessions(ctx context.Context) ([]model.Session, error)
 }
@@ -41,8 +41,8 @@ type CurrentSessionReader interface {
 }
 
 // Resolve finds the session ref names: by name first, then by id. "" is the current session, or the
-// default when no pointer is set, listing nothing; a pointer to a deleted session and a keyword ref
-// are refused.
+// default when no pointer is set; a pointer to a deleted session, a default not created yet and a
+// keyword ref are refused. A ref naming the default not created yet names no session.
 func Resolve(
 	ctx context.Context, sessions SessionLister, current CurrentSessionReader, ref string,
 ) (model.Session, error) {
@@ -81,13 +81,17 @@ func ResolveCurrent(
 	if err != nil {
 		return model.Session{}, model.CurrentSessionSource{}, err
 	}
-	if !found {
-		logResolved(ctx, model.DefaultSessionRecord, "default", "")
-		return model.DefaultSessionRecord, model.CurrentSessionSource{Source: model.SessionRefSourceDefault}, nil
-	}
 	listed, err := listSessions(ctx, sessions)
 	if err != nil {
 		return model.Session{}, model.CurrentSessionSource{}, err
+	}
+	if !found {
+		session, err := FindDefault(listed)
+		if err != nil {
+			return model.Session{}, model.CurrentSessionSource{}, err
+		}
+		logResolved(ctx, session, "default", "")
+		return session, model.CurrentSessionSource{Source: model.SessionRefSourceDefault}, nil
 	}
 	if session, found := model.FindSessionByID(listed, id.String()); found {
 		logResolved(ctx, session, "pointer", "")
@@ -97,21 +101,15 @@ func ResolveCurrent(
 }
 
 // FindOverridden is the session the pointer, else the default, names among sessions, when a flag or
-// the environment chose another; nil when it is chosen, or the pointer cannot be read or followed.
+// the environment chose another; nil when it is chosen, the pointer cannot be read or followed, or
+// the default is not created yet.
 func FindOverridden(
 	ctx context.Context, sessions []model.Session, current CurrentSessionReader, chosen model.SessionID,
 ) *model.SessionRef {
-	id, found, err := ReadCurrent(ctx, current)
+	session, err := findUnoverridden(ctx, sessions, current)
 	if err != nil {
 		zerolog.Ctx(ctx).Debug().Err(err).Msg("the overridden session is unknown")
 		return nil
-	}
-	session := model.DefaultSessionRecord
-	if found {
-		if session, found = model.FindSessionByID(sessions, id.String()); !found {
-			zerolog.Ctx(ctx).Debug().Err(NewCurrentNotFoundError(id)).Msg("the overridden session is unknown")
-			return nil
-		}
 	}
 	if session.ID == chosen {
 		return nil
@@ -120,6 +118,37 @@ func FindOverridden(
 		ID:   session.ID,
 		Name: session.Name,
 	}
+}
+
+// findUnoverridden is the session a command naming none works in: the pointer's, else the default.
+func findUnoverridden(
+	ctx context.Context, sessions []model.Session, current CurrentSessionReader,
+) (model.Session, error) {
+	id, found, err := ReadCurrent(ctx, current)
+	if err != nil {
+		return model.Session{}, err
+	}
+	if !found {
+		return FindDefault(sessions)
+	}
+	session, found := model.FindSessionByID(sessions, id.String())
+	if !found {
+		return model.Session{}, NewCurrentNotFoundError(id)
+	}
+	return session, nil
+}
+
+// FindDefault finds the default session among sessions; model.ErrDefaultSessionAbsent when no
+// savepoint create has created it yet.
+func FindDefault(sessions []model.Session) (model.Session, error) {
+	session, found, err := model.FindSessionByName(sessions, model.DefaultSessionName)
+	if err != nil {
+		return model.Session{}, err
+	}
+	if !found {
+		return model.Session{}, model.ErrDefaultSessionAbsent
+	}
+	return session, nil
 }
 
 // NewCurrentNotFoundError is a current-session pointer naming id, a session that no longer exists.

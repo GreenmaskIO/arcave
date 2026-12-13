@@ -25,17 +25,17 @@ cd ~/rental
 
 export ARCAVE_COMPOSE_PROJECT_NAME=rental
 arcave init
-arcave savepoint create main                 # the state every branch starts from, in baseline
+arcave savepoint create main                 # the state every branch starts from, in default
 
 git checkout feature/rental-days
-arcave session create --name feature/rental-days --from baseline
+arcave session create --name feature/rental-days --from default
 arcave session set feature/rental-days
 docker compose run --rm --quiet migrate up   # 1/u rental_days
 arcave savepoint create days-out             # save before you leave
 
 git checkout feature/customer-tier
 docker compose run --rm --quiet migrate up   # no change: the database is still the other branch's
-arcave session create --name feature/customer-tier --from baseline
+arcave session create --name feature/customer-tier --from default
 arcave session set feature/customer-tier
 arcave rollback main                         # this session's copy of main
 docker compose run --rm --quiet migrate up   # 1/u customer_tier

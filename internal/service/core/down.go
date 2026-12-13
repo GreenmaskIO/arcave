@@ -15,7 +15,6 @@
 package core
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -47,7 +46,7 @@ type DownDeps struct {
 	Head headMarkerClearer
 	// Sessions names Session in the result.
 	Sessions sessionLookup
-	// Session is the session the down runs in; zero means model.DefaultSession.
+	// Session is the session the down runs in.
 	Session        model.SessionID
 	ArcaveProject  model.ArcaveProjectName
 	ComposeProject model.DockerComposeProjectName
@@ -75,7 +74,7 @@ func NewDownService(deps DownDeps) *DownService {
 		inflightMarker:       deps.Inflight,
 		headMarker:           deps.Head,
 		sessions:             deps.Sessions,
-		session:              cmp.Or(deps.Session, model.DefaultSession),
+		session:              deps.Session,
 		arcaveProject:        deps.ArcaveProject,
 		composeProject:       deps.ComposeProject,
 		workload:             deps.Workload,

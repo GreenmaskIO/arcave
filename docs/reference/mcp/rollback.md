@@ -77,6 +77,7 @@ A refused or failed call is a tool error whose text reads as below. Everything t
 - **Several savepoints have that name:** `finding savepoint "clean": 2 savepoints are named "clean"; name one by id instead: 019e843e-…, 019e8488-…` — call again with one of the ids.
 - **`latest` or a name, and the session holds no savepoints:** `finding savepoint "latest": no savepoints exist` — call `savepoint_create` first.
 - **`wait_timeout` is not a duration:** `wait_timeout "5": want a unit-bearing value like 2m, 90s or 1h30m` — call again with a unit.
+- **The default session is not created yet:** `no savepoint has been taken in the default session yet; take one with savepoint_create` — call `savepoint_create` first.
 - **`session` names no session:** the text names `session not found` — call `session_list`.
 - **Another arcave run holds the project lock:** `another arcave command is already running in this project: a session fork holds the lock for its whole copy, as does a savepoint or rollback for its run; retry when it finishes` — retry when it finishes.
 - **Another run, possibly on another machine sharing the store, holds the session's lock:** `session … is locked by …: another arcave command, possibly on another machine sharing the store, works in this session; retry when it finishes` — retry when it finishes.

@@ -1,7 +1,7 @@
 ---
 title: arcave session unset
-description: Clear the current arcave session, so commands that name none work in baseline again.
-keywords: [arcave session unset, current session, baseline, docker compose]
+description: Clear the current arcave session, so commands that name none work in the default session again.
+keywords: [arcave session unset, current session, default session, docker compose]
 ---
 
 import Tabs from '@theme/Tabs';
@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 # arcave session unset
 
-Clears the current session, so commands that name none work in `baseline` again. It is also the way out when the current session has been deleted.
+Clears the current session, so commands that name none work in `default` again. It is also the way out when the current session has been deleted. Before the first `savepoint create` creates `default`, it prints `Session default (not created yet)`, and the JSON carries only `name`.
 
 ```text title="Synopsis"
 arcave session unset
@@ -25,14 +25,14 @@ arcave session unset
 <TabItem value="terminal" label="Terminal" default>
 
 ```text title="stdout"
-Session baseline · 00000000-0000-0000-0000-000000000001
+Session default · 019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17
 ```
 
 </TabItem>
 <TabItem value="json" label="JSON">
 
 ```json title="stdout"
-{"id": "00000000-0000-0000-0000-000000000001", "name": "baseline"}
+{"id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default", "created_at": "2026-10-08T09:30:00Z"}
 ```
 
 </TabItem>
@@ -40,10 +40,10 @@ Session baseline · 00000000-0000-0000-0000-000000000001
 
 | Field | Meaning |
 |---|---|
-| `id` | `baseline`'s id. |
-| `name` | `baseline`. |
-| `created_at` | Omitted: `baseline` has none. |
-| `from` | Omitted: `baseline` was forked from none. |
+| `id` | `default`'s id. Omitted while `default` is not created yet. |
+| `name` | `default`. |
+| `created_at` | RFC 3339. Omitted while `default` is not created yet. |
+| `from` | Omitted: `default` was forked from none. |
 
 ## Next step
 

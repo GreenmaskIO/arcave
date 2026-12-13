@@ -24,18 +24,9 @@ import (
 // with. Being a UUID it renders only as a canonical one; Validate refuses the zero value.
 type SessionID uuid.UUID
 
-// DefaultSessionName is DefaultSession's name, reserved for it.
-const DefaultSessionName = "baseline"
-
-// DefaultSession is the session a command works in unless it names another. It
-// has no record and always exists implicitly. No UUIDv7 can collide with it.
-var DefaultSession = SessionID(uuid.MustParse("00000000-0000-0000-0000-000000000001"))
-
-// DefaultSessionRecord is DefaultSession as a record: nothing on disk backs it.
-var DefaultSessionRecord = Session{
-	ID:   DefaultSession,
-	Name: DefaultSessionName,
-}
+// DefaultSessionName names the default session: the one a command works in unless it
+// names another. The first savepoint create made in it creates it.
+const DefaultSessionName = "default"
 
 // NewSessionID returns a fresh UUIDv7.
 func NewSessionID() SessionID {

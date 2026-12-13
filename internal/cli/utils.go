@@ -63,8 +63,8 @@ type sessionFixHints struct {
 	pointer string
 	// inUse is the way past a refusal to delete the session in use.
 	inUse string
-	// defaultDelete is the way past a refusal to delete the default session.
-	defaultDelete string
+	// defaultAbsent is the way to the default session no savepoint create has created yet.
+	defaultAbsent string
 	// cloning is the way past a refusal to delete a tree whose fork looks alive.
 	cloning string
 	// statusUnknown is the way past a refusal to delete a tree of unknown status.
@@ -78,7 +78,7 @@ var (
 		pointer: "run 'arcave session unset' or 'arcave session set <session>'",
 		inUse: "switch with 'arcave session set <session>' or 'arcave session unset' first, " +
 			"or pass --force to delete it and clear the pointer",
-		defaultDelete: "pass --force to empty it, every savepoint it holds included",
+		defaultAbsent: "take one with 'arcave savepoint create'",
 		cloning:       "if no fork is running, pass --force to delete it",
 		statusUnknown: "if nothing is writing it, pass --force to delete it",
 		removePartial: "run it again with the session id to remove the rest",
@@ -86,7 +86,7 @@ var (
 	mcpSessionFixHints = sessionFixHints{
 		pointer:       "call session_unset or session_set",
 		inUse:         "switch with session_set or session_unset first, or pass force to delete it anyway",
-		defaultDelete: "pass force to empty it, every savepoint it holds included",
+		defaultAbsent: "take one with savepoint_create",
 		cloning:       "if no fork is running, pass force to delete it",
 		statusUnknown: "if nothing is writing it, pass force to delete it",
 		removePartial: "call session_remove again with the session id to remove the rest",
@@ -96,7 +96,7 @@ var (
 	mcpPinnedSessionFixHints = sessionFixHints{
 		pointer:       "call session_unset or session_set",
 		inUse:         "pass force to delete it anyway",
-		defaultDelete: mcpSessionFixHints.defaultDelete,
+		defaultAbsent: mcpSessionFixHints.defaultAbsent,
 		cloning:       mcpSessionFixHints.cloning,
 		statusUnknown: mcpSessionFixHints.statusUnknown,
 		removePartial: mcpSessionFixHints.removePartial,
@@ -116,8 +116,8 @@ func sessionFixError(err error, hints sessionFixHints) error {
 		return fmt.Errorf("%w; %s", err, hints.pointer)
 	case errors.Is(err, model.ErrCurrentSessionDelete):
 		return fmt.Errorf("%w; %s", err, hints.inUse)
-	case errors.Is(err, model.ErrDefaultSessionDelete):
-		return fmt.Errorf("%w; %s", err, hints.defaultDelete)
+	case errors.Is(err, model.ErrDefaultSessionAbsent):
+		return fmt.Errorf("%w; %s", err, hints.defaultAbsent)
 	case errors.Is(err, model.ErrSessionCloning):
 		return fmt.Errorf("%w; %s", err, hints.cloning)
 	case errors.Is(err, model.ErrSessionStatusUnknown):

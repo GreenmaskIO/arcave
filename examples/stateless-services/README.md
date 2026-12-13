@@ -113,5 +113,5 @@ docker compose down                            # in app/
 git restore v2/migrations/002_amount_currency.sql
 cd ../env
 arcave down
-arcave session remove --force baseline
+arcave session remove --force default
 ```

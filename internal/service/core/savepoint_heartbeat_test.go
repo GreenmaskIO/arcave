@@ -60,7 +60,7 @@ func TestService_captureHeld_HeartbeatFramesTheCapture(t *testing.T) {
 		stages.expectCommit(committed, nil).Run(readStatus(&atCommit)),
 		stages.expectRelease(time.Minute, nil),
 	)
-	svc := New(Deps{Store: store, RunnerInfo: runner, Head: &fakeHead{}})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Store: store, RunnerInfo: runner, Head: &fakeHead{}})
 
 	// Act
 	savepoint, err := svc.captureHeld(zerolog.Nop().WithContext(context.Background()), grantedLock, model.SessionRef{}, &stages.plan,
@@ -95,6 +95,8 @@ func TestService_captureHeld_HeartbeatLostCommitsNothing(t *testing.T) {
 	)
 	// Every beat but the first fails, so the deadline passes on a tick.
 	svc := New(Deps{
+		Session:             defaultSessionID,
+		Sessions:            defaultSessions{},
 		Store:               &failingAfterFirstPutStore{Storager: newDirStore(t)},
 		HeartbeatInterval:   10 * time.Millisecond,
 		HeartbeatStaleAfter: 30 * time.Millisecond,
@@ -120,7 +122,7 @@ func TestService_captureHeld_RefusesAnOccupiedTreeBeforeTheHeartbeat(t *testing.
 	require.NoError(t, store.PutObject(context.Background(), planted, strings.NewReader("stale")))
 	stages := newMockStages(false)
 	grantedLock := &mockGrantedSessionLock{}
-	svc := New(Deps{Store: store, Head: &fakeHead{}})
+	svc := New(Deps{Session: defaultSessionID, Sessions: defaultSessions{}, Store: store, Head: &fakeHead{}})
 
 	// Act
 	savepoint, err := svc.captureHeld(zerolog.Nop().WithContext(context.Background()), grantedLock, model.SessionRef{}, &stages.plan,
@@ -214,6 +216,8 @@ func TestService_captureHeld_HeartbeatLostFailsTheFramingStep(t *testing.T) {
 		stages.expectRelease(time.Minute, nil),
 	)
 	svc := New(Deps{
+		Session:             defaultSessionID,
+		Sessions:            defaultSessions{},
 		Store:               &failingAfterFirstPutStore{Storager: newDirStore(t)},
 		HeartbeatInterval:   10 * time.Millisecond,
 		HeartbeatStaleAfter: 30 * time.Millisecond,

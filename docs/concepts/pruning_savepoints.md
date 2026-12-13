@@ -44,7 +44,7 @@ clean      019e83ff-30c0-7000-8000-000000000000  2026-06-01 18:36  3        3   
   { "id": "019e84b9-5900-7000-8000-000000000000", "name": "attempt-5", "description": "", "created_at": "2026-06-01T22:26:40Z" },
   { "id": "019e84ab-9d60-7000-8000-000000000000", "name": "attempt-4", "description": "", "created_at": "2026-06-01T22:11:40Z" },
   { "id": "019e849d-e1c0-7000-8000-000000000000", "name": "attempt-3", "description": "", "created_at": "2026-06-01T21:56:40Z" },
-  { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean",     "description": "seeded baseline", "created_at": "2026-06-01T18:36:40Z" }
+  { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean",     "description": "seeded default", "created_at": "2026-06-01T18:36:40Z" }
 ]
 ```
 
@@ -78,7 +78,7 @@ Would remove 3 savepoints:
 {
   "dry_run": true,
   "removed": [
-    { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean",     "description": "seeded baseline", "created_at": "2026-06-01T18:36:40Z" },
+    { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean",     "description": "seeded default", "created_at": "2026-06-01T18:36:40Z" },
     { "id": "019e849d-e1c0-7000-8000-000000000000", "name": "attempt-3", "description": "", "created_at": "2026-06-01T21:56:40Z" },
     { "id": "019e84ab-9d60-7000-8000-000000000000", "name": "attempt-4", "description": "", "created_at": "2026-06-01T22:11:40Z" }
   ]
@@ -115,7 +115,7 @@ Would remove 1 savepoint:
 {
   "dry_run": true,
   "removed": [
-    { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean", "description": "seeded baseline", "created_at": "2026-06-01T18:36:40Z" }
+    { "id": "019e83ff-30c0-7000-8000-000000000000", "name": "clean", "description": "seeded default", "created_at": "2026-06-01T18:36:40Z" }
   ]
 }
 ```

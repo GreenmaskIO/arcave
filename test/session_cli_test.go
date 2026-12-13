@@ -16,6 +16,7 @@ package test
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,4 +73,47 @@ func TestSession_CurrentSessionErrors_NameTheCLIFix(t *testing.T) {
 		})
 	}
 	assert.DirExists(t, env.sessionDir(feat.ID), "a refused delete removes nothing")
+}
+
+// Before the first savepoint create the default session does not exist: the listings are empty, the
+// current session is named alone, what needs the session says how to take a savepoint, and its name
+// names no session. Nothing reaches a daemon.
+func TestSession_BeforeTheFirstSavepoint(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	env := newSessionEnv(t)
+	initArcave(t, env)
+	run := func(args ...string) []byte {
+		t.Helper()
+		out, err := arcaveCommand(t, env, args...).Output()
+		require.NoError(t, err, "arcave %v", args)
+		return out
+	}
+	refused := func(args ...string) string {
+		t.Helper()
+		out, err := arcaveCommand(t, env, args...).CombinedOutput()
+		require.Error(t, err, "arcave %v succeeded: %s", args, out)
+		return string(out)
+	}
+
+	// Act
+	savepoints := decode[[]model.Savepoint](t, run("savepoint", "list", "-p", "demo"))
+	sessions := decode[[]model.SessionSummary](t, run("session", "list"))
+	current := string(run("session", "current", "--format", "text"))
+	rollback := refused("rollback", "-p", "demo", "latest")
+	removedSavepoint := refused("savepoint", "remove", "-p", "demo", "v1")
+	down := refused("down", "-p", "demo", "--force")
+	removed := refused("session", "remove", model.DefaultSessionName)
+
+	// Assert
+	assert.Empty(t, savepoints)
+	assert.Empty(t, sessions)
+	assert.Equal(t, "Session default (not created yet) · current (default session)\n", current)
+	assert.Contains(t, rollback, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")
+	assert.Contains(t, removedSavepoint, model.ErrDefaultSessionAbsent.Error())
+	assert.Contains(t, down, "no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'")
+	assert.Contains(t, removed, model.ErrSessionNotFound.Error())
+	assert.NoDirExists(t, filepath.Join(env.storeDir(), "projects", env.arcaveProject, "sessions"),
+		"nothing was written")
 }

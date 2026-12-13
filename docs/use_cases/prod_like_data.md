@@ -194,7 +194,7 @@ The dump is a directory in `dumps/`, named by its ID. Nothing after this step re
 
 ## Part 2. Save the baseline
 
-What you get: `dev` restored from that dump and saved as `v1.0` in the `baseline` session, the version every piece of
+What you get: `dev` restored from that dump and saved as `v1.0` in the `default` session, the version every piece of
 work starts from.
 
 :::tip[The data is already there?]
@@ -317,7 +317,7 @@ not from the dump.
 
 ## Part 3. Work in a session
 
-What you get: the environment brought up from `v1.0` in a session forked from `baseline`, a migration that breaks its
+What you get: the environment brought up from `v1.0` in a session forked from `default`, a migration that breaks its
 data and a rollback that brings it back; `v1.0` stays as it was.
 
 <video src={require('../assets/demo/prod-like-session.mp4').default} muted playsInline controls preload="metadata" width="100%" />
@@ -343,18 +343,18 @@ The volume is gone, and the data is safe in `v1.0`.
 
 ### 3.2 Start a session from v1.0
 
-Work happens in a [session](../concepts/sessions.md) forked from `baseline`, so its savepoints and safety snapshots
+Work happens in a [session](../concepts/sessions.md) forked from `default`, so its savepoints and safety snapshots
 stay in it and never reach `v1.0`. `session set` makes it the current one: the commands that follow work in it.
 
 ```shell title="arcave · dev/"
-arcave session create --from=baseline --name=feat/search-hints
+arcave session create --from=default --name=feat/search-hints
 arcave session set feat/search-hints
 arcave up v1.0
 ```
 
 ```text title="stdout"
-Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 00000000-0000-0000-0000-000000000001
-Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 00000000-0000-0000-0000-000000000001
+Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
+Session feat/search-hints · 01a23be9-7715-7407-ae3b-98209c04069c · from 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
 Up from v1.0 · 01a23be9-4bc3-7b33-bcd2-1f5ebc813028 · 2026-12-03 14:37:54
   volumes   1
 ```
@@ -366,7 +366,7 @@ arcave session list
 ```text title="stdout"
   NAME               ID                                    CREATED           SAVEPOINTS  SIZE    COMPOSE PROJECTS
 * feat/search-hints  01a23be9-7715-7407-ae3b-98209c04069c  2026-12-03 14:38  1           332 MB  musicbrainz-dev
-  baseline           00000000-0000-0000-0000-000000000001  -                 1           332 MB  musicbrainz-dev
+  default            01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83  2026-12-03 14:37  1           332 MB  musicbrainz-dev
 ```
 
 The fork is a copy: `feat/search-hints`, marked current, holds its own `v1.0`.
@@ -456,20 +456,20 @@ The `undo it` line returns to the broken state, should you need to show it to so
 arcave down
 arcave session unset
 arcave session remove feat/search-hints
-arcave session remove --force baseline
+arcave session remove --force default
 ```
 
 ```text title="stdout"
 Took down musicbrainz-dev
   deployed  before-migration (01a23be9-a3b3-7bb8-9402-6ffbddad4eee) · session feat/search-hints
   dropped   1 container, 1 volume, 1 network
-Session baseline · 00000000-0000-0000-0000-000000000001
+Session default · 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83
 Removed session 01a23be9-7715-7407-ae3b-98209c04069c · freed 333 MB
-Removed session 00000000-0000-0000-0000-000000000001 · freed 332 MB
+Removed session 01a23be9-4b20-7c5e-8a17-2e9d4f6b1c83 · freed 332 MB
 ```
 
-`session unset` returns to `baseline`. `session remove` frees the savepoints' data; `--force` empties `baseline`,
-which always exists. The source database goes last:
+`session unset` returns to `default`. `session remove` frees the savepoints' data; `--force` deletes `default`
+whole, and the next `savepoint create` makes it anew. The source database goes last:
 
 ```shell title="Docker Compose · source/"
 cd ../source
@@ -493,12 +493,12 @@ environment from the savepoint, as in [step 3.2](#32-start-a-session-from-v10); 
 container or volume of the compose project.
 
 Retention rules do not know that `v1.0` matters: `savepoint remove --retain-recent 5` deletes it once five newer
-savepoints stand in its session. Work in a session forked from `baseline`, as this page does, and no rule run there
-reaches the `v1.0` in `baseline`; see [Pruning savepoints](../concepts/pruning_savepoints.md).
+savepoints stand in its session. Work in a session forked from `default`, as this page does, and no rule run there
+reaches the `v1.0` in `default`; see [Pruning savepoints](../concepts/pruning_savepoints.md).
 
 ## When a new dump arrives
 
-Savepoints in `baseline` are versions of the environment. Run `greenmask dump` in `source/` again: the new dump lands
+Savepoints in `default` are versions of the environment. Run `greenmask dump` in `source/` again: the new dump lands
 beside the old one in `dumps/`, and `restore latest` takes the newest. Restore it into a fresh environment, as in
 steps [2.1](#21-start-an-empty-database) and [2.2](#22-restore), and save it as `v2.0` beside `v1.0`. A session
 forked earlier keeps the version it started from.

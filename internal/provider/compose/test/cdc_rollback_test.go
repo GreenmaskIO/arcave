@@ -241,7 +241,7 @@ func TestCDCBackend_RollbackInAClonedSession(t *testing.T) {
 		NewSessionLocker: newSessionLockerFactory(arcaveProjectStore),
 		WriteAdmission:   newPlainAdmission(arcaveProjectStore),
 	})
-	clone, err := sessions.CreateSession(env.ctx, model.CreateSessionRequest{Name: "feat", From: "baseline"})
+	clone, err := sessions.CreateSession(env.ctx, model.CreateSessionRequest{Name: "feat", From: "default"})
 	require.NoError(t, err)
 	cloneSvc, cloneStore := env.serviceIn(t, clone.ID)
 	env.mutate(t, env.volumes[0])
@@ -331,7 +331,8 @@ func newCDCEnv(t *testing.T, cdcCfg composeconfig.CDCBackend) *cdcEnv {
 		hostNetwork:   hostNetwork,
 		containerHost: containerHost,
 	}
-	env.svc, env.composeProjectStore = env.serviceIn(t, model.DefaultSession)
+	seedDefault(t, env.arcaveProjectStore(t))
+	env.svc, env.composeProjectStore = env.serviceIn(t, defaultSessionID)
 	return env
 }
 

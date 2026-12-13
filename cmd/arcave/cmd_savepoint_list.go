@@ -15,6 +15,8 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 
 	"github.com/greenmaskio/arcave/internal/cli"
@@ -52,6 +54,10 @@ func runSavepointList(cmd *cobra.Command, _ []string) error {
 	defer opened.Release(ctx)
 
 	svc, err := openSavepointStoreService(ctx, projectRoot, projectCfg, sessionRef, composeProject, &opened)
+	if errors.Is(err, model.ErrDefaultSessionAbsent) {
+		// The default session not created yet holds no savepoint.
+		return loadRunOutput().Print([]model.Savepoint{})
+	}
 	if err != nil {
 		return err
 	}

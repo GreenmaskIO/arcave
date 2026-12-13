@@ -188,6 +188,7 @@ func runStorageE2E(t *testing.T, target storageTarget, backend storageE2EBackend
 	// runArcave fails on a partial gc's non-zero exit.
 	collected := decode[storageE2EGarbage](t, runArcave(t, projectRoot, env, "gc"))
 	afterGC := decode[[]model.Savepoint](t, run("savepoint", "list"))
+	defaultSession := readDefaultSession(t, projectRoot, env)
 
 	// Assert
 	assert.Equal(t, []string{backend.backend}, statKinds(t, sp1),
@@ -214,10 +215,10 @@ func runStorageE2E(t *testing.T, target storageTarget, backend storageE2EBackend
 	}
 	assert.Equal(t, []string{"sp1"}, savepointNames(afterGC), "gc keeps what a record names")
 
-	assertRecord(t, target.storage, arcaveProject, compose.project, model.DefaultSession, sp1.ID, true)
-	assertRecord(t, target.storage, arcaveProject, compose.project, model.DefaultSession, sp2.ID, false)
+	assertRecord(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp1.ID, true)
+	assertRecord(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp2.ID, false)
 	assertRecord(t, target.storage, arcaveProject, compose.project, fork.ID, sp2.ID, true)
-	assertRecordEncrypted(t, target.storage, arcaveProject, compose.project, sp1, encrypted)
+	assertRecordEncrypted(t, target.storage, arcaveProject, compose.project, defaultSession.ID, sp1, encrypted)
 }
 
 func startDirectoryStorage(t *testing.T) storageTarget {
@@ -435,7 +436,7 @@ type storageE2EGarbage struct {
 // assertRecordEncrypted says whether savepoint's record is stored as an age file, unreadable
 // without the arcave project's key, and the arcave project marked encrypted.
 func assertRecordEncrypted(
-	t *testing.T, storage config.Storage, arcaveProject, composeProject string,
+	t *testing.T, storage config.Storage, arcaveProject, composeProject string, session model.SessionID,
 	savepoint model.Savepoint, want bool,
 ) {
 	t.Helper()
@@ -444,7 +445,7 @@ func assertRecordEncrypted(
 	root, err := storefactory.Root(ctx, storage, t.TempDir(), slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	defer func() { _ = root.Close() }()
-	key := path.Join("projects", arcaveProject, "sessions", model.DefaultSession.String(),
+	key := path.Join("projects", arcaveProject, "sessions", session.String(),
 		"compose", composeProject, savepoint.ID.String(), "savepoint.json")
 	body, err := root.GetObject(ctx, key)
 	require.NoError(t, err)
@@ -466,6 +467,23 @@ func decode[T any](t *testing.T, out []byte) T {
 	var value T
 	require.NoError(t, json.Unmarshal(out, &value), "decode %s", out)
 	return value
+}
+
+// readDefaultSession is the default session of the arcave project at projectRoot, as its first
+// savepoint create wrote it; env as runArcave takes it.
+func readDefaultSession(t *testing.T, projectRoot string, env []string) model.SessionRef {
+	t.Helper()
+
+	for _, session := range decode[[]model.SessionSummary](t, runArcave(t, projectRoot, env, "session", "list")) {
+		if session.Name == model.DefaultSessionName {
+			return model.SessionRef{
+				ID:   session.ID,
+				Name: session.Name,
+			}
+		}
+	}
+	require.FailNow(t, "no default session: no savepoint create ran yet")
+	return model.SessionRef{}
 }
 
 func savepointNames(savepoints []model.Savepoint) []string {

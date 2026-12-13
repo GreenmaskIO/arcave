@@ -23,18 +23,18 @@ None.
   "id": "019a0c2f-4a6d-7e4b-9a2c-1d5e8b7a4c31",
   "name": "agent-work",
   "created_at": "2026-10-10T12:00:00Z",
-  "from": { "session": "00000000-0000-0000-0000-000000000001" },
-  "current_source": { "source": "flag", "overrides": { "id": "00000000-0000-0000-0000-000000000001", "name": "baseline" } }
+  "from": { "session": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17" },
+  "current_source": { "source": "flag", "overrides": { "id": "019a0a8e-3b52-7c1d-8e4f-6a2b9d0c5e17", "name": "default" } }
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string | The session's id. |
+| `id` | string | The session's id. Omitted while `default` is not created yet. |
 | `name` | string | Its name, or `""`. |
-| `created_at` | string | RFC 3339. Omitted for `baseline`. |
+| `created_at` | string | RFC 3339. Omitted while `default` is not created yet. |
 | `from` | object | `{"session": <id>}`, the session it was forked from. Omitted for one created empty. |
-| `current_source` | object | What named it. `source` is `flag` or `env` for the session the server was pinned to at its start (by `--session` or by `ARCAVE_SESSION`), `pointer` for the current session `session_set` made, `default` for `baseline` when nothing names one. `overrides`, `{"id", "name"}`, is the session the pin hides — the current session, else `baseline` — present only when it is another one. |
+| `current_source` | object | What named it. `source` is `flag` or `env` for the session the server was pinned to at its start (by `--session` or by `ARCAVE_SESSION`), `pointer` for the current session `session_set` made, `default` for `default` when nothing names one. `overrides`, `{"id", "name"}`, is the session the pin hides — the current session, else `default` — present only when it is another one. |
 
 ## Errors
 

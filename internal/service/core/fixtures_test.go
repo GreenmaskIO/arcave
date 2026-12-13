@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/greenmaskio/storages"
 	"github.com/greenmaskio/storages/directory"
 	"github.com/rs/zerolog"
@@ -143,7 +144,7 @@ func ptrString(s string) *string { return &s }
 
 // defaultSessionRef is the default session as the deployment labels name it.
 var defaultSessionRef = model.SessionRef{
-	ID:   model.DefaultSession,
+	ID:   defaultSessionID,
 	Name: model.DefaultSessionName,
 }
 
@@ -220,4 +221,20 @@ var (
 
 func newLockTestContext() context.Context {
 	return zerolog.Nop().WithContext(context.Background())
+}
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// defaultSessions holds defaultSessionID alone, as a store the first savepoint create wrote it in.
+type defaultSessions struct{}
+
+func (defaultSessions) LoadSession(_ context.Context, id model.SessionID) (model.Session, bool, error) {
+	if id != defaultSessionID {
+		return model.Session{}, false, nil
+	}
+	return model.Session{
+		ID:   defaultSessionID,
+		Name: model.DefaultSessionName,
+	}, true, nil
 }

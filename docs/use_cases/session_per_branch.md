@@ -78,8 +78,8 @@ Warnings (2)
 ```
 
 `arcave init` writes `.arcave/config.yaml`; the variable names the compose project to save. The savepoint is the
-database as `main` has it, with no migration applied, and it is in `baseline`, the session every command works in
-until you choose another. The warnings name what `compose.yaml` tells arcave to leave out: the state is the volume.
+database as `main` has it, with no migration applied, and it is in `default`, the session every command works in
+until you choose another; this first savepoint creates it. The warnings name what `compose.yaml` tells arcave to leave out: the state is the volume.
 
 ## Part 2. Work on the first branch
 
@@ -90,16 +90,16 @@ git checkout feature/rental-days
 ```
 
 ```shell title="arcave"
-arcave session create --name feature/rental-days --from baseline
+arcave session create --name feature/rental-days --from default
 arcave session set feature/rental-days
 ```
 
 ```text title="stdout"
-Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 00000000-0000-0000-0000-000000000001
-Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 00000000-0000-0000-0000-000000000001
+Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
+Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
 ```
 
-`session create --from baseline` copies `baseline` with its savepoint `main` into a session named like the branch;
+`session create --from default` copies `default` with its savepoint `main` into a session named like the branch;
 it took a second. `session set` makes that session the current one: the commands that follow work in it. The running
 database is not touched by either.
 
@@ -169,14 +169,14 @@ branch's `days_out`, and no command has failed.
 ### 3.3 Give this branch its own state
 
 ```shell title="arcave"
-arcave session create --name feature/customer-tier --from baseline
+arcave session create --name feature/customer-tier --from default
 arcave session set feature/customer-tier
 arcave rollback main
 ```
 
 ```text title="stdout"
-Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 00000000-0000-0000-0000-000000000001
-Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 00000000-0000-0000-0000-000000000001
+Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
+Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
 Rolled back to main · 01a24770-07ee-7b85-9a06-8f82ba0beca5 · 2026-12-05 20:20:55
   volumes   1
   safety    taken
@@ -225,7 +225,7 @@ arcave rollback latest
 
 ```text title="stdout (trimmed)"
 Savepoint tier · 01a24770-8cc5-796a-a5ac-e0c56d443233 · 20:21:29 · stored 9.0 MB
-Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 00000000-0000-0000-0000-000000000001
+Session feature/rental-days · 01a24770-1d76-7e30-8723-40036a6e3391 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
 Rolled back to days-out · 01a24770-286c-76ca-b97a-ad8932292dca · 2026-12-05 20:21:03
   volumes   1
   safety    taken
@@ -269,7 +269,7 @@ arcave savepoint list --include-safety-snapshots
   NAME                   ID                                    CREATED           SAVEPOINTS     SIZE     COMPOSE PROJECTS
   feature/customer-tier  01a24770-5ed8-7c19-bc85-15872dba6b78  2026-12-05 20:21  2 (+1 safety)  27.1 MB  rental
 * feature/rental-days    01a24770-1d76-7e30-8723-40036a6e3391  2026-12-05 20:20  2 (+1 safety)  28.3 MB  rental
-  baseline               00000000-0000-0000-0000-000000000001  -                 1              9.1 MB   rental
+  default                01a24770-0791-7c2e-9d41-6b8a3f5e2c17  2026-12-05 20:20  1              9.1 MB   rental
 
 NAME                                  ID                                    CREATED           VOLUMES  LAYERS  STORED   NOT COVERED
 before rollback to days-out (safety)  01a24770-a5aa-702a-ac0d-e360941caf59  2026-12-05 20:21  1        0       9.1 MB   2
@@ -302,7 +302,7 @@ git checkout feature/customer-tier
 
 ```text title="stdout (trimmed)"
 Savepoint left-20261205-202154 · 01a24770-f6fd-7720-90b6-74e14411e55c · 20:21:54 · …
-Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 00000000-0000-0000-0000-000000000001
+Session feature/customer-tier · 01a24770-5ed8-7c19-bc85-15872dba6b78 · from 01a24770-0791-7c2e-9d41-6b8a3f5e2c17
 Rolled back to tier · 01a24770-8cc5-796a-a5ac-e0c56d443233 · 2026-12-05 20:21:29
   volumes   1
   safety    none
@@ -319,7 +319,7 @@ Measured on this example, a 232 MB volume on a laptop:
 
 | Step | Time | Stored |
 |---|---|---|
-| `session create --from baseline` | 1 s | a copy of `baseline`, 9.1 MB |
+| `session create --from default` | 1 s | a copy of `default`, 9.1 MB |
 | `savepoint create` | 6 s | 9–10 MB |
 | `rollback` | 9–10 s | 9 MB for its safety snapshot |
 | A checkout with the hook | 16 s | one savepoint |
@@ -340,9 +340,9 @@ session's size grows with them: prune inside a session with `arcave savepoint re
    what the hook goes by.
 3. **Save before you leave.** What was not saved is not in the session. A rollback without the hook still keeps it as
    a safety snapshot, in the session you switched to, until `arcave gc` retires it.
-4. **Keep `baseline` small.** A fork copies the session it starts from, every savepoint of it. One savepoint of
+4. **Keep `default` small.** A fork copies the session it starts from, every savepoint of it. One savepoint of
    `main`'s state is enough to start a branch from.
-5. **Move `baseline` forward when `main` moves.** After a merge, apply `main`'s migrations on `baseline`'s state and
+5. **Move `default` forward when `main` moves.** After a merge, apply `main`'s migrations on `default`'s state and
    save it again. Nothing merges or rebases data: a session forked earlier keeps the `main` it started from, and a
    branch rebased onto the new `main` starts a new session.
 6. **Remove the session with the branch**:

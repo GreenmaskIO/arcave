@@ -207,18 +207,22 @@ func newImageRollbackEnv(t *testing.T) *imageRollbackEnv {
 	// Unique per test: the inflight marker is the arcave project's on the shared daemon.
 	arcaveProject := "arcave-image-rollback-tenant-" + daemontest.RandomSuffix(t)
 	projectRoot := t.TempDir()
-	store, err := storefactory.New(t.Context(), config.Storage{
+	storage := config.Storage{
 		Type:      config.StorageTypeDirectory,
 		Directory: &config.DirectoryStorage{Path: filepath.Join(".arcave", "storage")},
-	}, projectRoot, slog.New(slog.DiscardHandler), model.ArcaveProjectName(arcaveProject), model.DefaultSession, model.DockerComposeProjectName(project))
+	}
+	store, err := storefactory.New(t.Context(), storage, projectRoot, slog.New(slog.DiscardHandler),
+		model.ArcaveProjectName(arcaveProject), defaultSessionID, model.DockerComposeProjectName(project))
 	require.NoError(t, err)
 
 	deps := core.Deps{
+		Session:              defaultSessionID,
+		Sessions:             openDefaultSessions(t, storage, projectRoot, arcaveProject),
 		Savepoints:           compose.NewStoreSavepoints(store),
 		Store:                store,
 		ArcaveProject:        model.ArcaveProjectName(arcaveProject),
 		ComposeProject:       model.DockerComposeProjectName(project),
-		SessionLocker:        newStoreLocker(store, model.DefaultSession),
+		SessionLocker:        newStoreLocker(store, defaultSessionID),
 		WriteAdmission:       newPlainAdmission(store),
 		ProjectLocker:        lock.New(projectRoot),
 		Inflight:             openInflightMarkers(t, arcaveProject, project),

@@ -50,7 +50,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	var opened utils.Closers
 	defer opened.Release(ctx)
 
-	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, composeProject, &opened)
+	svc, err := openSavepointService(ctx, projectRoot, projectCfg, sessionRef, false, composeProject, &opened)
 	if err != nil {
 		return fmt.Errorf("init dependencies: %w", err)
 	}

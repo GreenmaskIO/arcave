@@ -40,7 +40,7 @@ func newMarkedEnv(t *testing.T) (env *sessionEnv, v1 model.Savepoint) {
 	initArcave(t, env)
 	env.composeProject.write(t, env.composeProject.replicas(t)[0], "v1")
 	v1 = decode[model.Savepoint](t, runArcave(t, env.projectRoot, nil, "-p", env.project, "savepoint", "create", "--name", "v1"))
-	env.putMarker(t, model.DefaultSession, v1.ID, model.NewSavepointID())
+	env.putMarker(t, readDefaultSession(t, env.projectRoot, nil).ID, v1.ID, model.NewSavepointID())
 	return env, v1
 }
 

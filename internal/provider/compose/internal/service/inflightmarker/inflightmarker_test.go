@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
@@ -44,7 +45,7 @@ var (
 func newTestMarker(phase model.InflightPhase, at time.Time) model.InflightMarker {
 	return model.InflightMarker{
 		Phase:          phase,
-		Session:        model.DefaultSession,
+		Session:        defaultSessionID,
 		ComposeProject: testComposeProject,
 		Target:         "019e843e-1650-7000-8000-000000000001",
 		Safety:         "019e843e-1650-7000-8000-000000000002",
@@ -310,3 +311,6 @@ func TestNewStore(t *testing.T) {
 	assert.False(t, found)
 	api.AssertExpectations(t)
 }
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))

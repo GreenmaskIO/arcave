@@ -22,11 +22,11 @@ sequenceDiagram
     U->>S: arcave savepoint create v1.0
     S->>D: stop the services
     D-->>S: dump volumes, container filesystems, images, compose spec
-    Note over S: session baseline, savepoint v1.0
+    Note over S: session default, savepoint v1.0
     S->>D: start the services
 
-    U->>S: arcave session create --from=baseline --name=feat/add-new-table
-    Note over S: session feat/add-new-table, baseline copied in
+    U->>S: arcave session create --from=default --name=feat/add-new-table
+    Note over S: session feat/add-new-table, default copied in
     U->>S: arcave session set feat/add-new-table
     Note over S: the commands below work in feat/add-new-table
     U->>S: arcave rollback v1.0

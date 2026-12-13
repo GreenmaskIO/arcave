@@ -54,9 +54,12 @@ type sessionScope struct {
 	projectLocker      *lock.Locker
 }
 
-// openSessionScope opens the arcave project's store and resolves sessionRef on it.
+// openSessionScope opens the arcave project's store and resolves sessionRef on it; a default
+// session not created yet is created when createDefault, else refused with
+// model.ErrDefaultSessionAbsent.
 func openSessionScope(
-	ctx context.Context, cfg config.Config, projectPath, sessionRef string, opened *utils.Closers,
+	ctx context.Context, cfg config.Config, projectPath, sessionRef string, createDefault bool,
+	opened *utils.Closers,
 ) (sessionScope, error) {
 	arcaveProject, err := openArcaveProjectStore(ctx, cfg, projectPath, opened)
 	if err != nil {
@@ -66,8 +69,8 @@ func openSessionScope(
 		sessions      = sessionrepo.New(arcaveProject.store)
 		projectLocker = lock.New(projectPath)
 	)
-	session, err := newSessionService(projectPath, arcaveProject, sessions, projectLocker).
-		ResolveSession(ctx, sessionRef)
+	session, err := resolveScopeSession(ctx, newSessionService(projectPath, arcaveProject, sessions, projectLocker),
+		sessionRef, createDefault)
 	if err != nil {
 		return sessionScope{}, fmt.Errorf("resolve session: %w", err)
 	}
@@ -85,6 +88,28 @@ func openSessionScope(
 	}, nil
 }
 
+// scopeSessions is the session service as opening a scope uses it.
+type scopeSessions interface {
+	ResolveSession(ctx context.Context, ref string) (model.Session, error)
+	CreateSession(ctx context.Context, req model.CreateSessionRequest) (model.Session, error)
+}
+
+// resolveScopeSession resolves sessionRef; a default session not created yet is created when
+// createDefault, else refused. Another arcave creating it first is found.
+func resolveScopeSession(
+	ctx context.Context, sessions scopeSessions, sessionRef string, createDefault bool,
+) (model.Session, error) {
+	session, err := sessions.ResolveSession(ctx, sessionRef)
+	if !createDefault || !errors.Is(err, model.ErrDefaultSessionAbsent) {
+		return session, err
+	}
+	session, err = sessions.CreateSession(ctx, model.CreateSessionRequest{Name: model.DefaultSessionName})
+	if errors.Is(err, model.ErrSessionNameTaken) {
+		return sessions.ResolveSession(ctx, sessionRef)
+	}
+	return session, err
+}
+
 // composeProjectScope is one compose project's store inside its session.
 type composeProjectScope struct {
 	sessionScope
@@ -96,10 +121,10 @@ type composeProjectScope struct {
 
 // openComposeProjectScope descends from the session to composeProject's store.
 func openComposeProjectScope(
-	ctx context.Context, cfg config.Config, projectPath, sessionRef string,
+	ctx context.Context, cfg config.Config, projectPath, sessionRef string, createDefault bool,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (composeProjectScope, error) {
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, createDefault, opened)
 	if err != nil {
 		return composeProjectScope{}, err
 	}
@@ -119,12 +144,13 @@ func openComposeProjectScope(
 }
 
 // openSavepointService wires every savepoint workflow for composeProject in the session sessionRef
-// resolves to, the daemon connected; what it opens goes on opened.
+// resolves to, the daemon connected; what it opens goes on opened. createDefault is savepoint
+// create's alone.
 func openSavepointService(
-	ctx context.Context, projectPath string, cfg config.Config, sessionRef string,
+	ctx context.Context, projectPath string, cfg config.Config, sessionRef string, createDefault bool,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (*core.Service, error) {
-	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, composeProject, opened)
+	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, createDefault, composeProject, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +194,8 @@ func openSavepointService(
 }
 
 // openDownService wires down for composeProject in the session sessionRef resolves to: the daemon,
-// the marker and the flock, and of the store the session's record alone. Nothing a capture or a
-// restore needs is built, and no session lock or write admission: a down writes nothing to the
-// store.
+// the marker, the flock and the session's record; no session lock or write admission, as a down
+// writes nothing to the store.
 func openDownService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
@@ -178,7 +203,7 @@ func openDownService(
 	if err := storefactory.ValidateComposeProjectName(composeProject); err != nil {
 		return nil, err
 	}
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, false, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +242,7 @@ func openSavepointStoreService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (*core.SavepointStoreService, error) {
-	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, composeProject, opened)
+	scope, err := openComposeProjectScope(ctx, cfg, projectPath, sessionRef, false, composeProject, opened)
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +463,7 @@ func storeKeyFix(err error) (string, bool) {
 func openGCService(
 	ctx context.Context, projectPath string, cfg config.Config, sessionRef string, opened *utils.Closers,
 ) (*gc.GarbageCollector, error) {
-	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, opened)
+	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, false, opened)
 	if err != nil {
 		return nil, err
 	}

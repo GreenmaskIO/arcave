@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -42,8 +43,8 @@ type fakeGarbageStat struct{ model.GarbageFindings }
 
 func TestGCHandler_GarbageCollect(t *testing.T) {
 	req := model.GarbageCollectRequest{DryRun: true, DataKinds: []model.GarbageDataKind{dataKindUpstreamImages}}
-	res := model.GarbageCollectResult{DryRun: true, Session: model.DefaultSession}
-	deleted := model.GarbageCollectResult{Session: model.DefaultSession, Reports: []model.GarbageReport{{
+	res := model.GarbageCollectResult{DryRun: true, Session: defaultSessionID}
+	deleted := model.GarbageCollectResult{Session: defaultSessionID, Reports: []model.GarbageReport{{
 		DataKind: dataKindSavepointData,
 		Deletion: &model.GarbageDeletion{NotRun: 1},
 	}}}
@@ -101,7 +102,7 @@ func TestGCOutputSchema_AcceptsADetail(t *testing.T) {
 	resolved, err := newOutputSchema[model.GarbageCollectResult]().Resolve(nil)
 	require.NoError(t, err)
 	size := int64(3)
-	result := model.GarbageCollectResult{Session: model.DefaultSession, Reports: []model.GarbageReport{{
+	result := model.GarbageCollectResult{Session: defaultSessionID, Reports: []model.GarbageReport{{
 		DataKind: dataKindImageLayers, ComposeProject: "demo", Summary: model.GarbageSummary{Found: 1, Bytes: &size},
 		Detail: fakeGarbageStat{GarbageFindings: model.GarbageFindings{Ops: []model.GarbageOp{{
 			Action: actionDeleteObject, Target: "shared/oci/blobs/sha256/ab", Bytes: &size,
@@ -122,4 +123,13 @@ func TestGCOutputSchema_AcceptsADetail(t *testing.T) {
 
 	// Assert
 	require.NoError(t, err)
+}
+
+// defaultSessionID is the default session, as the first savepoint create records it.
+var defaultSessionID = model.SessionID(uuid.MustParse("019b1e00-0000-7000-8000-000000000001"))
+
+// defaultSessionRecord is defaultSessionID's record.
+var defaultSessionRecord = model.Session{
+	ID:   defaultSessionID,
+	Name: model.DefaultSessionName,
 }

@@ -152,6 +152,7 @@ Everything that can refuse does so before anything is written.
 
 - **The daemon holds containers or volumes of the compose project:** `the daemon holds the compose project already: containers myapp-app-1, myapp-db-1; volumes myapp_pgdata; pass --force to drop all of it first, with no backup; 'arcave rollback' replaces a running environment and keeps a safety snapshot`
 - **No savepoint to bring up:** `finding savepoint "latest": no savepoints exist; start the compose project with 'docker compose up -d', then take one with 'arcave savepoint create'`
+- **The default session is not created yet:** `no savepoint has been taken in the default session yet; take one with 'arcave savepoint create'`
 - **The id or name is not there:** `finding savepoint "clean": savepoint not found: clean`
 - **The name matches several:** `finding savepoint "clean": 2 savepoints are named "clean"; name one by id instead: 019e843e-…, 019e8488-…`
 - **An interrupted rollback is marked:** `require no inflight: rollback to savepoint 019e843e-… was interrupted (restoring): …; recover with ` followed by the `arcave rollback` command to run. `--force` does not get past it.

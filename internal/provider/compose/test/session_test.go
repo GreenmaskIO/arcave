@@ -57,7 +57,8 @@ const sessionArcaveProject = "arcave-session-tenant"
 const sessionMarkerComposeProject = "arcave-session-it"
 
 // sessionEnv is one arcave project directory, its sessions managed the way cmd/arcave
-// wires the session commands: the real store, lock and inflight marker.
+// wires the session commands: the real store, lock and inflight marker. The default session is
+// defaultSessionID, as a first savepoint create would have written it.
 type sessionEnv struct {
 	ctx           context.Context
 	projectRoot   string
@@ -85,6 +86,7 @@ func newSessionEnv(t *testing.T) *sessionEnv {
 	arcaveProject := sessionArcaveProject + "-" + daemontest.RandomSuffix(t)
 	arcaveProjectStore, err := storefactory.ArcaveProject(root, model.ArcaveProjectName(arcaveProject))
 	require.NoError(t, err)
+	seedDefault(t, arcaveProjectStore)
 
 	return &sessionEnv{
 		ctx:           zerolog.New(io.Discard).WithContext(context.Background()),
@@ -165,7 +167,7 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 
 	// Arrange
 	env := newSessionEnv(t)
-	require.Equal(t, []string{model.DefaultSessionName}, env.names(t), "a fresh store lists the default alone")
+	require.Equal(t, []string{model.DefaultSessionName}, env.names(t), "a store lists the default alone")
 	a := env.create(t, "feat-a")
 	b := env.create(t, "feat-b")
 	unnamed := env.create(t, "")
@@ -176,7 +178,7 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	require.Len(t, summaries, 4)
-	wantIDs := []model.SessionID{model.DefaultSession, a.ID, b.ID, unnamed.ID}
+	wantIDs := []model.SessionID{defaultSessionID, a.ID, b.ID, unnamed.ID}
 	for i, s := range summaries {
 		assert.Equal(t, wantIDs[i], s.ID, "row %d", i)
 		assert.Zero(t, s.SavepointCount, "row %d", i)
@@ -187,12 +189,12 @@ func TestSession_CreateListResolveRemove(t *testing.T) {
 	require.DirExists(t, env.sessionDir(a.ID))
 
 	for ref, want := range map[string]model.SessionID{
-		"":                            model.DefaultSession,
-		model.DefaultSessionName:      model.DefaultSession,
-		model.DefaultSession.String(): model.DefaultSession,
-		"feat-a":                      a.ID,
-		a.ID.String():                 a.ID,
-		unnamed.ID.String():           unnamed.ID,
+		"":                        defaultSessionID,
+		model.DefaultSessionName:  defaultSessionID,
+		defaultSessionID.String(): defaultSessionID,
+		"feat-a":                  a.ID,
+		a.ID.String():             a.ID,
+		unnamed.ID.String():       unnamed.ID,
 	} {
 		got, err := env.sessions.ResolveSession(env.ctx, ref)
 		require.NoError(t, err, "resolve %q", ref)
@@ -225,7 +227,7 @@ func TestSession_Create_Refused(t *testing.T) {
 		{name: "taken", session: "taken", wantErr: model.ErrSessionNameTaken},
 		{name: "the default's name", session: model.DefaultSessionName, wantErr: model.ErrSessionNameTaken},
 		{name: "another session's id", session: taken.ID.String(), wantErr: model.ErrSessionNameTaken},
-		{name: "the default's id", session: model.DefaultSession.String(), wantErr: model.ErrSessionNameTaken},
+		{name: "the default's id", session: defaultSessionID.String(), wantErr: model.ErrSessionNameTaken},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -265,7 +267,7 @@ func TestSession_Remove_Refused(t *testing.T) {
 	_, defaultErr := env.sessions.RemoveSession(env.ctx, model.RemoveSessionRequest{Session: model.DefaultSessionName})
 
 	// Assert
-	assert.ErrorIs(t, defaultErr, model.ErrDefaultSessionDelete)
+	assert.ErrorIs(t, defaultErr, model.ErrCurrentSessionDelete, "with no pointer the default session is the current one")
 	assert.DirExists(t, env.sessionDir(feat.ID), "a refused delete removes nothing")
 	assert.Equal(t, []string{model.DefaultSessionName, "feat"}, env.names(t))
 }
@@ -335,7 +337,7 @@ func (e *sessionEnv) withComposeProject(t *testing.T) {
 	e.daemon = daemontest.NewClient(t)
 	e.project = "arcave-session-it-" + daemontest.RandomSuffix(t)
 	t.Cleanup(func() { daemontest.RemoveComposeProject(t, e.daemon, e.project) })
-	e.in(t, model.DefaultSession).up(t, 1)
+	e.in(t, defaultSessionID).up(t, 1)
 }
 
 // in is the compose project as seen from session: a core.Service wired the way
@@ -398,25 +400,25 @@ func TestSession_SavepointsAreIsolated(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	defaultSession, branch := env.in(t, defaultSessionID), env.in(t, feat.ID)
 
 	// Act
-	fromBaseline, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "v1"})
+	fromDefault, err := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "v1"})
 	require.NoError(t, err)
 	fromBranch, err := branch.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "v1"})
 	require.NoError(t, err, "a name is unique within its session only")
 
 	// Assert
-	baselineList, err := baseline.svc.ListSavepoints(env.ctx, model.ListRequest{})
+	defaultList, err := defaultSession.svc.ListSavepoints(env.ctx, model.ListRequest{})
 	require.NoError(t, err)
 	branchList, err := branch.svc.ListSavepoints(env.ctx, model.ListRequest{})
 	require.NoError(t, err)
-	require.Len(t, baselineList, 1)
+	require.Len(t, defaultList, 1)
 	require.Len(t, branchList, 1)
-	assert.Equal(t, fromBaseline.ID, baselineList[0].ID)
+	assert.Equal(t, fromDefault.ID, defaultList[0].ID)
 	assert.Equal(t, fromBranch.ID, branchList[0].ID)
 
-	_, err = branch.svc.Rollback(env.ctx, model.RollbackRequest{ID: &fromBaseline.ID})
+	_, err = branch.svc.Rollback(env.ctx, model.RollbackRequest{ID: &fromDefault.ID})
 	assert.Error(t, err, "a session cannot reach another session's savepoint by id")
 
 	summaries, err := env.sessions.ListSessions(env.ctx, model.ListSessionsRequest{})
@@ -436,31 +438,31 @@ func TestSession_RollbackStaysInItsSession(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	defaultSession, branch := env.in(t, defaultSessionID), env.in(t, feat.ID)
 
-	baseline.write(t, baseline.replicas(t)[0], "original")
-	_, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
+	defaultSession.write(t, defaultSession.replicas(t)[0], "original")
+	_, err := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 	require.NoError(t, err)
-	baseline.write(t, baseline.replicas(t)[0], "branched")
+	defaultSession.write(t, defaultSession.replicas(t)[0], "branched")
 	_, err = branch.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 	require.NoError(t, err)
-	baseline.write(t, baseline.replicas(t)[0], "drifted")
+	defaultSession.write(t, defaultSession.replicas(t)[0], "drifted")
 	name := "sp"
 
 	// Act
 	_, branchErr := branch.svc.Rollback(env.ctx, model.RollbackRequest{Name: &name})
-	branchState := baseline.read(t, baseline.replicas(t)[0], daemontest.VolumeMarker) + "/" +
-		baseline.read(t, baseline.replicas(t)[0], daemontest.LayerMarker)
-	_, baselineErr := baseline.svc.Rollback(env.ctx, model.RollbackRequest{Name: &name})
-	baselineState := baseline.read(t, baseline.replicas(t)[0], daemontest.VolumeMarker) + "/" +
-		baseline.read(t, baseline.replicas(t)[0], daemontest.LayerMarker)
+	branchState := defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.VolumeMarker) + "/" +
+		defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.LayerMarker)
+	_, defaultErr := defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{Name: &name})
+	defaultState := defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.VolumeMarker) + "/" +
+		defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.LayerMarker)
 
 	// Assert
 	require.NoError(t, branchErr)
-	require.NoError(t, baselineErr)
+	require.NoError(t, defaultErr)
 	assert.Equal(t, "branched/branched", branchState, "feat's sp")
-	assert.Equal(t, "original/original", baselineState, "baseline's sp")
-	for _, sp := range []*imageRollbackEnv{baseline, branch} {
+	assert.Equal(t, "original/original", defaultState, "default's sp")
+	for _, sp := range []*imageRollbackEnv{defaultSession, branch} {
 		list, err := sp.svc.ListSavepoints(env.ctx, model.ListRequest{IncludeSafetySnapshots: true})
 		require.NoError(t, err)
 		assert.Len(t, list, 2, "each session holds its own sp and its own rollback's safety snapshot")
@@ -474,13 +476,13 @@ func TestSession_RemoveDropsItsDataAndLeavesTheProjectRunning(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline, branch := env.in(t, model.DefaultSession), env.in(t, feat.ID)
+	defaultSession, branch := env.in(t, defaultSessionID), env.in(t, feat.ID)
 
-	containerID := baseline.replicas(t)[0]
-	baseline.write(t, containerID, "original")
-	kept, err := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
+	containerID := defaultSession.replicas(t)[0]
+	defaultSession.write(t, containerID, "original")
+	kept, err := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 	require.NoError(t, err)
-	baseline.write(t, containerID, "branched")
+	defaultSession.write(t, containerID, "branched")
 	_, err = branch.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 	require.NoError(t, err)
 	require.DirExists(t, filepath.Join(env.sessionDir(feat.ID), "compose", env.project, "shared", "oci", "blobs"))
@@ -491,16 +493,16 @@ func TestSession_RemoveDropsItsDataAndLeavesTheProjectRunning(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	assert.NoDirExists(t, env.sessionDir(feat.ID), "the session's tree, its blobs included")
-	assert.Equal(t, []string{containerID}, baseline.replicas(t), "the running container is left alone")
-	assert.Equal(t, "branched", baseline.read(t, containerID, daemontest.VolumeMarker), "and so is its volume")
+	assert.Equal(t, []string{containerID}, defaultSession.replicas(t), "the running container is left alone")
+	assert.Equal(t, "branched", defaultSession.read(t, containerID, daemontest.VolumeMarker), "and so is its volume")
 
 	_, err = branch.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "late"})
 	assert.ErrorIs(t, err, model.ErrSessionNotFound, "a service bound to the deleted session writes nothing")
 	assert.NoDirExists(t, env.sessionDir(feat.ID))
 
-	_, err = baseline.svc.Rollback(env.ctx, model.RollbackRequest{ID: &kept.ID})
-	require.NoError(t, err, "baseline's own blobs survived")
-	assert.Equal(t, "original", baseline.read(t, baseline.replicas(t)[0], daemontest.VolumeMarker))
+	_, err = defaultSession.svc.Rollback(env.ctx, model.RollbackRequest{ID: &kept.ID})
+	require.NoError(t, err, "default's own blobs survived")
+	assert.Equal(t, "original", defaultSession.read(t, defaultSession.replicas(t)[0], daemontest.VolumeMarker))
 }
 
 // The marker is the arcave project's: an interrupted rollback in one session holds every session's
@@ -512,14 +514,14 @@ func TestSession_InterruptedRollbackMarkerSpansSessions(t *testing.T) {
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
 	feat := env.create(t, "feat")
-	baseline := env.in(t, model.DefaultSession)
+	defaultSession := env.in(t, defaultSessionID)
 	env.marker(t, feat.ID)
 
 	// Act
-	_, createErr := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
+	_, createErr := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 	_, deleteErr := env.sessions.RemoveSession(env.ctx, model.RemoveSessionRequest{Session: "feat"})
 	require.NoError(t, env.markers(t).Clear(env.ctx))
-	_, createAfterErr := baseline.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
+	_, createAfterErr := defaultSession.svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
 
 	// Assert
 	var interrupted *model.InterruptedRollbackError
@@ -537,7 +539,7 @@ func TestSession_SizeIsWhatDeleteFrees(t *testing.T) {
 	// Arrange
 	env := newSessionEnv(t)
 	env.withComposeProject(t)
-	baselineBefore := env.summary(t, model.DefaultSession).SizeBytes
+	defaultBefore := env.summary(t, defaultSessionID).SizeBytes
 	before := fileSizes(t, env.storeDir())
 	feat := env.create(t, "feat")
 	_, err := env.in(t, feat.ID).svc.CreateSavepoint(env.ctx, model.CreateSavepointRequest{Name: "sp"})
@@ -562,7 +564,7 @@ func TestSession_SizeIsWhatDeleteFrees(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, listed.SizeBytes)
 	assert.Equal(t, onDisk, listed.SizeBytes, "size_bytes is the tree on disk")
-	assert.Equal(t, baselineBefore, env.summary(t, model.DefaultSession).SizeBytes, "baseline is unchanged")
+	assert.Equal(t, defaultBefore, env.summary(t, defaultSessionID).SizeBytes, "default is unchanged")
 	assert.Equal(t, listed.SizeBytes, deleted.FreedBytes, "freed_bytes is what was listed")
 	assert.NoDirExists(t, env.sessionDir(feat.ID))
 	assert.Equal(t, before, fileSizes(t, env.storeDir()), "the store holds what it held before")

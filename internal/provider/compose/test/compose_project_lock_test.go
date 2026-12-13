@@ -60,7 +60,7 @@ func openComposeProjectLocker(
 		Settings:      settings,
 		ArcaveProject: model.ArcaveProjectName(arcaveProject),
 		ArcaveVersion: "it",
-	}, model.DockerComposeProjectName(composeProject), model.DefaultSession)
+	}, model.DockerComposeProjectName(composeProject), defaultSessionID)
 	require.NoError(t, err)
 	locker.SetTiming(timing)
 	t.Cleanup(func() { locker.Close(context.Background()) })
@@ -168,7 +168,7 @@ func TestComposeProjectLocks_TakesOverAStaleLock(t *testing.T) {
 			"io.arcave.lock.host":           "killed-host",
 			"io.arcave.lock.pid":            "1",
 			"io.arcave.lock.arcave-project": "arcave-lock-stale-dead",
-			"io.arcave.lock.session":        model.DefaultSession.String(),
+			"io.arcave.lock.session":        defaultSessionID.String(),
 			"io.arcave.lock.acquired-at":    time.Now().UTC().Format(time.RFC3339Nano),
 		},
 	})
