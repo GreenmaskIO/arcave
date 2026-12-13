@@ -56,7 +56,7 @@ Runnable scenarios are in [examples](examples/README.md).
 
 ## How it works
 
-arcave reads the running environment from Docker. A savepoint stops or pauses the services, copies their volumes, container filesystems, images and the compose spec to the storage, and resumes them. A rollback saves the current state, then rebuilds the environment from the savepoint.
+arcave reads the running environment from Docker. A savepoint stops or pauses the services, copies their volumes, container filesystems, images and the compose spec to the storage, and resumes them. A rollback saves the current state, then restores the environment from the savepoint, writing back only what differs on incremental volumes.
 
 More in [How arcave works][how-it-works].
 
