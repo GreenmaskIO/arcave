@@ -30,7 +30,7 @@ arcave rollback before-migration
 - **[Consistent capture](https://www.greenmask.io/docs/arcave/providers/compose/capture_modes/)**: services are stopped for a savepoint by default, or paused, with hooks to checkpoint first.
 - **[Incremental volume backups](https://www.greenmask.io/docs/arcave/providers/compose/backends/)**: the `cdc` backend, built on [restic](https://restic.net), writes only the chunks of a volume that changed since the last savepoint.
 - **[Deduplicated images and container layers](https://www.greenmask.io/docs/arcave/providers/compose/images_and_layers/)**: an image and the data containers' writable layers share are stored once in your storage, however many savepoints hold them.
-- **[Your storage, encrypted](https://www.greenmask.io/docs/arcave/concepts/storage/)**: a local directory, S3, Azure Blob or SFTP, optionally encrypted with your age key.
+- **[Your storage, encrypted](https://www.greenmask.io/docs/arcave/concepts/storage/)**: a local directory, S3, Azure Blob or SFTP, optionally encrypted with your age key — the post-quantum keys `age-keygen` makes by default as well as X25519 ones.
 - **[Built for agents](https://www.greenmask.io/docs/arcave/reference/mcp/)**: `arcave mcp` serves savepoints, rollback and sessions as MCP tools.
 
 It is made for [testing destructive migrations, prod-like data, agents in a sandbox and a session per git branch](https://www.greenmask.io/docs/arcave/use_cases/), each a step-by-step walkthrough.
@@ -42,6 +42,25 @@ curl -fsSL https://greenmask.io/arcave/install.sh | bash
 ```
 
 Then follow [Getting started](https://www.greenmask.io/docs/arcave/getting_started/). arcave runs on Linux and macOS, against Docker 25 or newer, or Podman; see [Requirements](https://www.greenmask.io/docs/arcave/providers/compose/requirements/) and [Limitations](https://www.greenmask.io/docs/arcave/reference/limitations/).
+
+### Since alpha.7
+
+**Breaking changes**
+
+- **The default session is named `default`, not `baseline`, and is an ordinary session.** It has an id and a record of its own, made by the first `savepoint create` in it. Until then `savepoint list` and `session list` show nothing for it, `down` still works, and every other command naming it is refused. `session remove --force default` deletes it whole; the next `savepoint create` makes it anew. An alpha's `baseline` has no record, so it is not a session any more: only `session list --all` shows it. See [Sessions](https://www.greenmask.io/docs/arcave/concepts/sessions/).
+- **One provider flag.** `--compose-progress` is `--provider-progress`; `--wait-timeout` and `--stop-timeout` are gone, and `compose.wait_timeout` and `compose.stop_timeout` are set in the config file or through `ARCAVE_COMPOSE_*`. See [Flags](https://www.greenmask.io/docs/arcave/providers/compose/configuration/#flags).
+- **A custom restic `image` needs `/bin/sh`, `cat` and `sleep` under every transport**, and `mkfifo` under `stdio` as before. The stock image has them. See [`backends.cdc`](https://www.greenmask.io/docs/arcave/providers/compose/configuration/#backendscdc).
+
+**New**
+
+- **The post-quantum age keys `age-keygen` makes by default** (`AGE-SECRET-KEY-PQ-1…`) are accepted beside X25519 ones. A store keeps the key it was first written with: an X25519 store opens with its key, and a post-quantum key for it is refused. A post-quantum key adds about 1.6 KiB to every stored object. See [`encryption`](https://www.greenmask.io/docs/arcave/reference/configuration/#encryption).
+- **`status` warns `head-session-gone`** when the head marker names a session the store does not hold, as after the store was made anew; the next savepoint then records no parent. See [What the warnings say](https://www.greenmask.io/docs/arcave/reference/cli/status/#what-the-warnings-say).
+
+**Fixed**
+
+- **A killed arcave leaves no container of its own.** The one-shot containers that move volume data stop and are removed by the daemon once the arcave that ran them is gone, so they no longer hold up `arcave down` or `docker compose down -v`. See [Interrupted rollback](https://www.greenmask.io/docs/arcave/reference/interrupted_rollback/).
+- **No false warnings after a rollback rebuilt a multi-replica service**: a savepoint no longer warns that replicas run on another image than compose created them from, nor, on Podman, that they differ in networks.
+- **The text log is colored only on a terminal**: a log written to a file carries no color.
 
 ### Thanks
 
