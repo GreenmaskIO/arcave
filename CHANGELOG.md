@@ -49,7 +49,6 @@ Then follow [Getting started](https://www.greenmask.io/docs/arcave/getting_start
 
 - **The default session is named `default`, not `baseline`, and is an ordinary session.** It has an id and a record of its own, made by the first `savepoint create` in it. Until then `savepoint list` and `session list` show nothing for it, `down` still works, and every other command naming it is refused. `session remove --force default` deletes it whole; the next `savepoint create` makes it anew. An alpha's `baseline` has no record, so it is not a session any more: only `session list --all` shows it. See [Sessions](https://www.greenmask.io/docs/arcave/concepts/sessions/).
 - **One provider flag.** `--compose-progress` is `--provider-progress`; `--wait-timeout` and `--stop-timeout` are gone, and `compose.wait_timeout` and `compose.stop_timeout` are set in the config file or through `ARCAVE_COMPOSE_*`. See [Flags](https://www.greenmask.io/docs/arcave/providers/compose/configuration/#flags).
-- **A custom restic `image` needs `/bin/sh`, `cat` and `sleep` under every transport**, and `mkfifo` under `stdio` as before. The stock image has them. See [`backends.cdc`](https://www.greenmask.io/docs/arcave/providers/compose/configuration/#backendscdc).
 
 **New**
 
