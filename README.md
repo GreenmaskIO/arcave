@@ -15,11 +15,14 @@
 
 ## What is arcave?
 
-Your code is versioned. The state your environment accumulates is not — and that is why a bad migration costs an afternoon.
+Git takes your code back to any commit. It does not take back what the code runs against: the databases, queues and storage of your environment, and the data in them.
 
-**arcave** gives a running environment what git gives your code: save the whole state — its data, its services and its configuration — come back to it, and branch off any saved point.
+**arcave** does that. It saves the whole state of a running environment — its data, its services and its configuration — puts it back in one command, and branches off any saved point.
 
-It works with any services — Postgres, MySQL, Kafka, Redis, MinIO, your own — on the infrastructure you already have: no ZFS, no copy-on-write filesystem, nothing to reconfigure. Today arcave works with Docker Compose.
+It works with any services on the infrastructure you already run, and needs no complex setup. [Docker Compose][compose] is the only provider today, others are in progress.
+
+> [!TIP]
+> Read [Meet arcave][meet-arcave]: what it is, why it exists and where it is going.
 
 See the [use cases][use-cases].
 
@@ -39,7 +42,7 @@ Runnable scenarios are in [examples](examples/README.md).
 ## Features
 
 *   **[Whole-environment savepoints][what-a-savepoint-holds]**: volumes, container filesystems, images and the compose spec, all by default.
-*   **[Incremental volumes][backends]**: content-defined chunking on [restic](https://restic.net), so a savepoint and a rollback move only what changed.
+*   **[Incremental savepoints and rollbacks][backends]**: content-defined chunking on [restic](https://restic.net), so a savepoint and a rollback move only what changed.
 *   **[Deduplication][images-and-layers]**: images and container filesystems are deduplicated within a session.
 *   **[Safety snapshots][rollback]**: a rollback first saves the current state, so you can go back.
 *   **[Consistent capture][capture-modes]**: services are stopped or paused, so nothing is saved mid-write.
@@ -53,7 +56,7 @@ Runnable scenarios are in [examples](examples/README.md).
 
 ## How it works
 
-arcave reads the running environment from Docker. To take a savepoint it holds the services still, copies volumes, container filesystems, images and the compose spec into its storage, and lets them run again. A rollback first saves the state it is about to replace, then rebuilds the environment from what the savepoint recorded.
+arcave reads the running environment from Docker. A savepoint stops or pauses the services, copies their volumes, container filesystems, images and the compose spec to the storage, and resumes them. A rollback saves the current state, then restores the environment from the savepoint. With the `cdc` backend it writes back only the data that changed.
 
 More in [How arcave works][how-it-works].
 
@@ -62,13 +65,14 @@ More in [How arcave works][how-it-works].
 *   **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave.
 *   **Linux or macOS.** There is no Windows build.
 
-arcave saves and restores [Docker Compose][compose] projects; other kinds of environment are in development. The full list is in [Requirements][requirements].
+The full list is in [Requirements][requirements].
 
 ## Powered by
 
 [![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSource)
 
 [docs]: https://www.greenmask.io/docs/arcave?utm_source=github&utm_medium=repo&utm_campaign=oss
+[meet-arcave]: https://www.greenmask.io/blog/meet-arcave?utm_source=github&utm_medium=repo&utm_campaign=oss
 [getting-started]: https://www.greenmask.io/docs/arcave/getting_started?utm_source=github&utm_medium=repo&utm_campaign=oss
 [use-cases]: https://www.greenmask.io/docs/arcave/use_cases/?utm_source=github&utm_medium=repo&utm_campaign=oss
 [discord]: https://discord.com/invite/rKBKvDECfd
