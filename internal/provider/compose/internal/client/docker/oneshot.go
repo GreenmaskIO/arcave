@@ -69,60 +69,6 @@ var guardScript []byte
 
 var errNoOneShotCmd = errors.New("a one-shot container needs a command")
 
-// oneShotRemover is what RemoveOneShots asks of the daemon.
-type oneShotRemover interface {
-	ContainerList(ctx context.Context, options client.ContainerListOptions) (client.ContainerListResult, error)
-	ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error)
-}
-
-// outputTail keeps the last limit bytes written to it, never failing a write.
-type outputTail struct {
-	limit int
-	buf   []byte
-}
-
-func (t *outputTail) Write(p []byte) (int, error) {
-	if len(p) >= t.limit {
-		t.buf = append(t.buf[:0], p[len(p)-t.limit:]...)
-		return len(p), nil
-	}
-	if over := len(t.buf) + len(p) - t.limit; over > 0 {
-		t.buf = append(t.buf[:0], t.buf[over:]...)
-	}
-	t.buf = append(t.buf, p...)
-	return len(p), nil
-}
-
-// lines is the tail as lines, none for an empty one.
-func (t *outputTail) lines() []string {
-	trimmed := strings.TrimSpace(string(t.buf))
-	if trimmed == "" {
-		return nil
-	}
-	return strings.Split(trimmed, "\n")
-}
-
-// RemoveOneShots force-removes every one-shot container working for
-// composeProject. Only under its lock on the daemon: then none has a live owner.
-func RemoveOneShots(ctx context.Context, api oneShotRemover, composeProject string) error {
-	listed, err := api.ContainerList(ctx, client.ContainerListOptions{
-		All:     true,
-		Filters: make(client.Filters).Add("label", oneShotComposeProjectLabel+"="+composeProject),
-	})
-	if err != nil {
-		return fmt.Errorf("list one-shot containers of compose project %s: %w", composeProject, causeOf(ctx, err))
-	}
-	for _, summary := range listed.Items {
-		if err := removeContainer(ctx, api, summary.ID); err != nil {
-			return fmt.Errorf("remove one-shot container %s of compose project %s: %w",
-				summary.ID, composeProject, causeOf(ctx, err))
-		}
-		zerolog.Ctx(ctx).Info().Str("container", summary.ID).Str("image", summary.Image).
-			Str("compose_project", composeProject).Msg("removed a one-shot container an earlier run left")
-	}
-	return nil
-}
-
 // runOneShotContainer runs one throwaway container to exit, spec.Cmd behind the
 // guard, spec.Files copied in before it starts and spec.Exec served while it runs.
 // The daemon removes it once it exits; a failed or cancelled run removes it itself.
@@ -203,6 +149,59 @@ func runOneShotContainer(ctx context.Context, api dockerAPI, spec composemodel.O
 	})
 }
 
+// startVolumeHolder starts a volume holder — `cat` on arcave's attach, which ends
+// with arcave — and returns it. The caller removes it with removeVolumeHolder: a
+// stream copied out of the container has to outlive the call that opened it.
+//
+// The start is not ceremony: the daemon populates a volume when the container that
+// mounts it starts, so copying before that would read a mount nothing has set up yet.
+func startVolumeHolder(
+	ctx context.Context, api dockerAPI, src composemodel.MountSource,
+) (*oneShotContainer, error) {
+	if src.Source == "" {
+		return nil, fmt.Errorf("cannot reach a %q volume with no source", src.Type)
+	}
+	if _, err := ensureImage(ctx, api, VolumeToolsImage); err != nil {
+		return nil, err
+	}
+
+	holder, err := createOneShotContainer(ctx, api, "volume holder", &container.Config{
+		Image:       VolumeToolsImage,
+		Cmd:         volumeHolderCmd,
+		Labels:      newOneShotLabels(src.ComposeProject),
+		OpenStdin:   true,
+		StdinOnce:   true,
+		AttachStdin: true,
+	}, &container.HostConfig{
+		Binds:       []string{src.Source + ":" + volumeHolderMount},
+		SecurityOpt: VolumeSecurityOpt,
+		AutoRemove:  true,
+		LogConfig:   container.LogConfig{Type: "none"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := holder.attach(ctx, client.ContainerAttachOptions{
+		Stream: true,
+		Stdin:  true,
+	}); err != nil {
+		// No attach to close: the attach is what failed.
+		holder.remove(ctx)
+		return nil, err
+	}
+	if err := holder.start(ctx); err != nil {
+		removeVolumeHolder(ctx, holder)
+		return nil, err
+	}
+	return holder, nil
+}
+
+// removeVolumeHolder force-removes a volume holder and closes its attach, logging a failure.
+func removeVolumeHolder(ctx context.Context, holder *oneShotContainer) {
+	holder.remove(ctx)
+	holder.closeAttach()
+}
+
 // withVolumeHolder runs fn against a volume holder with src mounted at
 // volumeHolderMount, and removes it when fn returns.
 func withVolumeHolder(
@@ -217,50 +216,39 @@ func withVolumeHolder(
 	return fn(holder.id)
 }
 
-// causeOf is err, or the cause ctx was cancelled with when that is what ended the call.
-func causeOf(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return context.Cause(ctx)
-	}
-	return err
+// oneShotRemover is what RemoveOneShots asks of the daemon.
+type oneShotRemover interface {
+	ContainerList(ctx context.Context, options client.ContainerListOptions) (client.ContainerListResult, error)
+	ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error)
 }
 
-// ensureImage inspects ref, pulling it first unless the daemon already has it. The
-// pull stream is drained rather than reported: the daemon only completes the pull
-// once the stream is consumed.
-func ensureImage(ctx context.Context, api dockerAPI, ref string) (image.InspectResponse, error) {
-	inspected, err := api.ImageInspect(ctx, ref)
-	if err == nil {
-		return inspected.InspectResponse, nil
-	}
-	if !cerrdefs.IsNotFound(err) {
-		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
-	}
-
-	if err := pullImage(ctx, api, ref); err != nil {
-		return image.InspectResponse{}, err
-	}
-	inspected, err = api.ImageInspect(ctx, ref)
+// RemoveOneShots force-removes every one-shot container working for
+// composeProject. Only under its lock on the daemon: then none has a live owner.
+func RemoveOneShots(ctx context.Context, api oneShotRemover, composeProject string) error {
+	listed, err := api.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Filters: make(client.Filters).Add("label", oneShotComposeProjectLabel+"="+composeProject),
+	})
 	if err != nil {
-		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
+		return fmt.Errorf("list one-shot containers of compose project %s: %w", composeProject, causeOf(ctx, err))
 	}
-	return inspected.InspectResponse, nil
-}
-
-// pullImage pulls ref and drains the pull stream.
-func pullImage(ctx context.Context, api dockerAPI, ref string) error {
-	rc, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
-	if err != nil {
-		return fmt.Errorf("pull image %s: %w", ref, err)
-	}
-	defer func() {
-		if err := rc.Close(); err != nil {
-			zerolog.Ctx(ctx).Error().Err(err).Str("image", ref).Msg("close image pull stream")
+	for _, summary := range listed.Items {
+		if err := removeContainer(ctx, api, summary.ID); err != nil {
+			return fmt.Errorf("remove one-shot container %s of compose project %s: %w",
+				summary.ID, composeProject, causeOf(ctx, err))
 		}
-	}()
+		zerolog.Ctx(ctx).Info().Str("container", summary.ID).Str("image", summary.Image).
+			Str("compose_project", composeProject).Msg("removed a one-shot container an earlier run left")
+	}
+	return nil
+}
 
-	if _, err := io.Copy(io.Discard, rc); err != nil {
-		return fmt.Errorf("pull image %s: %w", ref, err)
+// removeContainer force-removes containerID; one already gone, or the daemon's
+// AutoRemove already under way, is no error.
+func removeContainer(ctx context.Context, api oneShotRemover, containerID string) error {
+	_, err := api.ContainerRemove(ctx, containerID, client.ContainerRemoveOptions{Force: true})
+	if err != nil && !cerrdefs.IsNotFound(err) && !cerrdefs.IsConflict(err) {
+		return err
 	}
 	return nil
 }
@@ -320,65 +308,77 @@ func newGuardFiles() []composemodel.OneShotFile {
 	}
 }
 
-// removeContainer force-removes containerID; one already gone, or the daemon's
-// AutoRemove already under way, is no error.
-func removeContainer(ctx context.Context, api oneShotRemover, containerID string) error {
-	_, err := api.ContainerRemove(ctx, containerID, client.ContainerRemoveOptions{Force: true})
-	if err != nil && !cerrdefs.IsNotFound(err) && !cerrdefs.IsConflict(err) {
-		return err
+// ensureImage inspects ref, pulling it first unless the daemon already has it. The
+// pull stream is drained rather than reported: the daemon only completes the pull
+// once the stream is consumed.
+func ensureImage(ctx context.Context, api dockerAPI, ref string) (image.InspectResponse, error) {
+	inspected, err := api.ImageInspect(ctx, ref)
+	if err == nil {
+		return inspected.InspectResponse, nil
+	}
+	if !cerrdefs.IsNotFound(err) {
+		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+
+	if err := pullImage(ctx, api, ref); err != nil {
+		return image.InspectResponse{}, err
+	}
+	inspected, err = api.ImageInspect(ctx, ref)
+	if err != nil {
+		return image.InspectResponse{}, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+	return inspected.InspectResponse, nil
+}
+
+// pullImage pulls ref and drains the pull stream.
+func pullImage(ctx context.Context, api dockerAPI, ref string) error {
+	rc, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
+	if err != nil {
+		return fmt.Errorf("pull image %s: %w", ref, err)
+	}
+	defer func() {
+		if err := rc.Close(); err != nil {
+			zerolog.Ctx(ctx).Error().Err(err).Str("image", ref).Msg("close image pull stream")
+		}
+	}()
+
+	if _, err := io.Copy(io.Discard, rc); err != nil {
+		return fmt.Errorf("pull image %s: %w", ref, err)
 	}
 	return nil
 }
 
-// startVolumeHolder starts a volume holder — `cat` on arcave's attach, which ends
-// with arcave — and returns it. The caller removes it with removeVolumeHolder: a
-// stream copied out of the container has to outlive the call that opened it.
-//
-// The start is not ceremony: the daemon populates a volume when the container that
-// mounts it starts, so copying before that would read a mount nothing has set up yet.
-func startVolumeHolder(
-	ctx context.Context, api dockerAPI, src composemodel.MountSource,
-) (*oneShotContainer, error) {
-	if src.Source == "" {
-		return nil, fmt.Errorf("cannot reach a %q volume with no source", src.Type)
+// causeOf is err, or the cause ctx was cancelled with when that is what ended the call.
+func causeOf(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
-	if _, err := ensureImage(ctx, api, VolumeToolsImage); err != nil {
-		return nil, err
-	}
-
-	holder, err := createOneShotContainer(ctx, api, "volume holder", &container.Config{
-		Image:       VolumeToolsImage,
-		Cmd:         volumeHolderCmd,
-		Labels:      newOneShotLabels(src.ComposeProject),
-		OpenStdin:   true,
-		StdinOnce:   true,
-		AttachStdin: true,
-	}, &container.HostConfig{
-		Binds:       []string{src.Source + ":" + volumeHolderMount},
-		SecurityOpt: VolumeSecurityOpt,
-		AutoRemove:  true,
-		LogConfig:   container.LogConfig{Type: "none"},
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := holder.attach(ctx, client.ContainerAttachOptions{
-		Stream: true,
-		Stdin:  true,
-	}); err != nil {
-		// No attach to close: the attach is what failed.
-		holder.remove(ctx)
-		return nil, err
-	}
-	if err := holder.start(ctx); err != nil {
-		removeVolumeHolder(ctx, holder)
-		return nil, err
-	}
-	return holder, nil
+	return err
 }
 
-// removeVolumeHolder force-removes a volume holder and closes its attach, logging a failure.
-func removeVolumeHolder(ctx context.Context, holder *oneShotContainer) {
-	holder.remove(ctx)
-	holder.closeAttach()
+// outputTail keeps the last limit bytes written to it, never failing a write.
+type outputTail struct {
+	limit int
+	buf   []byte
+}
+
+func (t *outputTail) Write(p []byte) (int, error) {
+	if len(p) >= t.limit {
+		t.buf = append(t.buf[:0], p[len(p)-t.limit:]...)
+		return len(p), nil
+	}
+	if over := len(t.buf) + len(p) - t.limit; over > 0 {
+		t.buf = append(t.buf[:0], t.buf[over:]...)
+	}
+	t.buf = append(t.buf, p...)
+	return len(p), nil
+}
+
+// lines is the tail as lines, none for an empty one.
+func (t *outputTail) lines() []string {
+	trimmed := strings.TrimSpace(string(t.buf))
+	if trimmed == "" {
+		return nil
+	}
+	return strings.Split(trimmed, "\n")
 }

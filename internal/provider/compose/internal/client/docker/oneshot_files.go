@@ -17,33 +17,17 @@ package docker
 import (
 	"archive/tar"
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"strings"
 
-	"github.com/moby/moby/client"
-
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 )
 
 // tarModeSticky is the sticky bit as tar spells it (c_ISVTX).
 const tarModeSticky = 0o1000
-
-// copyFiles writes files into the created container, as one archive extracted
-// at its root, every entry owned by root.
-func (c *oneShotContainer) copyFiles(ctx context.Context, files []composemodel.OneShotFile) error {
-	archive, err := newOneShotArchive(files)
-	if err != nil {
-		return err
-	}
-	if _, err := c.api.CopyToContainer(ctx, c.id, client.CopyToContainerOptions{DestinationPath: "/", Content: archive}); err != nil {
-		return fmt.Errorf("copy files into container %s: %w", c.id, err)
-	}
-	return nil
-}
 
 // newOneShotArchive is files as a tar rooted at "/", in their order.
 func newOneShotArchive(files []composemodel.OneShotFile) (*bytes.Buffer, error) {

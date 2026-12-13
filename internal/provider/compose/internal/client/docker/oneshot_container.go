@@ -62,6 +62,19 @@ func createOneShotContainer(
 	return c, nil
 }
 
+// copyFiles writes files into the created container, as one archive extracted
+// at its root, every entry owned by root.
+func (c *oneShotContainer) copyFiles(ctx context.Context, files []composemodel.OneShotFile) error {
+	archive, err := newOneShotArchive(files)
+	if err != nil {
+		return err
+	}
+	if _, err := c.api.CopyToContainer(ctx, c.id, client.CopyToContainerOptions{DestinationPath: "/", Content: archive}); err != nil {
+		return fmt.Errorf("copy files into container %s: %w", c.id, err)
+	}
+	return nil
+}
+
 // attach attaches to the container's streams that options name.
 func (c *oneShotContainer) attach(ctx context.Context, options client.ContainerAttachOptions) error {
 	attached, err := c.api.ContainerAttach(ctx, c.id, options)
