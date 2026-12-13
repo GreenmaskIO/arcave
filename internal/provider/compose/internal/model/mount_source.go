@@ -32,6 +32,9 @@ const (
 type MountSource struct {
 	Type   MountSourceType
 	Source string
+	// ComposeProject is the compose project the volume belongs to, which a container
+	// reaching it is labelled with.
+	ComposeProject string
 }
 
 // MountSource answers from the compose project alone. ok is false for an
@@ -44,14 +47,22 @@ func (m Volume) MountSource() (MountSource, bool) {
 		if m.Named.VolumeName == "" {
 			return MountSource{}, false
 		}
-		return MountSource{Type: MountSourceVolume, Source: m.Named.VolumeName}, true
+		return MountSource{
+			Type:           MountSourceVolume,
+			Source:         m.Named.VolumeName,
+			ComposeProject: m.ComposeProject,
+		}, true
 	case m.Bind != nil:
 		// compose-go resolves a bind source against the project directory, so a
 		// relative one means the record never went through it.
 		if !filepath.IsAbs(m.Bind.Source) {
 			return MountSource{}, false
 		}
-		return MountSource{Type: MountSourceBind, Source: m.Bind.Source}, true
+		return MountSource{
+			Type:           MountSourceBind,
+			Source:         m.Bind.Source,
+			ComposeProject: m.ComposeProject,
+		}, true
 	default:
 		return MountSource{}, false
 	}

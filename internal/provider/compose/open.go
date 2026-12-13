@@ -108,12 +108,16 @@ type HeadMarkers struct {
 // Close releases the connection OpenHeadMarkers opened.
 func (m HeadMarkers) Close(ctx context.Context) { m.opened.Release(ctx) }
 
-// ComposeProjectLocker takes a compose project's lock on the daemon, with the connection it holds
-// open.
+// ComposeProjectLocker takes a compose project's lock on the daemon, removing the one-shot
+// containers it finds left of that compose project, with the connection it holds open.
 type ComposeProjectLocker struct {
-	*composelock.Locker
-	opened utils.Closers
+	sweepingComposeProjectLocker
+	daemonLocker *composelock.Locker
+	opened       utils.Closers
 }
+
+// SetTiming replaces the lock's composelock.DefaultTiming.
+func (m ComposeProjectLocker) SetTiming(timing composelock.Timing) { m.daemonLocker.SetTiming(timing) }
 
 // Close releases the connection OpenComposeProjectLocker opened.
 func (m ComposeProjectLocker) Close(ctx context.Context) { m.opened.Release(ctx) }
@@ -187,15 +191,17 @@ func OpenComposeProjectLocker(
 	if err != nil {
 		return ComposeProjectLocker{}, err
 	}
+	daemonLocker := newDaemonLocker(daemon.api, cfg, composeProject, session)
 	return ComposeProjectLocker{
-		Locker: newComposeProjectLocker(daemon.api, cfg, composeProject, session),
-		opened: opened,
+		sweepingComposeProjectLocker: newSweepingComposeProjectLocker(daemonLocker, daemon.api, composeProject),
+		daemonLocker:                 daemonLocker,
+		opened:                       opened,
 	}, nil
 }
 
-// newComposeProjectLocker locks composeProject on the daemon api reaches, naming this process,
+// newDaemonLocker locks composeProject on the daemon api reaches, naming this process,
 // cfg.ArcaveProject and session as the holder.
-func newComposeProjectLocker(
+func newDaemonLocker(
 	api client.APIClient, cfg Config, composeProject model.DockerComposeProjectName, session model.SessionID,
 ) *composelock.Locker {
 	return composelock.New(api, composeProject, composelock.Runner{

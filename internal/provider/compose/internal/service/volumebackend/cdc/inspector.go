@@ -40,6 +40,10 @@ type resticSnapshot struct {
 	Tags []string  `json:"tags"`
 }
 
+// gcComposeProject is the compose project gc's restic containers are labelled with: none,
+// since gc reaches a repository under no compose project's lock.
+const gcComposeProject = ""
+
 // Inspector reads repositories through restic, read-only: it takes no restic lock and clears none,
 // since a backup on another host may hold one.
 type Inspector struct {
@@ -53,7 +57,7 @@ func NewInspector(runner ContainerRunner, transport Transport, options Options) 
 
 // ReadSnapshots lists the snapshots of objectID's repository.
 func (s *Inspector) ReadSnapshots(ctx context.Context, objectID string) ([]Snapshot, error) {
-	resticRunner, err := s.repositories.newRunner(objectID)
+	resticRunner, err := s.repositories.newRunner(objectID, gcComposeProject)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +75,7 @@ func (s *Inspector) EstimateForget(ctx context.Context, objectID string, ids []s
 	if err != nil {
 		return nil, err
 	}
-	resticRunner, err := s.repositories.newRunner(objectID)
+	resticRunner, err := s.repositories.newRunner(objectID, gcComposeProject)
 	if err != nil {
 		return nil, err
 	}

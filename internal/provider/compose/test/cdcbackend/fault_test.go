@@ -217,7 +217,7 @@ func waitForRestic(ctx context.Context, cli *client.Client, vol composemodel.Vol
 	defer ticker.Stop()
 	for {
 		running, err := cli.ContainerList(ctx, client.ContainerListOptions{Filters: make(client.Filters).
-			Add("label", "arcave.oneshot").
+			Add("label", "io.arcave.oneshot").
 			Add("ancestor", wipeOptions().Image).
 			Add("volume", vol.Named.VolumeName).
 			Add("status", "running"),
@@ -289,7 +289,7 @@ func oneShotsOn(t *testing.T, cli *client.Client, vol composemodel.Volume) []str
 	containers, err := cli.ContainerList(context.Background(), client.ContainerListOptions{
 		All: true,
 		Filters: make(client.Filters).
-			Add("label", "arcave.oneshot").
+			Add("label", "io.arcave.oneshot").
 			Add("volume", vol.Named.VolumeName),
 	})
 	require.NoError(t, err)

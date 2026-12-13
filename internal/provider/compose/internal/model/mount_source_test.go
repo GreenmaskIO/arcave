@@ -31,9 +31,9 @@ func TestVolume_Address(t *testing.T) {
 	}{
 		{
 			name:   "a named volume is its docker name",
-			volume: Volume{Type: VolumeTypeNamed, Named: &VolumePropertiesNamed{VolumeName: "demo_pgdata"}},
+			volume: Volume{Type: VolumeTypeNamed, ComposeProject: "demo", Named: &VolumePropertiesNamed{VolumeName: "demo_pgdata"}},
 			wantOK: true,
-			want:   MountSource{Type: MountSourceVolume, Source: "demo_pgdata"},
+			want:   MountSource{Type: MountSourceVolume, Source: "demo_pgdata", ComposeProject: "demo"},
 		},
 		{
 			name: "a named volume nobody mounts is still addressable",
@@ -63,11 +63,12 @@ func TestVolume_Address(t *testing.T) {
 		{
 			name: "a bind is its host path",
 			volume: Volume{
-				Type: VolumeTypeBind,
-				Bind: &VolumePropertiesBind{Service: "app", Target: "/etc/cfg", Source: "/host/cfg"},
+				Type:           VolumeTypeBind,
+				ComposeProject: "demo",
+				Bind:           &VolumePropertiesBind{Service: "app", Target: "/etc/cfg", Source: "/host/cfg"},
 			},
 			wantOK: true,
-			want:   MountSource{Type: MountSourceBind, Source: "/host/cfg"},
+			want:   MountSource{Type: MountSourceBind, Source: "/host/cfg", ComposeProject: "demo"},
 		},
 		{
 			name: "a relative bind source is not an address",

@@ -23,6 +23,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -161,7 +162,7 @@ func TestEngine_ResolveMountSource(t *testing.T) {
 				api.On("VolumeInspect", mock.Anything, "demo_pgdata", client.VolumeInspectOptions{}).
 					Return(volume.Volume{Name: "demo_pgdata"}, nil).Once()
 			},
-			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata", ComposeProject: "demo"},
 		},
 		{
 			name: "a bind is its host path, and the daemon is not asked at all",
@@ -169,7 +170,7 @@ func TestEngine_ResolveMountSource(t *testing.T) {
 				ObjectID: "volume-service-app-etc-cfg", ComposeProject: "demo", Type: composemodel.VolumeTypeBind,
 				Bind: &composemodel.VolumePropertiesBind{Service: "app", Target: "/etc/cfg", Source: "/host/cfg"},
 			},
-			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg", ComposeProject: "demo"},
 		},
 		{
 			name:   "a named volume the daemon does not have is refused before anything creates it",
@@ -188,7 +189,7 @@ func TestEngine_ResolveMountSource(t *testing.T) {
 					Return([]container.Summary{{ID: "pg-1", Labels: map[string]string{composeNumberLabel: "1"}, Mounts: []container.MountPoint{
 						{Type: mount.TypeVolume, Name: "9f2c0a", Destination: target}}}}, nil).Once()
 			},
-			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "9f2c0a"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "9f2c0a", ComposeProject: "demo"},
 		},
 		{
 			name: "another replica's anonymous volume is looked up through that replica",
@@ -205,7 +206,7 @@ func TestEngine_ResolveMountSource(t *testing.T) {
 							{Type: mount.TypeVolume, Name: "a2", Destination: "/cache"}}},
 					}, nil).Once()
 			},
-			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "a2"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "a2", ComposeProject: "demo"},
 		},
 		{
 			name: "a bind whose source never resolved falls back to the same lookup",
@@ -218,7 +219,7 @@ func TestEngine_ResolveMountSource(t *testing.T) {
 					Return([]container.Summary{{ID: "app-1", Mounts: []container.MountPoint{
 						{Type: mount.TypeBind, Source: "/host/cfg", Destination: "/etc/cfg"}}}}, nil).Once()
 			},
-			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg", ComposeProject: "demo"},
 		},
 		{
 			name:   "an anonymous volume with no container left names the service it needed",
@@ -271,18 +272,17 @@ func TestEngine_OpenVolume(t *testing.T) {
 	const payload = "tar-bytes"
 	api := &mockAPI{}
 	expectImagePresent(api, VolumeToolsImage)
-	holder := expectContainerRun(api, "holder-1", volumeHolderCmd[0])
+	holder := expectVolumeHolder(api, "holder-1")
 	copyOut := api.On("CopyFromContainer", mock.Anything, "holder-1",
 		client.CopyFromContainerOptions{SourcePath: volumeHolderMount + "/."}).
 		Return(client.CopyFromContainerResult{Content: io.NopCloser(strings.NewReader(payload))}, nil).Once()
 	removed := make(chan struct{})
 	holder.remove.Run(func(mock.Arguments) { close(removed) })
-	mock.InOrder(holder.create, copyOut, holder.remove)
+	mock.InOrder(holder.start, copyOut, holder.remove)
 	e := &Engine{api: api}
 
 	// Act
-	rc, err := e.OpenVolume(context.Background(), composemodel.MountSource{
-		Type: composemodel.MountSourceVolume, Source: "demo_pgdata"})
+	rc, err := e.OpenVolume(context.Background(), demoSource)
 
 	// Assert
 	require.NoError(t, err)
@@ -294,8 +294,103 @@ func TestEngine_OpenVolume(t *testing.T) {
 	require.NoError(t, rc.Close())
 	assertClosed(t, removed, "closing the stream must remove the container")
 	api.AssertExpectations(t)
-	assert.Equal(t, []string{"demo_pgdata:" + volumeHolderMount}, holder.host.Binds)
-	assert.Equal(t, map[string]string{oneShotLabel: "true"}, holder.cfg.Labels)
+	assertConnClosed(t, holder.hj, "the holder's attach must go with it")
+	assert.Equal(t, &container.Config{
+		Image:       VolumeToolsImage,
+		Cmd:         volumeHolderCmd,
+		Labels:      map[string]string{oneShotLabel: "true", oneShotComposeProjectLabel: "demo"},
+		OpenStdin:   true,
+		StdinOnce:   true,
+		AttachStdin: true,
+	}, holder.cfg)
+	assert.Equal(t, &container.HostConfig{
+		Binds:       []string{"demo_pgdata:" + volumeHolderMount},
+		SecurityOpt: VolumeSecurityOpt,
+		AutoRemove:  true,
+		LogConfig:   container.LogConfig{Type: "none"},
+	}, holder.host)
+}
+
+// A holder that does not get to hold its volume is removed and its attach closed: one
+// cancelled while the daemon creates it returns the cancellation's cause, its removal on a
+// context the cancellation cannot refuse.
+func TestStartVolumeHolder(t *testing.T) {
+	refused := errors.New("refused")
+	interrupted := errors.New("interrupted")
+	holderAttach := client.ContainerAttachOptions{Stream: true, Stdin: true}
+	tests := []struct {
+		name string
+		// arrange expects the calls past the create, which it is handed with the run's cancel.
+		arrange func(api *mockAPI, create *mock.Call, cancel context.CancelCauseFunc) *fakeHijack
+		wantErr error
+	}{
+		{
+			name: "cancelled during the create",
+			arrange: func(api *mockAPI, create *mock.Call, cancel context.CancelCauseFunc) *fakeHijack {
+				create.Run(func(mock.Arguments) { cancel(interrupted) })
+				return nil
+			},
+			wantErr: interrupted,
+		},
+		{
+			name: "an attach the daemon refuses",
+			arrange: func(api *mockAPI, create *mock.Call, _ context.CancelCauseFunc) *fakeHijack {
+				api.On("ContainerAttach", mock.Anything, "holder-1", holderAttach).
+					Return(client.HijackedResponse{}, refused).Once().NotBefore(create)
+				return nil
+			},
+			wantErr: refused,
+		},
+		{
+			name: "a start the daemon refuses",
+			arrange: func(api *mockAPI, create *mock.Call, _ context.CancelCauseFunc) *fakeHijack {
+				hj := newFakeHijack()
+				mock.InOrder(
+					create,
+					api.On("ContainerAttach", mock.Anything, "holder-1", holderAttach).Return(hj.resp, nil).Once(),
+					api.On("ContainerStart", mock.Anything, "holder-1", client.ContainerStartOptions{}).
+						Return(refused).Once(),
+				)
+				return hj
+			},
+			wantErr: refused,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			var removeCtx context.Context
+			api := &mockAPI{}
+			expectImagePresent(api, VolumeToolsImage)
+			create := api.On("ContainerCreate", mock.Anything, matchCommand(volumeHolderCmd[0])).
+				Return(client.ContainerCreateResult{ID: "holder-1"}, nil).Once()
+			hj := tt.arrange(api, create, cancel)
+			api.On("ContainerRemove", mock.Anything, "holder-1", forceRemove).
+				Run(func(args mock.Arguments) { removeCtx = args.Get(0).(context.Context) }).
+				Return(nil).Once().NotBefore(create)
+
+			// Act
+			_, err := startVolumeHolder(ctx, api, demoSource)
+
+			// Assert
+			require.ErrorIs(t, err, tt.wantErr)
+			api.AssertExpectations(t)
+			require.NotNil(t, removeCtx)
+			assert.NoError(t, removeCtx.Err(), "the removal must not travel on a cancelled context")
+			if hj != nil {
+				assertConnClosed(t, hj, "the holder's attach must be closed")
+			}
+		})
+	}
+}
+
+// demoSource is the volume the engine's volume tests reach.
+var demoSource = composemodel.MountSource{
+	Type:           composemodel.MountSourceVolume,
+	Source:         "demo_pgdata",
+	ComposeProject: "demo",
 }
 
 // A restore clears the volume before extracting into it, and extracts into the
@@ -310,8 +405,9 @@ func TestEngine_WriteVolume(t *testing.T) {
 	)
 	api := &mockAPI{}
 	expectImagePresent(api, VolumeToolsImage)
-	wipe := expectContainerRun(api, "wipe-1", "find")
-	holder := expectContainerRun(api, "holder-1", volumeHolderCmd[0])
+	expectImagePresent(api, VolumeToolsImage)
+	wipe := expectOneShotRun(t, api, "wipe-1", matchCommand("find"), 0, nil)
+	holder := expectVolumeHolder(api, "holder-1")
 	var body io.Reader
 	extract := api.On("CopyToContainer", mock.Anything, "holder-1", mock.MatchedBy(
 		func(options client.CopyToContainerOptions) bool { return options.DestinationPath == volumeHolderMount })).
@@ -319,15 +415,25 @@ func TestEngine_WriteVolume(t *testing.T) {
 		Return(nil).Once()
 	// The wipe must be finished before a byte is written back, or the restore
 	// deletes itself.
-	mock.InOrder(wipe.remove, holder.create, extract, holder.remove)
+	holder.create.Run(func(args mock.Arguments) {
+		options := args.Get(1).(client.ContainerCreateOptions)
+		holder.cfg = options.Config
+		holder.host = options.HostConfig
+		// The wipe's run closes removed right after it hands its report over: a
+		// holder created after that waits a moment, one created before waits out.
+		select {
+		case <-wipe.removed:
+		case <-time.After(5 * time.Second):
+			t.Error("the holder was created before the wipe was removed")
+		}
+	})
+	mock.InOrder(holder.start, extract, holder.remove)
 	e := &Engine{api: api}
 
 	source := &closeCounter{Reader: bytes.NewReader(archive)}
 
 	// Act
-	err := e.WriteVolume(context.Background(),
-		composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"},
-		source)
+	err := e.WriteVolume(context.Background(), demoSource, source)
 
 	// Assert
 	require.NoError(t, err)
@@ -341,6 +447,7 @@ func TestEngine_WriteVolume(t *testing.T) {
 	api.AssertExpectations(t)
 	assert.Equal(t, archive, extracted)
 	assert.Equal(t, []string{"demo_pgdata:" + wipeMountPath}, wipe.host.Binds, "the wipe binds the volume it clears")
+	assert.Equal(t, "demo", wipe.cfg.Labels[oneShotComposeProjectLabel], "the wipe names its compose project")
 	assert.Equal(t, []string{"label=disable"}, wipe.host.SecurityOpt, "a :Z bind stays writable")
 	assert.Equal(t, []string{"demo_pgdata:" + volumeHolderMount}, holder.host.Binds)
 	assert.Equal(t, []string{"label=disable"}, holder.host.SecurityOpt, "a :Z bind stays readable")
@@ -352,15 +459,11 @@ func TestEngine_WriteVolume_AFailedWipeWritesNothing(t *testing.T) {
 	// Arrange: no CopyToContainer expectation, so an extract fails the run.
 	api := &mockAPI{}
 	expectImagePresent(api, VolumeToolsImage)
-	expectContainerRun(api, "wipe-1", "find").exit(1)
-	api.On("ContainerLogs", mock.Anything, "wipe-1", mock.Anything).
-		Return(io.NopCloser(strings.NewReader("")), nil).Once()
+	expectOneShotRun(t, api, "wipe-1", matchCommand("find"), 1, nil)
 	e := &Engine{api: api}
 
 	// Act
-	err := e.WriteVolume(context.Background(),
-		composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"},
-		strings.NewReader("payload"))
+	err := e.WriteVolume(context.Background(), demoSource, strings.NewReader("payload"))
 
 	// Assert
 	require.ErrorContains(t, err, "clear volume demo_pgdata before restore")
@@ -397,10 +500,10 @@ func TestEngine_WipeVolume(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			api := &mockAPI{}
-			var wipe *containerRun
+			var wipe *oneShotRun
 			if tt.wantErr == "" {
 				expectImagePresent(api, VolumeToolsImage)
-				wipe = expectContainerRun(api, "wipe-1", "find")
+				wipe = expectOneShotRun(t, api, "wipe-1", matchCommand("find"), 0, nil)
 			}
 			e := &Engine{api: api}
 
@@ -433,12 +536,12 @@ func TestMountAddress(t *testing.T) {
 		{
 			name: "a volume by its docker name",
 			mnt:  mountInfo{Type: "volume", Name: "demo_pgdata"},
-			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata", ComposeProject: "demo"},
 		},
 		{
 			name: "a bind by its host path",
 			mnt:  mountInfo{Type: "bind", Source: "/host/cfg"},
-			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg"},
+			want: composemodel.MountSource{Type: composemodel.MountSourceBind, Source: "/host/cfg", ComposeProject: "demo"},
 		},
 		{name: "a type no container can bind", mnt: mountInfo{Type: "tmpfs"}, wantErr: "unsupported mount type"},
 		{name: "a volume with no name", mnt: mountInfo{Type: "volume"}, wantErr: "cannot resolve backing storage"},
@@ -447,7 +550,7 @@ func TestMountAddress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := mountSourceOf(tt.mnt)
+			got, err := mountSourceOf(tt.mnt, "demo")
 
 			// Assert
 			if tt.wantErr != "" {
@@ -480,42 +583,31 @@ func anonVolume(service, target string) composemodel.Volume {
 	}
 }
 
-// containerRun is one throwaway container's expectations, plus what the run
-// actually created it with — so an assertion reads the arguments the double was
-// handed rather than the mock's journal.
-type containerRun struct {
-	create, remove *mock.Call
-	cfg            *container.Config
-	host           *container.HostConfig
-	status         chan container.WaitResponse
+// holderRun is one volume holder's expectations, plus what the run created it with.
+type holderRun struct {
+	hj                            *fakeHijack
+	create, attach, start, remove *mock.Call
+	cfg                           *container.Config
+	host                          *container.HostConfig
 }
 
-// exit re-answers the container's wait with a non-zero status.
-func (r *containerRun) exit(code int64) *containerRun {
-	<-r.status
-	r.status <- container.WaitResponse{StatusCode: code}
-	return r
-}
-
-// expectContainerRun drives one throwaway container — told apart from the others
-// of the same run by the command it invokes — through to a zero exit under id.
-func expectContainerRun(api *mockAPI, id, verb string) *containerRun {
-	run := &containerRun{status: make(chan container.WaitResponse, 1)}
-	run.status <- container.WaitResponse{}
-
-	run.create = api.On("ContainerCreate", mock.Anything, matchCommand(verb)).
-		Return(client.ContainerCreateResult{ID: id}, nil).Once().
+// expectVolumeHolder expects one volume holder under id: created, its stdin attached, started,
+// and force-removed once the caller is done with it.
+func expectVolumeHolder(api *mockAPI, id string) *holderRun {
+	holder := &holderRun{hj: newFakeHijack()}
+	holder.create = api.On("ContainerCreate", mock.Anything, matchCommand(volumeHolderCmd[0])).
 		Run(func(args mock.Arguments) {
 			options := args.Get(1).(client.ContainerCreateOptions)
-			run.cfg = options.Config
-			run.host = options.HostConfig
-		})
-	api.On("ContainerStart", mock.Anything, id, client.ContainerStartOptions{}).Return(nil).Once()
-	api.On("ContainerWait", mock.Anything, id, waitNotRunning).
-		Return((<-chan container.WaitResponse)(run.status), (<-chan error)(make(chan error))).Once()
-	run.remove = api.On("ContainerRemove", mock.Anything, id, client.ContainerRemoveOptions{Force: true}).
-		Return(nil).Once()
-	return run
+			holder.cfg = options.Config
+			holder.host = options.HostConfig
+		}).
+		Return(client.ContainerCreateResult{ID: id}, nil).Once()
+	holder.attach = api.On("ContainerAttach", mock.Anything, id, client.ContainerAttachOptions{Stream: true, Stdin: true}).
+		Return(holder.hj.resp, nil).Once()
+	holder.start = api.On("ContainerStart", mock.Anything, id, client.ContainerStartOptions{}).Return(nil).Once()
+	holder.remove = api.On("ContainerRemove", mock.Anything, id, forceRemove).Return(nil).Once()
+	mock.InOrder(holder.create, holder.attach, holder.start, holder.remove)
+	return holder
 }
 
 // matchCommand matches a container by the command it runs, which is what tells

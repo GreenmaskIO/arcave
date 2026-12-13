@@ -169,7 +169,11 @@ func MatchValidSnapshotID() any {
 type FakeVolumeStreamer struct{}
 
 func (FakeVolumeStreamer) ResolveMountSource(_ context.Context, v composemodel.Volume) (composemodel.MountSource, error) {
-	return composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: v.ObjectID}, nil
+	return composemodel.MountSource{
+		Type:           composemodel.MountSourceVolume,
+		Source:         v.ObjectID,
+		ComposeProject: v.ComposeProject,
+	}, nil
 }
 
 func (FakeVolumeStreamer) OpenVolume(context.Context, composemodel.MountSource) (io.ReadCloser, error) {

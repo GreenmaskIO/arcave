@@ -81,12 +81,6 @@ func (m *mockAPI) ContainerWait(ctx context.Context, containerID string, options
 	}
 }
 
-func (m *mockAPI) ContainerLogs(ctx context.Context, containerID string, options client.ContainerLogsOptions) (client.ContainerLogsResult, error) {
-	args := m.Called(ctx, containerID, options)
-	logs, _ := args.Get(0).(io.ReadCloser)
-	return logs, args.Error(1)
-}
-
 func (m *mockAPI) ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
 	return client.ContainerRemoveResult{}, m.Called(ctx, containerID, options).Error(0)
 }

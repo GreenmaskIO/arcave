@@ -15,24 +15,26 @@
 package docker
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"net"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
+	dockerspec "github.com/moby/docker-image-spec/specs-go/v1"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -44,383 +46,518 @@ import (
 // throwaway container in these tests.
 const oneShotID = "oneshot-1"
 
-// The image is pulled only when the daemon does not already have it, and the
-// pull stream is drained: the daemon does not finish a pull nobody reads.
-func TestRunOneShotContainer_PullsMissingImage(t *testing.T) {
-	// Arrange
+// testImage is the image every one-shot test runs.
+const testImage = "busybox"
+
+const execID = "exec-1"
+
+var (
+	// testCmd is the command of every spec that needs no particular one.
+	testCmd = []string{"true"}
+	// guardEntrypoint is what every one-shot runs in front of its work.
+	guardEntrypoint = []string{guardPath, "run", "--"}
+
+	waitRemoved       = client.ContainerWaitOptions{Condition: container.WaitConditionRemoved}
+	fullAttachOptions = client.ContainerAttachOptions{Stream: true, Stdin: true, Stdout: true, Stderr: true}
+	forceRemove       = client.ContainerRemoveOptions{Force: true}
+
+	bridgeCmd         = []string{"bridge"}
+	bridgeExecOptions = client.ExecCreateOptions{
+		Cmd:          bridgeCmd,
+		AttachStdin:  true,
+		AttachStdout: true,
+		AttachStderr: true,
+	}
+)
+
+// The container runs its work behind the guard, attached on every stream, removed by
+// the daemon, logging nothing, and labelled with the compose project it works for.
+func TestNewOneShotConfig(t *testing.T) {
+	imageWithEntrypoint := image.InspectResponse{Config: &dockerspec.DockerOCIImageConfig{
+		ImageConfig: ocispec.ImageConfig{Entrypoint: []string{"/usr/bin/restic"}},
+	}}
+	tests := []struct {
+		name       string
+		spec       composemodel.OneShotSpec
+		inspected  image.InspectResponse
+		wantEntry  []string
+		wantLabels map[string]string
+		wantHost   *container.HostConfig
+	}{
+		{
+			name:       "the spec's entrypoint behind the guard",
+			spec:       composemodel.OneShotSpec{Image: testImage, Entrypoint: []string{"/run/arcave/stdio.sh", "entrypoint"}, Cmd: testCmd},
+			inspected:  imageWithEntrypoint,
+			wantEntry:  append(append([]string{}, guardEntrypoint...), "/run/arcave/stdio.sh", "entrypoint"),
+			wantLabels: map[string]string{oneShotLabel: "true"},
+			wantHost:   &container.HostConfig{AutoRemove: true, LogConfig: container.LogConfig{Type: "none"}},
+		},
+		{
+			name:       "the image's entrypoint when the spec names none",
+			spec:       composemodel.OneShotSpec{Image: testImage, Cmd: testCmd},
+			inspected:  imageWithEntrypoint,
+			wantEntry:  append(append([]string{}, guardEntrypoint...), "/usr/bin/restic"),
+			wantLabels: map[string]string{oneShotLabel: "true"},
+			wantHost:   &container.HostConfig{AutoRemove: true, LogConfig: container.LogConfig{Type: "none"}},
+		},
+		{
+			name:       "the command alone when neither names one",
+			spec:       composemodel.OneShotSpec{Image: testImage, Cmd: testCmd},
+			wantEntry:  guardEntrypoint,
+			wantLabels: map[string]string{oneShotLabel: "true"},
+			wantHost:   &container.HostConfig{AutoRemove: true, LogConfig: container.LogConfig{Type: "none"}},
+		},
+		{
+			name:      "a compose project's run carries its name",
+			spec:      composemodel.OneShotSpec{Image: testImage, Cmd: testCmd, ComposeProject: "demo"},
+			wantEntry: guardEntrypoint,
+			wantLabels: map[string]string{
+				oneShotLabel:               "true",
+				oneShotComposeProjectLabel: "demo",
+			},
+			wantHost: &container.HostConfig{AutoRemove: true, LogConfig: container.LogConfig{Type: "none"}},
+		},
+		{
+			name: "binds, security options and the host network reach the host config",
+			spec: composemodel.OneShotSpec{
+				Image:       testImage,
+				Cmd:         testCmd,
+				Binds:       []string{"vol:/data"},
+				SecurityOpt: []string{"label=disable"},
+				HostNetwork: true,
+			},
+			wantEntry:  guardEntrypoint,
+			wantLabels: map[string]string{oneShotLabel: "true"},
+			wantHost: &container.HostConfig{
+				Binds:       []string{"vol:/data"},
+				SecurityOpt: []string{"label=disable"},
+				NetworkMode: network.NetworkHost,
+				AutoRemove:  true,
+				LogConfig:   container.LogConfig{Type: "none"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			cfg, hostCfg := newOneShotConfig(tt.spec, tt.inspected)
+
+			// Assert
+			assert.Equal(t, &container.Config{
+				Image:        testImage,
+				Entrypoint:   tt.wantEntry,
+				Cmd:          testCmd,
+				Labels:       tt.wantLabels,
+				OpenStdin:    true,
+				StdinOnce:    true,
+				AttachStdin:  true,
+				AttachStdout: true,
+				AttachStderr: true,
+			}, cfg)
+			assert.Equal(t, tt.wantHost, hostCfg)
+		})
+	}
+}
+
+// A spec with no command is refused before anything reaches the daemon.
+func TestRunOneShotContainer_RequiresCmd(t *testing.T) {
+	// Arrange: no expectation, so any call fails the test.
 	api := &mockAPI{}
-	api.On("ImageInspect", mock.Anything, testImage).
-		Return(image.InspectResponse{}, cerrdefs.ErrNotFound)
-	pulled := &countingReader{ReadCloser: io.NopCloser(strings.NewReader(`{"status":"done"}`))}
-	api.On("ImagePull", mock.Anything, testImage, client.ImagePullOptions{}).Return(io.ReadCloser(pulled), nil)
-	expectOneShotRun(api, 0)
 
 	// Act
 	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{Image: testImage})
+
+	// Assert
+	require.ErrorIs(t, err, errNoOneShotCmd)
+	api.AssertExpectations(t)
+}
+
+// The image is pulled only when the daemon does not already have it, the pull
+// stream is drained, and the entrypoint behind the guard is read off the pulled image.
+func TestRunOneShotContainer_PullsMissingImage(t *testing.T) {
+	// Arrange
+	api := &mockAPI{}
+	pulled := &countingReader{ReadCloser: io.NopCloser(strings.NewReader(`{"status":"done"}`))}
+	mock.InOrder(
+		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{}, cerrdefs.ErrNotFound).Once(),
+		api.On("ImagePull", mock.Anything, testImage, client.ImagePullOptions{}).Return(io.ReadCloser(pulled), nil).Once(),
+		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{
+			Config: &dockerspec.DockerOCIImageConfig{ImageConfig: ocispec.ImageConfig{Entrypoint: []string{"/entry"}}},
+		}, nil).Once(),
+	)
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, nil)
+
+	// Act
+	err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{Image: testImage, Cmd: testCmd})
 
 	// Assert
 	require.NoError(t, err)
 	api.AssertExpectations(t)
 	assert.True(t, pulled.drained, "the pull stream must be read to completion")
+	assert.Equal(t, []string{guardPath, "run", "--", "/entry"}, []string(run.cfg.Entrypoint))
 }
 
-// A non-zero exit carries the container's own output as a typed error, the way
-// the CLI's combined output used to — bounded and demultiplexed, never with the
-// stdcopy framing bytes the daemon wraps a no-TTY stream in.
-func TestRunOneShotContainer_NonZeroExitCarriesLogs(t *testing.T) {
-	// Arrange
-	var framed bytes.Buffer
-	// The daemon frames log output with stdcopy whenever the container has no TTY,
-	// which every one-shot run is; feeding raw bytes here would hide exactly the
-	// framing bug the demux fixes.
-	_, _ = io.WriteString(newFrameWriter(&framed, stdcopy.Stderr), "rm: permission denied\n")
-
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 137)
-	api.On("ContainerLogs", mock.Anything, oneShotID, mock.Anything).
-		Return(io.NopCloser(bytes.NewReader(framed.Bytes())), nil)
-
-	// Act
-	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{Image: testImage})
-
-	// Assert
-	require.Error(t, err)
-	var exitErr *composemodel.ContainerExitError
-	require.ErrorAs(t, err, &exitErr, "the exit must surface as a typed error errors.As can recover")
-	assert.Equal(t, testImage, exitErr.Image)
-	assert.Equal(t, int64(137), exitErr.StatusCode)
-	assert.Equal(t, []string{"rm: permission denied"}, exitErr.Output)
-
-	// The compact message names image, status and a short tail, with no framing byte.
-	assert.Equal(t, "busybox container exited with status 137: rm: permission denied", err.Error())
-	assert.NotContains(t, err.Error(), "\x01", "the stdcopy header must be demultiplexed away")
-
-	// The read is bounded at the daemon.
-	opts := api.Calls[callIndex(api, "ContainerLogs")].Arguments.Get(2).(client.ContainerLogsOptions)
-	assert.Equal(t, "200", opts.Tail, "the log read must be bounded at the daemon")
-}
-
-func TestRunOneShotContainer_PropagatesCreateError(t *testing.T) {
-	// Arrange
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	api.On("ContainerCreate", mock.Anything, mock.Anything).
-		Return(client.ContainerCreateResult{}, errors.New("boom"))
-
-	// Act
-	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{Image: testImage})
-
-	// Assert
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "boom")
-}
-
-// A container that fails to start still exists, so it is still removed — the
-// deferred cleanup covers every path after the create, not just the happy one.
-func TestRunOneShotContainer_RemovesContainerOnStartFailure(t *testing.T) {
-	// Arrange
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	api.On("ContainerCreate", mock.Anything, mock.Anything).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-	api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(errors.New("no such image"))
-	api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-
-	// Act
-	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{Image: testImage})
-
-	// Assert
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no such image")
-	api.AssertExpectations(t)
-}
-
-// The stdio fields alone decide whether the container is created attachable —
-// which is what keeps a wipe run (no stdio) exactly as it was.
-func TestRunOneShotContainer_AttachConfig(t *testing.T) {
-	tests := []struct {
-		name       string
-		spec       composemodel.OneShotSpec
-		wantAttach bool
-		wantCfg    container.Config
-	}{
-		{
-			name: "no stdio does not attach at all",
-			spec: composemodel.OneShotSpec{Image: testImage},
-		},
-		{
-			name:       "stdin opens and attaches stdin",
-			spec:       composemodel.OneShotSpec{Image: testImage, Stdin: strings.NewReader("")},
-			wantAttach: true,
-			wantCfg:    container.Config{OpenStdin: true, StdinOnce: true, AttachStdin: true},
-		},
-		{
-			name:       "output receivers attach their own streams",
-			spec:       composemodel.OneShotSpec{Image: testImage, Stdout: io.Discard, Stderr: io.Discard},
-			wantAttach: true,
-			wantCfg:    container.Config{AttachStdout: true, AttachStderr: true},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			api := &mockAPI{}
-			expectImagePresent(api, testImage)
-			expectOneShotRun(api, 0)
-			if tt.wantAttach {
-				hj := newFakeHijack()
-				hj.closeOutput()
-				api.On("ContainerAttach", mock.Anything, oneShotID, mock.Anything).Return(hj.resp, nil)
-			}
-
-			// Act
-			err := runOneShotContainer(context.Background(), api, tt.spec)
-
-			// Assert
-			require.NoError(t, err)
-			cfg := createdConfig(t, api)
-			assert.Equal(t, tt.wantCfg.OpenStdin, cfg.OpenStdin)
-			assert.Equal(t, tt.wantCfg.StdinOnce, cfg.StdinOnce)
-			assert.Equal(t, tt.wantCfg.AttachStdin, cfg.AttachStdin)
-			assert.Equal(t, tt.wantCfg.AttachStdout, cfg.AttachStdout)
-			assert.Equal(t, tt.wantCfg.AttachStderr, cfg.AttachStderr)
-			assert.False(t, cfg.Tty, "a tty would collapse stdout and stderr into one stream")
-			assert.Equal(t, map[string]string{oneShotLabel: "true"}, cfg.Labels,
-				"a container a killed run leaves behind must be findable")
-			if !tt.wantAttach {
-				api.AssertNotCalled(t, "ContainerAttach")
-			}
-		})
-	}
-}
-
-// The caller's stdin reaches the container verbatim and is half-closed after,
-// and the container's framed output is demultiplexed back into the caller's own
-// receivers.
+// A run goes create → files → attach → wait → start, and its container is the
+// daemon's to remove: a run that ends cleanly removes nothing. Stdout and stderr
+// reach the caller apart, and stdin, the guard's, stays open until the end.
 func TestRunOneShotContainer_Stdio(t *testing.T) {
 	// Arrange
-	hj := newFakeHijack()
-	stdinGot := hj.collectStdin()
-	go func() {
-		_, _ = io.WriteString(hj.stdout, "to stdout")
-		_, _ = io.WriteString(hj.stderr, "to stderr")
-		hj.closeOutput()
-	}()
-
 	api := &mockAPI{}
 	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 0)
-	api.On("ContainerAttach", mock.Anything, oneShotID, mock.Anything).Return(hj.resp, nil)
-
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, func(hj *fakeHijack) {
+		_, _ = io.WriteString(hj.stdout, "to stdout")
+		_, _ = io.WriteString(hj.stderr, "to stderr")
+	})
 	var stdout, stderr bytes.Buffer
 
 	// Act
-	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{
+	err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{
 		Image:  testImage,
-		Stdin:  strings.NewReader("to stdin"),
+		Cmd:    testCmd,
 		Stdout: &stdout,
 		Stderr: &stderr,
 	})
 
 	// Assert
 	require.NoError(t, err)
+	api.AssertExpectations(t)
 	assert.Equal(t, "to stdout", stdout.String())
 	assert.Equal(t, "to stderr", stderr.String())
-	assert.Equal(t, "to stdin", string(<-stdinGot))
-	assertClosedWrite(t, hj, "stdin must be half-closed so the process sees EOF")
-
-	// The attach has to precede the start, or the first output is written before
-	// anyone is listening and is lost.
-	attachAt := callIndex(api, "ContainerAttach")
-	startAt := callIndex(api, "ContainerStart")
-	require.NotEqual(t, -1, attachAt)
-	assert.Less(t, attachAt, startAt, "attach must happen before start")
+	assert.False(t, run.stdinClosedEarly, "stdin must stay open while the work runs")
+	assertConnClosed(t, run.hj, "the attach must be closed once the run is done")
 }
 
-// DiscardLog creates the container with no log driver; what it writes still reaches
-// the caller's stderr through the attach, and a run that fails reports its exit status
-// though the daemon has no log to read back.
-func TestRunOneShotContainer_DiscardLog(t *testing.T) {
-	errNoLog := errors.New("configured logging driver does not support reading")
+// Every container gets the guard first, in its own directory, then the spec's files.
+func TestRunOneShotContainer_Files(t *testing.T) {
+	// Arrange
+	api := &mockAPI{}
+	expectImagePresent(api, testImage)
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, nil)
+	spec := composemodel.OneShotSpec{
+		Image: testImage,
+		Cmd:   testCmd,
+		Files: []composemodel.OneShotFile{{Path: "/run/arcave/stdio.sh", Mode: 0o755, Content: []byte("script")}},
+	}
+
+	// Act
+	err := runWithin(t, context.Background(), api, spec)
+
+	// Assert
+	require.NoError(t, err)
+	api.AssertExpectations(t)
+	assert.Equal(t, []archivedEntry{
+		{name: "run/arcave-guard/", typeflag: tar.TypeDir, mode: 0o755},
+		{name: "run/arcave-guard/guard.sh", typeflag: tar.TypeReg, mode: 0o755, content: string(guardScript)},
+		{name: "run/arcave/stdio.sh", typeflag: tar.TypeReg, mode: 0o755, content: "script"},
+	}, run.archive)
+}
+
+// A run that fails ends with its container gone: one the guard never ran, or whose
+// removal the daemon did not report, is force-removed; a non-zero exit carries the
+// tail of what the caller does not read as data — stderr always, stdout only when
+// the caller takes none — off the attach, since the container keeps no log.
+func TestRunOneShotContainer(t *testing.T) {
+	refused := errors.New("refused")
 	tests := []struct {
-		name     string
-		exitCode int64
+		name    string
+		stdout  io.Writer
+		arrange func(t *testing.T, api *mockAPI)
+		// wantErr checks the run's error.
+		wantErr func(t *testing.T, err error)
 	}{
-		{name: "the run succeeds"},
-		{name: "the run fails and its log cannot be read back", exitCode: 1},
+		{
+			name: "files the daemon refuses remove what did not start",
+			arrange: func(t *testing.T, api *mockAPI) {
+				create := expectOneShotCreate(api)
+				files := api.On("CopyToContainer", mock.Anything, oneShotID, matchFilesCopy()).
+					Return(refused).Once().NotBefore(create)
+				api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).Return(nil).Once().NotBefore(files)
+			},
+			wantErr: func(t *testing.T, err error) { assert.ErrorIs(t, err, refused) },
+		},
+		{
+			name: "a start the daemon refuses removes what did not start",
+			arrange: func(t *testing.T, api *mockAPI) {
+				start := expectGuardedRun(api, expectOneShotCreate(api), newFakeHijack(),
+					make(chan container.WaitResponse), make(chan error)).Return(refused)
+				api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).Return(nil).Once().NotBefore(start)
+			},
+			wantErr: func(t *testing.T, err error) { assert.ErrorIs(t, err, refused) },
+		},
+		{
+			name: "a wait the daemon breaks off removes the container",
+			arrange: func(t *testing.T, api *mockAPI) {
+				hj := newFakeHijack()
+				waitErr := make(chan error, 1)
+				start := expectGuardedRun(api, expectOneShotCreate(api), hj, make(chan container.WaitResponse), waitErr).
+					Run(func(mock.Arguments) {
+						hj.closeOutput()
+						waitErr <- refused
+					})
+				api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).Return(nil).Once().NotBefore(start)
+			},
+			wantErr: func(t *testing.T, err error) {
+				assert.ErrorIs(t, err, refused)
+				assert.EqualError(t, err, "wait for busybox container: refused")
+			},
+		},
+		{
+			name: "a wait the daemon answers with an error removes the container",
+			arrange: func(t *testing.T, api *mockAPI) {
+				hj := newFakeHijack()
+				status := make(chan container.WaitResponse, 1)
+				start := expectGuardedRun(api, expectOneShotCreate(api), hj, status, make(chan error)).
+					Run(func(mock.Arguments) {
+						hj.closeOutput()
+						status <- container.WaitResponse{Error: &container.WaitExitError{Message: "no such container"}}
+					})
+				api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).Return(nil).Once().NotBefore(start)
+			},
+			wantErr: func(t *testing.T, err error) {
+				assert.EqualError(t, err, "wait for busybox container: no such container")
+			},
+		},
+		{
+			name:   "a non-zero exit keeps the caller's stdout out of the tail",
+			stdout: io.Discard,
+			arrange: func(t *testing.T, api *mockAPI) {
+				expectOneShotRun(t, api, oneShotID, matchImage(testImage), 137, writeRemovalOutput)
+			},
+			wantErr: wantExit(137, []string{"rm: permission denied"}),
+		},
+		{
+			name: "a non-zero exit puts stdout nobody reads in the tail",
+			arrange: func(t *testing.T, api *mockAPI) {
+				expectOneShotRun(t, api, oneShotID, matchImage(testImage), 137, writeRemovalOutput)
+			},
+			wantErr: wantExit(137, []string{"removing", "rm: permission denied"}),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			hj := newFakeHijack()
-			go func() {
-				_, _ = io.WriteString(hj.stderr, "tar: short read\n")
-				hj.closeOutput()
-			}()
 			api := &mockAPI{}
 			expectImagePresent(api, testImage)
-			api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{LogConfig: container.LogConfig{Type: "none"}}, func(cfg *container.Config) bool { return cfg.Image == testImage })).
-				Return(client.ContainerCreateResult{ID: oneShotID}, nil).Once()
-			api.On("ContainerAttach", mock.Anything, oneShotID,
-				client.ContainerAttachOptions{Stream: true, Stderr: true}).Return(hj.resp, nil).Once()
-			api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil).Once()
-			api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-				Return(newWaitStatus(tt.exitCode), (<-chan error)(make(chan error))).Once()
-			if tt.exitCode != 0 {
-				api.On("ContainerLogs", mock.Anything, oneShotID,
-					client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Tail: "200"}).
-					Return(io.NopCloser(strings.NewReader("")), errNoLog).Once()
-			}
-			api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil).Once()
-			var stderr bytes.Buffer
+			tt.arrange(t, api)
 
 			// Act
-			err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{
-				Image:      testImage,
-				DiscardLog: true,
-				Stderr:     &stderr,
+			err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{
+				Image:  testImage,
+				Cmd:    testCmd,
+				Stdout: tt.stdout,
 			})
 
 			// Assert
-			assert.Equal(t, "tar: short read\n", stderr.String())
-			if tt.exitCode != 0 {
-				var exitErr *composemodel.ContainerExitError
-				require.ErrorAs(t, err, &exitErr)
-				assert.Equal(t, tt.exitCode, exitErr.StatusCode)
-				assert.Equal(t, []string{"(logs unavailable: " + errNoLog.Error() + ")"}, exitErr.Output)
-			} else {
-				require.NoError(t, err)
-			}
+			require.Error(t, err)
 			api.AssertExpectations(t)
+			tt.wantErr(t, err)
 		})
 	}
 }
 
-// A payload larger than any pipe buffer completes: the writer and the reader
-// run concurrently, so neither side waits on the other to finish first.
-func TestRunOneShotContainer_StdioLargePayload(t *testing.T) {
-	// Arrange
-	payload := bytes.Repeat([]byte("arcave"), 1<<20) // 2 MiB, far past any pipe buffer
-
-	hj := newFakeHijack()
-	go func() {
-		// The container echoes as it reads — so an implementation that filled
-		// stdin before reading any stdout would deadlock here rather than fail.
-		_, _ = io.Copy(hj.stdout, hj.stdinR)
-		hj.closeOutput()
-	}()
-
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 0)
-	api.On("ContainerAttach", mock.Anything, oneShotID, mock.Anything).Return(hj.resp, nil)
-
-	var stdout bytes.Buffer
-
-	// Act
-	done := make(chan error, 1)
-	go func() {
-		done <- runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{
-			Image:  testImage,
-			Stdin:  bytes.NewReader(payload),
-			Stdout: &stdout,
-		})
-	}()
-
-	// Assert
-	select {
-	case err := <-done:
-		require.NoError(t, err)
-	case <-time.After(30 * time.Second):
-		t.Fatal("runOneShotContainer deadlocked on a payload larger than the pipe buffer")
-	}
-	assert.Equal(t, len(payload), stdout.Len())
-	assert.True(t, bytes.Equal(payload, stdout.Bytes()), "the echoed payload must come back byte for byte")
+// expectOneShotCreate expects the one-shot container's create.
+func expectOneShotCreate(api *mockAPI) *mock.Call {
+	return api.On("ContainerCreate", mock.Anything, matchImage(testImage)).
+		Return(client.ContainerCreateResult{ID: oneShotID}, nil).Once()
 }
 
-// A failure reading the caller's own stdin surfaces as an error — told apart
-// from the container merely exiting without draining its input, which is not one.
-// This is the single case recordingReader exists for: without it the errgroup
-// could not attribute a failed io.Copy to the read side.
-func TestRunOneShotContainer_StdinReadError(t *testing.T) {
-	// Arrange
-	hj := newFakeHijack()
-	hj.closeOutput() // the container prints nothing, so the reader half returns at once
-
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 0)
-	api.On("ContainerAttach", mock.Anything, oneShotID, mock.Anything).Return(hj.resp, nil)
-
-	// Act
-	err := runOneShotContainer(context.Background(), api, composemodel.OneShotSpec{
-		Image: testImage,
-		Stdin: &errReader{err: errors.New("source gone")},
-	})
-
-	// Assert
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "container input", "the failure must be attributed to the read side")
-	assert.Contains(t, err.Error(), "source gone", "the source's own error must be wrapped")
+// expectGuardedRun expects files → attach → wait → start after create, the wait
+// answering on status and waitErr; it returns the start, for the case to answer.
+func expectGuardedRun(
+	api *mockAPI, create *mock.Call, hj *fakeHijack, status chan container.WaitResponse, waitErr chan error,
+) *mock.Call {
+	files := api.On("CopyToContainer", mock.Anything, oneShotID, matchFilesCopy()).Return(nil).Once()
+	attach := api.On("ContainerAttach", mock.Anything, oneShotID, fullAttachOptions).Return(hj.resp, nil).Once()
+	wait := api.On("ContainerWait", mock.Anything, oneShotID, waitRemoved).
+		Return((<-chan container.WaitResponse)(status), (<-chan error)(waitErr)).Once()
+	start := api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil).Once()
+	mock.InOrder(create, files, attach, wait, start)
+	return start
 }
 
-// A cancelled run ends, and takes its container with it: the attached stream is
-// broken by hand, and the removal travels on a context the cancellation cannot
-// refuse. Both halves compile clean when missing, and a quiet container hangs.
-func TestRunOneShotContainer_CancellationEndsTheRun(t *testing.T) {
-	// Arrange: a container that prints nothing and never exits.
-	hj := newFakeHijack()
+// writeRemovalOutput is a container that says what it removes and why it failed.
+func writeRemovalOutput(hj *fakeHijack) {
+	_, _ = io.WriteString(hj.stdout, "removing\n")
+	_, _ = io.WriteString(hj.stderr, "rm: permission denied\n")
+}
 
+// wantExit checks a ContainerExitError with statusCode and the tail output.
+func wantExit(statusCode int64, output []string) func(t *testing.T, err error) {
+	return func(t *testing.T, err error) {
+		var exitErr *composemodel.ContainerExitError
+		require.ErrorAs(t, err, &exitErr)
+		assert.Equal(t, testImage, exitErr.Image)
+		assert.Equal(t, statusCode, exitErr.StatusCode)
+		assert.Equal(t, output, exitErr.Output)
+		assert.Equal(t, "busybox container exited with status 137: rm: permission denied", err.Error())
+	}
+}
+
+// A run cancelled while the daemon creates its container still learns the
+// container's id, removes it and returns the cancellation's cause: the daemon
+// finishes a create its client abandoned.
+func TestRunOneShotContainer_CancelledDuringCreate(t *testing.T) {
+	// Arrange
+	interrupted := errors.New("interrupted")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	var (
+		createErr       error
+		createDeadlined bool
+		removeCtx       context.Context
+	)
 	api := &mockAPI{}
 	expectImagePresent(api, testImage)
-	api.On("ContainerCreate", mock.Anything, mock.Anything).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-	api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil)
-	api.On("ContainerAttach", mock.Anything, oneShotID, mock.Anything).Return(hj.resp, nil)
-	api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	var stdout bytes.Buffer
+	mock.InOrder(
+		api.On("ContainerCreate", mock.Anything, matchImage(testImage)).
+			Run(func(args mock.Arguments) {
+				cancel(interrupted)
+				createCtx := args.Get(0).(context.Context)
+				createErr = createCtx.Err()
+				_, createDeadlined = createCtx.Deadline()
+			}).
+			Return(client.ContainerCreateResult{ID: oneShotID}, nil).Once(),
+		api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).
+			Run(func(args mock.Arguments) { removeCtx = args.Get(0).(context.Context) }).
+			Return(nil).Once(),
+	)
 
 	// Act
-	done := make(chan error, 1)
-	go func() {
-		done <- runOneShotContainer(ctx, api, composemodel.OneShotSpec{Image: testImage, Stdout: &stdout})
-	}()
-	cancel()
+	err := runWithin(t, ctx, api, composemodel.OneShotSpec{Image: testImage, Cmd: testCmd})
 
 	// Assert
-	select {
-	case err := <-done:
-		require.ErrorIs(t, err, context.Canceled, "the cause must be the cancellation, not the broken stream")
-	case <-time.After(30 * time.Second):
-		t.Fatal("a cancelled run must not outlive its context")
-	}
+	require.ErrorIs(t, err, interrupted)
 	api.AssertExpectations(t)
-
-	removeCtx, ok := api.Calls[callIndex(api, "ContainerRemove")].Arguments.Get(0).(context.Context)
-	require.True(t, ok)
+	require.NotNil(t, removeCtx)
+	assert.NoError(t, createErr, "the create must not travel on the cancelled context")
+	assert.True(t, createDeadlined, "the create must still be bounded")
 	assert.NoError(t, removeCtx.Err(), "the removal must not travel on the cancelled context")
 }
 
-// RunOneShot is the exported face of the mechanism, for the runner seams the
-// backends declare: the spec's command, environment and binds reach the daemon
-// verbatim.
+// The tail is the last maxOutputTailBytes written, never the first.
+func TestOutputTail_Write(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{name: "less than the limit is kept whole", writes: []string{"ab", "cd"}, want: "abcd"},
+		{name: "a write past the limit drops the oldest bytes", writes: []string{"abcd", "ef"}, want: "cdef"},
+		{name: "a write longer than the limit keeps its own end", writes: []string{"ab", "cdefgh"}, want: "efgh"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			tail := &outputTail{limit: 4}
+
+			var (
+				written []int
+				errs    []error
+			)
+
+			// Act
+			for _, w := range tt.writes {
+				n, err := tail.Write([]byte(w))
+				written = append(written, n)
+				errs = append(errs, err)
+			}
+
+			// Assert
+			for i, w := range tt.writes {
+				assert.NoError(t, errs[i])
+				assert.Equal(t, len(w), written[i])
+			}
+			assert.Equal(t, tt.want, string(tail.buf))
+		})
+	}
+}
+
+// A failed run's tail ends on its last line however much it printed.
+func TestRunOneShotContainer_TailIsTheEnd(t *testing.T) {
+	// Arrange
+	api := &mockAPI{}
+	expectImagePresent(api, testImage)
+	expectOneShotRun(t, api, oneShotID, matchImage(testImage), 1, func(hj *fakeHijack) {
+		_, _ = io.WriteString(hj.stderr, strings.Repeat("noise\n", maxOutputTailBytes))
+		_, _ = io.WriteString(hj.stderr, "Fatal: the last word\n")
+	})
+
+	// Act
+	err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{Image: testImage, Cmd: testCmd})
+
+	// Assert
+	var exitErr *composemodel.ContainerExitError
+	require.ErrorAs(t, err, &exitErr)
+	api.AssertExpectations(t)
+	require.NotEmpty(t, exitErr.Output)
+	assert.Equal(t, "Fatal: the last word", exitErr.Output[len(exitErr.Output)-1])
+	assert.LessOrEqual(t, len(strings.Join(exitErr.Output, "\n")), maxOutputTailBytes)
+}
+
+// Output larger than any pipe buffer completes: the run reads it while the
+// container runs, and the daemon removes the container only once it is read.
+func TestRunOneShotContainer_StdioLargePayload(t *testing.T) {
+	// Arrange
+	payload := bytes.Repeat([]byte("arcave"), 1<<20) // 6 MiB, far past any pipe buffer
+	api := &mockAPI{}
+	expectImagePresent(api, testImage)
+	expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, func(hj *fakeHijack) {
+		_, _ = hj.stdout.Write(payload)
+	})
+	var stdout bytes.Buffer
+
+	// Act
+	err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{
+		Image:  testImage,
+		Cmd:    testCmd,
+		Stdout: &stdout,
+	})
+
+	// Assert
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(payload, stdout.Bytes()), "the output must come back byte for byte")
+	api.AssertExpectations(t)
+}
+
+// A cancelled run ends: closing the attach is what the guard reads as the end,
+// and the removal travels on a context the cancellation cannot refuse.
+func TestRunOneShotContainer_CancellationEndsTheRun(t *testing.T) {
+	// Arrange: a container that prints nothing and runs until its attach goes.
+	api := &mockAPI{}
+	expectImagePresent(api, testImage)
+	ctx, cancel := context.WithCancel(context.Background())
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 143, func(hj *fakeHijack) {
+		cancel()
+		<-hj.closed
+	})
+	var removeCtx context.Context
+	api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).
+		Run(func(args mock.Arguments) { removeCtx = args.Get(0).(context.Context) }).
+		Return(nil).Once().NotBefore(run.start)
+
+	// Act
+	err := runWithin(t, ctx, api, composemodel.OneShotSpec{Image: testImage, Cmd: testCmd, Stdout: io.Discard})
+
+	// Assert
+	require.ErrorIs(t, err, context.Canceled, "the cause must be the cancellation, not the broken stream")
+	api.AssertExpectations(t)
+	assertConnClosed(t, run.hj, "the attach must be closed, so the guard takes the work down")
+	require.NotNil(t, removeCtx)
+	assert.NoError(t, removeCtx.Err(), "the removal must not travel on the cancelled context")
+}
+
+// RunOneShot is the exported face of the mechanism: the spec's command and
+// environment reach the daemon verbatim.
 func TestEngine_RunOneShot(t *testing.T) {
 	// Arrange
 	const resticImage = "restic/restic:0.19.1"
 	api := &mockAPI{}
 	expectImagePresent(api, resticImage)
-	expectOneShotRun(api, 0)
-
+	run := expectOneShotRun(t, api, oneShotID, matchImage(resticImage), 0, nil)
 	spec := composemodel.OneShotSpec{
-		Image:       resticImage,
-		Cmd:         []string{"init"},
-		Env:         []string{"RESTIC_REPOSITORY=rest:http://arcave:token@host.docker.internal:1/repo1/"},
-		Binds:       []string{"vol:/data"},
-		SecurityOpt: []string{"label=disable"},
+		Image: resticImage,
+		Cmd:   []string{"init"},
+		Env:   []string{"RESTIC_REPOSITORY=rest:http://arcave:token@host.docker.internal:1/repo1/"},
 	}
 
 	// Act
@@ -429,56 +566,17 @@ func TestEngine_RunOneShot(t *testing.T) {
 	// Assert
 	require.NoError(t, err)
 	api.AssertExpectations(t)
-	cfg := createdConfig(t, api)
-	assert.Equal(t, spec.Cmd, []string(cfg.Cmd))
-	assert.Equal(t, spec.Env, cfg.Env)
-	hostCfg := api.Calls[callIndex(api, "ContainerCreate")].Arguments.Get(1).(client.ContainerCreateOptions).HostConfig
-	assert.Equal(t, spec.Binds, hostCfg.Binds)
-	assert.Equal(t, spec.SecurityOpt, hostCfg.SecurityOpt)
-	assert.Empty(t, hostCfg.NetworkMode, "the default network is the daemon's, never named")
+	assert.Equal(t, spec.Cmd, []string(run.cfg.Cmd))
+	assert.Equal(t, spec.Env, run.cfg.Env)
 }
 
-// HostNetwork is what lets a restic container reach a server bound on the host
-// loopback of a native Linux daemon, where no name for the host resolves.
-func TestEngine_RunOneShot_HostNetwork(t *testing.T) {
-	// Arrange
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 0)
-
-	// Act
-	err := NewEngine(api).RunOneShot(context.Background(), composemodel.OneShotSpec{Image: testImage, HostNetwork: true})
-
-	// Assert
-	require.NoError(t, err)
-	api.AssertExpectations(t)
-	hostCfg := api.Calls[callIndex(api, "ContainerCreate")].Arguments.Get(1).(client.ContainerCreateOptions).HostConfig
-	assert.Equal(t, network.NetworkHost, string(hostCfg.NetworkMode))
-}
-
-const execID = "exec-1"
-
-// testImage is the image every one-shot test runs.
-const testImage = "busybox"
-
-// The exec every exec test starts, and the attach of a stdout-only run.
-var (
-	bridgeCmd         = []string{"bridge"}
-	bridgeExecOptions = client.ExecCreateOptions{
-		Cmd:          bridgeCmd,
-		AttachStdin:  true,
-		AttachStdout: true,
-		AttachStderr: true,
-	}
-	stdoutAttachOptions = client.ContainerAttachOptions{Stream: true, Stdout: true}
-)
-
-// An exec starts after the container and before the wait, and Serve gets its
-// stdout and stdin as one stream, its stderr kept apart.
+// An exec starts after the container and before its output is read, and Serve
+// gets its stdout and stdin as one stream, its stderr kept apart; the stream is
+// closed and Serve has returned by the time the run does.
 func TestRunOneShotContainer_Exec(t *testing.T) {
 	// Arrange
-	main := newFakeHijack()
 	exec := newFakeHijack()
+	exchanged := make(chan struct{})
 	serveDone := make(chan struct{})
 	execStdin := make(chan []byte, 1)
 	go func() {
@@ -488,26 +586,14 @@ func TestRunOneShotContainer_Exec(t *testing.T) {
 		_, _ = io.ReadFull(exec.stdinR, got)
 		execStdin <- got
 	}()
-
 	api := &mockAPI{}
-	mock.InOrder(
-		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{}, nil),
-		api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{}, func(cfg *container.Config) bool {
-			return slices.Equal(cfg.Entrypoint, []string{"sh", "-c", "script"}) &&
-				slices.Equal(cfg.Cmd, []string{"arg"})
-		})).
-			Return(client.ContainerCreateResult{ID: oneShotID}, nil),
-		api.On("ContainerAttach", mock.Anything, oneShotID, stdoutAttachOptions).Return(main.resp, nil),
-		api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil),
-		api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-			Return(client.ExecCreateResult{ID: execID}, nil),
-		api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil),
-		api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-			Return(newWaitStatus(0), (<-chan error)(make(chan error))),
-		api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).
-			Run(requireClosedBefore(t, exec, serveDone)).Return(nil),
-	)
-
+	expectImagePresent(api, testImage)
+	// The main process exits once the exchange is done.
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, func(*fakeHijack) { <-exchanged })
+	execCreate := api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+		Return(client.ExecCreateResult{ID: execID}, nil).Once().NotBefore(run.start)
+	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil).Once().
+		NotBefore(execCreate)
 	var execStderr bytes.Buffer
 	served := make(chan string, 1)
 	spec := composemodel.OneShotSpec{
@@ -526,8 +612,7 @@ func TestRunOneShotContainer_Exec(t *testing.T) {
 				}
 				served <- string(got)
 				_, err := io.WriteString(stream, "pong")
-				// The main process exits once the exchange is done.
-				main.closeOutput()
+				close(exchanged)
 				return err
 			},
 		},
@@ -542,104 +627,78 @@ func TestRunOneShotContainer_Exec(t *testing.T) {
 	assert.Equal(t, "ping", <-served, "Serve must read the exec's stdout")
 	assert.Equal(t, "pong", string(<-execStdin), "Serve's writes must reach the exec's stdin")
 	assert.Equal(t, "bridge warning", execStderr.String(), "the exec's stderr must stay out of the stream")
+	assertClosed(t, serveDone, "Serve must have returned by the time the run does")
+	assertConnClosed(t, exec, "the exec's stream must be closed by the time the run does")
+	assert.Equal(t, []string{guardPath, "run", "--", "sh", "-c", "script"}, []string(run.cfg.Entrypoint))
 }
 
-// An exec that cannot start does not mask a non-zero exit; with a clean exit it
-// is the run's error, and a container still running is not waited on.
+// An exec that cannot start closes the container's stdin, so the guard takes a
+// work waiting on its peer down; the run waits for the exit and returns the
+// exec's error, the exit's beside it when non-zero.
 func TestRunOneShotContainer_ExecFails(t *testing.T) {
 	execErr := errors.New("exec refused")
-	exited := container.InspectResponse{State: &container.State{Running: false}}
-	running := container.InspectResponse{State: &container.State{Running: true}}
-
 	tests := []struct {
-		name    string
-		arrange func(api *mockAPI)
-		verify  func(t *testing.T, err error)
+		name     string
+		exitCode int64
+		// waitsForPeer is a work that runs until the guard takes it down.
+		waitsForPeer bool
+		arrange      func(api *mockAPI, start *mock.Call)
+		wantExit     bool
 	}{
 		{
-			name: "a non-zero exit outranks a refused create",
-			arrange: func(api *mockAPI) {
+			name:         "a work waiting on its peer is taken down",
+			exitCode:     143,
+			waitsForPeer: true,
+			arrange: func(api *mockAPI, start *mock.Call) {
 				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-					Return(client.ExecCreateResult{}, execErr)
-				api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).Return(exited, nil)
-				expectWait(api, 1)
-				expectLogs(api)
+					Return(client.ExecCreateResult{}, execErr).Once().NotBefore(start)
 			},
-			verify: func(t *testing.T, err error) {
-				var exitErr *composemodel.ContainerExitError
-				require.ErrorAs(t, err, &exitErr)
-				assert.Equal(t, int64(1), exitErr.StatusCode)
-				assert.NotErrorIs(t, err, execErr)
+			wantExit: true,
+		},
+		{
+			name:     "a work that already failed keeps its exit beside",
+			exitCode: 1,
+			arrange: func(api *mockAPI, start *mock.Call) {
+				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+					Return(client.ExecCreateResult{}, execErr).Once().NotBefore(start)
+			},
+			wantExit: true,
+		},
+		{
+			name: "a clean exit returns the refused create alone",
+			arrange: func(api *mockAPI, start *mock.Call) {
+				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+					Return(client.ExecCreateResult{}, execErr).Once().NotBefore(start)
 			},
 		},
 		{
-			name: "a clean exit returns a refused create",
-			arrange: func(api *mockAPI) {
-				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-					Return(client.ExecCreateResult{}, execErr)
-				api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).Return(exited, nil)
-				expectWait(api, 0)
-			},
-			verify: func(t *testing.T, err error) {
-				var exitErr *composemodel.ContainerExitError
-				assert.NotErrorAs(t, err, &exitErr)
-				assert.ErrorIs(t, err, execErr)
-			},
-		},
-		{
-			name: "a clean exit returns a refused attach",
-			arrange: func(api *mockAPI) {
-				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-					Return(client.ExecCreateResult{ID: execID}, nil)
+			name:         "a refused attach takes the work down too",
+			exitCode:     143,
+			waitsForPeer: true,
+			arrange: func(api *mockAPI, start *mock.Call) {
+				create := api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+					Return(client.ExecCreateResult{ID: execID}, nil).Once().NotBefore(start)
 				api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).
-					Return(client.HijackedResponse{}, execErr)
-				api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).Return(exited, nil)
-				expectWait(api, 0)
+					Return(client.HijackedResponse{}, execErr).Once().NotBefore(create)
 			},
-			verify: func(t *testing.T, err error) {
-				assert.ErrorIs(t, err, execErr)
-			},
-		},
-		{
-			name: "a container still running is not waited on",
-			arrange: func(api *mockAPI) {
-				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-					Return(client.ExecCreateResult{}, execErr)
-				api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).Return(running, nil)
-			},
-			verify: func(t *testing.T, err error) {
-				assert.ErrorIs(t, err, execErr)
-			},
-		},
-		{
-			name: "a container the daemon cannot inspect is not waited on",
-			arrange: func(api *mockAPI) {
-				api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-					Return(client.ExecCreateResult{}, execErr)
-				api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).
-					Return(container.InspectResponse{}, errors.New("daemon gone"))
-			},
-			verify: func(t *testing.T, err error) {
-				assert.ErrorIs(t, err, execErr)
-			},
+			wantExit: true,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			api := &mockAPI{}
 			expectImagePresent(api, testImage)
-			api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{}, func(cfg *container.Config) bool {
-				return cfg.Image == testImage
-			})).
-				Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-			api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil)
-			api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-			tt.arrange(api)
+			var output func(hj *fakeHijack)
+			if tt.waitsForPeer {
+				output = func(hj *fakeHijack) { <-hj.closedWrite }
+			}
+			run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), tt.exitCode, output)
+			tt.arrange(api, run.start)
 			served := make(chan struct{}, 1)
 			spec := composemodel.OneShotSpec{
 				Image: testImage,
+				Cmd:   testCmd,
 				Exec: &composemodel.OneShotExec{
 					Cmd: bridgeCmd,
 					Serve: func(context.Context, io.ReadWriteCloser) error {
@@ -653,10 +712,17 @@ func TestRunOneShotContainer_ExecFails(t *testing.T) {
 			err := runWithin(t, context.Background(), api, spec)
 
 			// Assert
-			require.Error(t, err)
+			require.ErrorIs(t, err, execErr)
 			api.AssertExpectations(t)
 			assert.Empty(t, served, "Serve must not run without an exec")
-			tt.verify(t, err)
+			assertClosedWrite(t, run.hj, "stdin must be closed so the guard takes the work down")
+			var exitErr *composemodel.ContainerExitError
+			if tt.wantExit {
+				require.ErrorAs(t, err, &exitErr)
+				assert.Equal(t, tt.exitCode, exitErr.StatusCode)
+			} else {
+				assert.NotErrorAs(t, err, &exitErr)
+			}
 		})
 	}
 }
@@ -665,33 +731,21 @@ func TestRunOneShotContainer_ExecFails(t *testing.T) {
 // is what says why the container exited.
 func TestRunOneShotContainer_ExecFails_ReadsExitedStderr(t *testing.T) {
 	// Arrange
-	hj := newFakeHijack()
-	go func() {
-		_, _ = io.WriteString(hj.stderr, "Fatal: no password")
-		hj.closeOutput()
-	}()
-	exited := container.InspectResponse{State: &container.State{Running: false}}
-
 	api := &mockAPI{}
 	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 1)
-	expectLogs(api)
-	api.On("ContainerAttach", mock.Anything, oneShotID, client.ContainerAttachOptions{
-		Stream: true,
-		Stderr: true,
-	}).Return(hj.resp, nil)
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 1, func(hj *fakeHijack) {
+		_, _ = io.WriteString(hj.stderr, "Fatal: no password")
+	})
 	api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-		Return(client.ExecCreateResult{}, errors.New("exec refused"))
-	api.On("ContainerInspect", mock.Anything, oneShotID, client.ContainerInspectOptions{}).Return(exited, nil)
+		Return(client.ExecCreateResult{}, errors.New("exec refused")).Once().NotBefore(run.start)
 	var stderr bytes.Buffer
 	spec := composemodel.OneShotSpec{
 		Image:  testImage,
+		Cmd:    testCmd,
 		Stderr: &stderr,
 		Exec: &composemodel.OneShotExec{
-			Cmd: bridgeCmd,
-			Serve: func(context.Context, io.ReadWriteCloser) error {
-				return nil
-			},
+			Cmd:   bridgeCmd,
+			Serve: func(context.Context, io.ReadWriteCloser) error { return nil },
 		},
 	}
 
@@ -703,6 +757,7 @@ func TestRunOneShotContainer_ExecFails_ReadsExitedStderr(t *testing.T) {
 	require.ErrorAs(t, err, &exitErr)
 	api.AssertExpectations(t)
 	assert.Equal(t, "Fatal: no password", stderr.String())
+	assert.Equal(t, []string{"Fatal: no password"}, exitErr.Output)
 }
 
 // Serve's failure changes no outcome: the container's exit decides the run.
@@ -711,12 +766,14 @@ func TestRunOneShotContainer_ExecServeFails(t *testing.T) {
 	exec := newFakeHijack()
 	api := &mockAPI{}
 	expectImagePresent(api, testImage)
-	expectOneShotRun(api, 0)
-	api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-		Return(client.ExecCreateResult{ID: execID}, nil)
-	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil)
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 0, nil)
+	execCreate := api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+		Return(client.ExecCreateResult{ID: execID}, nil).Once().NotBefore(run.start)
+	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil).Once().
+		NotBefore(execCreate)
 	spec := composemodel.OneShotSpec{
 		Image: testImage,
+		Cmd:   testCmd,
 		Exec: &composemodel.OneShotExec{
 			Cmd:   bridgeCmd,
 			Serve: func(context.Context, io.ReadWriteCloser) error { return errors.New("store gone") },
@@ -731,74 +788,26 @@ func TestRunOneShotContainer_ExecServeFails(t *testing.T) {
 	api.AssertExpectations(t)
 }
 
-// With no stdio of its own the run still ends its exec's stream once the
-// container exits, so a Serve blocked on it returns.
-func TestRunOneShotContainer_ExecWithoutStdio(t *testing.T) {
-	// Arrange
+// A cancelled run closes the exec's stream while the container still runs, so a
+// Serve that does not watch its context returns, and the run does after it.
+func TestRunOneShotContainer_ExecCancellation(t *testing.T) {
+	// Arrange: a container and a bridge that print nothing and never exit on their own.
 	exec := newFakeHijack()
-	serveDone := make(chan struct{})
-	api := &mockAPI{}
-	mock.InOrder(
-		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{}, nil),
-		api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{}, func(cfg *container.Config) bool {
-			return cfg.Image == testImage && !cfg.AttachStdout
-		})).
-			Return(client.ContainerCreateResult{ID: oneShotID}, nil),
-		api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil),
-		api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-			Return(client.ExecCreateResult{ID: execID}, nil),
-		api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil),
-		api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-			Return(newWaitStatus(0), (<-chan error)(make(chan error))),
-		api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).
-			Run(requireClosedBefore(t, exec, serveDone)).Return(nil),
-	)
-	spec := composemodel.OneShotSpec{
-		Image: testImage,
-		Exec: &composemodel.OneShotExec{
-			Cmd: bridgeCmd,
-			Serve: func(_ context.Context, stream io.ReadWriteCloser) error {
-				defer close(serveDone)
-				_, err := io.ReadAll(stream)
-				return err
-			},
-		},
-	}
-
-	// Act
-	err := runWithin(t, context.Background(), api, spec)
-
-	// Assert
-	require.NoError(t, err)
-	api.AssertExpectations(t)
-}
-
-// A cancelled run closes the exec's stream while the wait is still pending, so a
-// Serve that does not watch its context returns before the container exits.
-func TestRunOneShotContainer_ExecCancelledInWait(t *testing.T) {
-	// Arrange
-	exec := newFakeHijack()
-	waitErr := make(chan error, 1)
 	api := &mockAPI{}
 	expectImagePresent(api, testImage)
-	api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{}, func(cfg *container.Config) bool {
-		return cfg.Image == testImage
-	})).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-	api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil)
-	api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-		Return(client.ExecCreateResult{ID: execID}, nil)
-	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil)
-	api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-		Return((<-chan container.WaitResponse)(make(chan container.WaitResponse)), (<-chan error)(waitErr))
-	api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-
+	run := expectOneShotRun(t, api, oneShotID, matchImage(testImage), 143, func(hj *fakeHijack) { <-hj.closed })
+	execCreate := api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
+		Return(client.ExecCreateResult{ID: execID}, nil).Once().NotBefore(run.start)
+	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil).Once().
+		NotBefore(execCreate)
+	api.On("ContainerRemove", mock.Anything, oneShotID, forceRemove).Return(nil).Once().NotBefore(run.start)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	serving := make(chan struct{})
 	serveDone := make(chan struct{})
 	spec := composemodel.OneShotSpec{
 		Image: testImage,
+		Cmd:   testCmd,
 		Exec: &composemodel.OneShotExec{
 			Cmd: bridgeCmd,
 			Serve: func(_ context.Context, stream io.ReadWriteCloser) error {
@@ -814,65 +823,6 @@ func TestRunOneShotContainer_ExecCancelledInWait(t *testing.T) {
 	<-serving
 
 	// Act
-	cancel()
-
-	// Assert: Serve returns while the wait still blocks; only then does the wait end.
-	select {
-	case <-serveDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("cancelling must close the exec's stream before the container exits")
-	}
-	waitErr <- context.Canceled
-	select {
-	case err := <-done:
-		assert.ErrorIs(t, err, context.Canceled)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the run did not end")
-	}
-	api.AssertExpectations(t)
-}
-
-// A cancelled run closes the exec's stream, so a Serve blocked on it returns,
-// and the container is still removed.
-func TestRunOneShotContainer_ExecCancellation(t *testing.T) {
-	// Arrange: a container and a bridge that print nothing and never exit.
-	main := newFakeHijack()
-	exec := newFakeHijack()
-
-	api := &mockAPI{}
-	expectImagePresent(api, testImage)
-	api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{}, func(cfg *container.Config) bool {
-		return cfg.Image == testImage && cfg.AttachStdout
-	})).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-	api.On("ContainerAttach", mock.Anything, oneShotID, stdoutAttachOptions).Return(main.resp, nil)
-	api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil)
-	api.On("ExecCreate", mock.Anything, oneShotID, bridgeExecOptions).
-		Return(client.ExecCreateResult{ID: execID}, nil)
-	api.On("ExecAttach", mock.Anything, execID, client.ExecAttachOptions{}).Return(exec.resp, nil)
-	api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	serving := make(chan struct{})
-	serveDone := make(chan error, 1)
-	spec := composemodel.OneShotSpec{
-		Image:  testImage,
-		Stdout: io.Discard,
-		Exec: &composemodel.OneShotExec{
-			Cmd: bridgeCmd,
-			Serve: func(_ context.Context, stream io.ReadWriteCloser) error {
-				close(serving)
-				_, err := io.ReadAll(stream)
-				serveDone <- err
-				return err
-			},
-		},
-	}
-
-	// Act
-	done := make(chan error, 1)
-	go func() { done <- runOneShotContainer(ctx, api, spec) }()
-	<-serving
 	cancel()
 
 	// Assert
@@ -882,12 +832,12 @@ func TestRunOneShotContainer_ExecCancellation(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("a cancelled run must not outlive its context")
 	}
-	assert.Len(t, serveDone, 1, "the run must not return before Serve has")
+	assertClosed(t, serveDone, "the run must not return before Serve has")
 	api.AssertExpectations(t)
 }
 
 // runWithin runs spec and fails the test if the run does not end in 30s, so a
-// misordered exec fails rather than hangs.
+// misordered run fails rather than hangs.
 func runWithin(t *testing.T, ctx context.Context, api *mockAPI, spec composemodel.OneShotSpec) error {
 	t.Helper()
 
@@ -902,69 +852,89 @@ func runWithin(t *testing.T, ctx context.Context, api *mockAPI, spec composemode
 	}
 }
 
-// waitNotRunning is the wait every one-shot run makes.
-var waitNotRunning = client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning}
+// oneShotRun is one guarded run's expectations, plus what the run handed them.
+type oneShotRun struct {
+	hj     *fakeHijack
+	status chan container.WaitResponse
+	// removed closes once the run has taken the daemon's report of the removal.
+	removed                            chan struct{}
+	create, files, attach, wait, start *mock.Call
+	cfg                                *container.Config
+	host                               *container.HostConfig
+	archive                            []archivedEntry
+	// stdinClosedEarly is whether stdin was half-closed while the work still ran.
+	stdinClosedEarly bool
+}
 
-// matchOneShotCreate matches the create of a one-shot container: config as predicate says,
-// hostConfig as given, and nothing else set.
-func matchOneShotCreate(hostConfig *container.HostConfig, config func(*container.Config) bool) any {
+// expectOneShotRun expects one guarded run of id, its create matched by create, in
+// the order create → files → attach → wait → start. Once started, output writes
+// what the container prints, nil for nothing; then its output ends and the daemon
+// reports exitCode, the container removed — only after the output has been read.
+func expectOneShotRun(
+	t *testing.T, api *mockAPI, id string, create any, exitCode int64, output func(hj *fakeHijack),
+) *oneShotRun {
+	t.Helper()
+
+	run := &oneShotRun{
+		hj:      newFakeHijack(),
+		status:  make(chan container.WaitResponse),
+		removed: make(chan struct{}),
+	}
+	run.create = api.On("ContainerCreate", mock.Anything, create).
+		Run(func(args mock.Arguments) {
+			options := args.Get(1).(client.ContainerCreateOptions)
+			run.cfg = options.Config
+			run.host = options.HostConfig
+		}).
+		Return(client.ContainerCreateResult{ID: id}, nil).Once()
+	run.files = api.On("CopyToContainer", mock.Anything, id, matchFilesCopy()).
+		Run(func(args mock.Arguments) {
+			run.archive = readArchive(t, args.Get(2).(client.CopyToContainerOptions).Content.(*bytes.Buffer))
+		}).
+		Return(nil).Once()
+	run.attach = api.On("ContainerAttach", mock.Anything, id, fullAttachOptions).Return(run.hj.resp, nil).Once()
+	run.wait = api.On("ContainerWait", mock.Anything, id, waitRemoved).
+		Return((<-chan container.WaitResponse)(run.status), (<-chan error)(make(chan error))).Once()
+	run.start = api.On("ContainerStart", mock.Anything, id, client.ContainerStartOptions{}).
+		Run(func(mock.Arguments) {
+			go func() {
+				if output != nil {
+					output(run.hj)
+				}
+				select {
+				case <-run.hj.closedWrite:
+					run.stdinClosedEarly = true
+				default:
+				}
+				run.hj.closeOutput()
+				run.status <- container.WaitResponse{StatusCode: exitCode}
+				close(run.removed)
+			}()
+		}).
+		Return(nil).Once()
+	mock.InOrder(run.create, run.files, run.attach, run.wait, run.start)
+	return run
+}
+
+// matchImage matches the create of a container of img.
+func matchImage(img string) any {
 	return mock.MatchedBy(func(options client.ContainerCreateOptions) bool {
-		return options.Config != nil && config(options.Config) &&
-			assert.ObjectsAreEqual(hostConfig, options.HostConfig) &&
-			options.NetworkingConfig == nil && options.Platform == nil && options.Name == "" && options.Image == ""
+		return options.Config != nil && options.Config.Image == img
 	})
 }
 
-// newWaitStatus is a ContainerWait status channel holding exitCode.
-func newWaitStatus(exitCode int64) <-chan container.WaitResponse {
-	status := make(chan container.WaitResponse, 1)
-	status <- container.WaitResponse{StatusCode: exitCode}
-	return status
-}
-
-// expectWait makes the container exit with exitCode.
-func expectWait(api *mockAPI, exitCode int64) {
-	api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-		Return(newWaitStatus(exitCode), (<-chan error)(make(chan error)))
-}
-
-// expectLogs makes the container's logs read back empty.
-func expectLogs(api *mockAPI) {
-	api.On("ContainerLogs", mock.Anything, oneShotID, mock.Anything).
-		Return(io.NopCloser(strings.NewReader("")), nil)
+// matchFilesCopy matches the one copy of a one-shot's files, as one archive at the root.
+func matchFilesCopy() any {
+	return mock.MatchedBy(func(options client.CopyToContainerOptions) bool {
+		_, isBuffer := options.Content.(*bytes.Buffer)
+		return options.DestinationPath == "/" && isBuffer &&
+			!options.AllowOverwriteDirWithFile && !options.CopyUIDGID
+	})
 }
 
 // expectImagePresent makes the daemon report ref as already pulled.
 func expectImagePresent(api *mockAPI, ref string) {
-	api.On("ImageInspect", mock.Anything, ref).Return(image.InspectResponse{}, nil)
-}
-
-// expectOneShotRun drives one throwaway container through to the given exit status.
-func expectOneShotRun(api *mockAPI, exitCode int64) {
-	api.On("ContainerCreate", mock.Anything, mock.Anything).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil)
-	api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil)
-
-	status := make(chan container.WaitResponse, 1)
-	status <- container.WaitResponse{StatusCode: exitCode}
-	api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-		Return((<-chan container.WaitResponse)(status), (<-chan error)(make(chan error)))
-
-	api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil)
-}
-
-// createdConfig returns the container.Config the run handed to ContainerCreate.
-func createdConfig(t *testing.T, api *mockAPI) *container.Config {
-	t.Helper()
-
-	i := callIndex(api, "ContainerCreate")
-	require.NotEqual(t, -1, i, "ContainerCreate was never called")
-	return api.Calls[i].Arguments.Get(1).(client.ContainerCreateOptions).Config
-}
-
-// callIndex reports where method first appears in the recorded calls, or -1.
-func callIndex(api *mockAPI, method string) int {
-	return slices.IndexFunc(api.Calls, func(c mock.Call) bool { return c.Method == method })
+	api.On("ImageInspect", mock.Anything, ref).Return(image.InspectResponse{}, nil).Once()
 }
 
 // assertClosedWrite waits for the run to half-close the container's stdin.
@@ -989,29 +959,6 @@ func assertConnClosed(t *testing.T, hj *fakeHijack, msg string) {
 	}
 }
 
-// requireClosedBefore is a ContainerRemove hook failing the test unless hj's
-// connection is closed and Serve has returned by the time the container goes.
-func requireClosedBefore(t *testing.T, hj *fakeHijack, serveDone <-chan struct{}) func(mock.Arguments) {
-	return func(mock.Arguments) {
-		select {
-		case <-hj.closed:
-		default:
-			t.Error("the exec's stream must be closed before the container is removed")
-		}
-		select {
-		case <-serveDone:
-		default:
-			t.Error("Serve must have returned before the container is removed")
-		}
-	}
-}
-
-// errReader fails every read with err, standing in for a caller's stdin source
-// that goes bad mid-stream.
-type errReader struct{ err error }
-
-func (r *errReader) Read([]byte) (int, error) { return 0, r.err }
-
 // countingReader records whether its stream was read to EOF.
 type countingReader struct {
 	io.ReadCloser
@@ -1027,7 +974,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 // fakeHijack stands in for the daemon side of an attached container, with no
-// daemon in sight: whatever runOneShotContainer writes as stdin comes out of stdinR, and
+// daemon in sight: whatever the run writes as stdin comes out of stdinR, and
 // whatever the test writes to stdout/stderr is framed exactly the way the daemon
 // multiplexes the two back over one connection.
 type fakeHijack struct {
@@ -1039,11 +986,12 @@ type fakeHijack struct {
 	stdout io.Writer
 	stderr io.Writer
 
-	outW        *io.PipeWriter
-	closedWrite chan struct{}
-	// closed is closed once the connection is.
-	closed    chan struct{}
-	closeOnce sync.Once
+	outW *io.PipeWriter
+	// closedWrite is closed once stdin is half-closed, closed once the connection is.
+	closedWrite    chan struct{}
+	closed         chan struct{}
+	closeWriteOnce sync.Once
+	closeOnce      sync.Once
 }
 
 // frameWriter frames each write as the daemon does a no-TTY stream, one stdcopy frame per write.
@@ -1096,7 +1044,7 @@ func (f *fakeHijack) collectStdin() <-chan []byte {
 }
 
 // closeOutput ends the container's output stream, which is what lets the run's
-// reader half return.
+// reader return.
 func (f *fakeHijack) closeOutput() { _ = f.outW.Close() }
 
 // fakeConn is the net.Conn under a fake attached response: reads deliver the
@@ -1113,7 +1061,7 @@ func (c *fakeConn) Read(p []byte) (int, error)  { return c.r.Read(p) }
 func (c *fakeConn) Write(p []byte) (int, error) { return c.w.Write(p) }
 
 // Close breaks both directions, as closing a real conn does — which is what a
-// cancelled run relies on to unblock its reader.
+// cancelled run relies on to unblock its reader, and what the guard reads as EOF.
 func (c *fakeConn) Close() error {
 	c.hj.closeOnce.Do(func() { close(c.hj.closed) })
 	_ = c.r.CloseWithError(net.ErrClosed)
@@ -1121,11 +1069,7 @@ func (c *fakeConn) Close() error {
 }
 
 func (c *fakeConn) CloseWrite() error {
-	select {
-	case <-c.hj.closedWrite:
-	default:
-		close(c.hj.closedWrite)
-	}
+	c.hj.closeWriteOnce.Do(func() { close(c.hj.closedWrite) })
 	return c.w.Close()
 }
 

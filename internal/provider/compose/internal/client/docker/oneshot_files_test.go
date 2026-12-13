@@ -16,18 +16,12 @@ package docker
 
 import (
 	"archive/tar"
-	"bytes"
-	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"testing"
 
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/image"
-	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
@@ -121,81 +115,4 @@ func TestNewOneShotArchive(t *testing.T) {
 			assert.Equal(t, tt.want, readArchive(t, archive))
 		})
 	}
-}
-
-// Files are copied in after the create and before the start, so the entrypoint may be one of them.
-func TestRunOneShotContainer_Files(t *testing.T) {
-	// Arrange
-	files := []composemodel.OneShotFile{{Path: "/run/arcave/stdio.sh", Mode: 0o755, Content: []byte("script")}}
-	api := &mockAPI{}
-	copyCall, copied := expectCopy(t, api, nil)
-	mock.InOrder(
-		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{}, nil).Once(),
-		expectOneShotCreate(api),
-		copyCall,
-		api.On("ContainerStart", mock.Anything, oneShotID, client.ContainerStartOptions{}).Return(nil).Once(),
-		api.On("ContainerWait", mock.Anything, oneShotID, waitNotRunning).
-			Return(newWaitStatus(0), (<-chan error)(make(chan error))).Once(),
-		api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil).Once(),
-	)
-
-	// Act
-	err := runWithin(t, context.Background(), api, composemodel.OneShotSpec{Image: testImage, Files: files})
-
-	// Assert
-	require.NoError(t, err)
-	api.AssertExpectations(t)
-	assert.Equal(t, []archivedEntry{
-		{name: "run/arcave/stdio.sh", typeflag: tar.TypeReg, mode: 0o755, content: "script"},
-	}, *copied)
-}
-
-// A copy the daemon refuses fails the run before the start, and the container still goes.
-func TestRunOneShotContainer_FilesRefused(t *testing.T) {
-	// Arrange
-	refused := errors.New("read-only file system")
-	api := &mockAPI{}
-	copyCall, _ := expectCopy(t, api, refused)
-	mock.InOrder(
-		api.On("ImageInspect", mock.Anything, testImage).Return(image.InspectResponse{}, nil).Once(),
-		expectOneShotCreate(api),
-		copyCall,
-		api.On("ContainerRemove", mock.Anything, oneShotID, client.ContainerRemoveOptions{Force: true}).Return(nil).Once(),
-	)
-	spec := composemodel.OneShotSpec{
-		Image: testImage,
-		Files: []composemodel.OneShotFile{{Path: "/run/arcave/stdio.sh", Mode: 0o755}},
-	}
-
-	// Act
-	err := runWithin(t, context.Background(), api, spec)
-
-	// Assert
-	require.ErrorIs(t, err, refused)
-	api.AssertExpectations(t)
-}
-
-// expectOneShotCreate expects the one create of a one-shot container with no stdio.
-func expectOneShotCreate(api *mockAPI) *mock.Call {
-	return api.On("ContainerCreate", mock.Anything, matchOneShotCreate(&container.HostConfig{},
-		func(cfg *container.Config) bool { return cfg.Image == testImage })).
-		Return(client.ContainerCreateResult{ID: oneShotID}, nil).Once()
-}
-
-// expectCopy expects one copy into the one-shot container, answered with err, and
-// returns where the archive it was handed is read back to.
-func expectCopy(t *testing.T, api *mockAPI, err error) (*mock.Call, *[]archivedEntry) {
-	t.Helper()
-
-	var copied []archivedEntry
-	call := api.On("CopyToContainer", mock.Anything, oneShotID, mock.MatchedBy(func(options client.CopyToContainerOptions) bool {
-		_, isBuffer := options.Content.(*bytes.Buffer)
-		return options.DestinationPath == "/" && isBuffer &&
-			!options.AllowOverwriteDirWithFile && !options.CopyUIDGID
-	})).
-		Run(func(args mock.Arguments) {
-			copied = readArchive(t, args.Get(2).(client.CopyToContainerOptions).Content.(*bytes.Buffer))
-		}).
-		Return(err).Once()
-	return call, &copied
 }

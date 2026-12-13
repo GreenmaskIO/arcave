@@ -34,17 +34,25 @@ import (
 )
 
 // isVolumeExportSpec reports whether spec is the export of demo_pgdata, whole: a tar of
-// the volume mounted read-only, unconfined, keeping no log, its output the caller's.
+// the volume mounted read-only, unconfined, labelled with its compose project, its
+// stdout the caller's.
 func isVolumeExportSpec(spec composemodel.OneShotSpec) bool {
-	hasOutput := spec.Stdout != nil && spec.Stderr != nil
-	spec.Stdout, spec.Stderr = nil, nil
+	hasOutput := spec.Stdout != nil
+	spec.Stdout = nil
 	return hasOutput && assert.ObjectsAreEqual(composemodel.OneShotSpec{
-		Image:       "busybox",
-		Cmd:         []string{"tar", "-c", "-f", "-", "-C", "/arcave-data", "."},
-		Binds:       []string{"demo_pgdata:/arcave-data:ro"},
-		SecurityOpt: []string{"label=disable"},
-		DiscardLog:  true,
+		Image:          "busybox",
+		ComposeProject: "demo",
+		Cmd:            []string{"tar", "-c", "-f", "-", "-C", "/arcave-data", "."},
+		Binds:          []string{"demo_pgdata:/arcave-data:ro"},
+		SecurityOpt:    []string{"label=disable"},
 	}, spec)
+}
+
+// demoSource is the volume every export test reaches.
+var demoSource = composemodel.MountSource{
+	Type:           composemodel.MountSourceVolume,
+	Source:         "demo_pgdata",
+	ComposeProject: "demo",
 }
 
 // A volume leaves through the export's own container, not the embedded engine's archive API.
@@ -73,7 +81,7 @@ func TestEngine_OpenVolume(t *testing.T) {
 	e := NewEngine(docker.NewEngine(api))
 
 	// Act
-	rc, openErr := e.OpenVolume(context.Background(), composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"})
+	rc, openErr := e.OpenVolume(context.Background(), demoSource)
 
 	// Assert
 	require.NoError(t, openErr)
@@ -85,31 +93,22 @@ func TestEngine_OpenVolume(t *testing.T) {
 }
 
 // A volume comes out as the tar a container of arcave's own writes; a tar that fails fails the
-// stream's last read with its stderr, cut at maxExportStderrBytes.
+// stream's last read with the run's exit error, tar's stderr in it.
 func TestEngine_OpenVolume_Stream(t *testing.T) {
 	tests := []struct {
-		name       string
-		runErr     error
-		stderr     string
-		wantSuffix string
+		name    string
+		runErr  error
+		wantErr string
 	}{
 		{name: "the archive streams out"},
 		{
-			name:       "a tar that fails saying nothing",
-			runErr:     &composemodel.ContainerExitError{Image: "busybox", StatusCode: 1},
-			wantSuffix: "export volume demo_pgdata: busybox container exited with status 1",
-		},
-		{
-			name:       "a tar that fails",
-			runErr:     &composemodel.ContainerExitError{Image: "busybox", StatusCode: 1},
-			stderr:     "tar: ./pgdata: Permission denied\n",
-			wantSuffix: "(stderr: tar: ./pgdata: Permission denied)",
-		},
-		{
-			name:       "a tar that fails at length, its first bytes",
-			runErr:     &composemodel.ContainerExitError{Image: "busybox", StatusCode: 1},
-			stderr:     strings.Repeat("x", maxExportStderrBytes+1024),
-			wantSuffix: "(stderr: " + strings.Repeat("x", maxExportStderrBytes) + ")",
+			name: "a tar that fails",
+			runErr: &composemodel.ContainerExitError{
+				Image:      "busybox",
+				StatusCode: 1,
+				Output:     []string{"tar: ./pgdata: Permission denied"},
+			},
+			wantErr: "export volume demo_pgdata: busybox container exited with status 1: tar: ./pgdata: Permission denied",
 		},
 	}
 	for _, tt := range tests {
@@ -120,10 +119,9 @@ func TestEngine_OpenVolume_Stream(t *testing.T) {
 				Run(func(args mock.Arguments) {
 					spec := args.Get(1).(composemodel.OneShotSpec)
 					_, _ = io.WriteString(spec.Stdout, "tar-bytes")
-					_, _ = io.WriteString(spec.Stderr, tt.stderr)
 				}).Return(tt.runErr).Once()
 			e := &Engine{runner: runner}
-			rc, err := e.OpenVolume(context.Background(), composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"})
+			rc, err := e.OpenVolume(context.Background(), demoSource)
 			require.NoError(t, err)
 
 			// Act
@@ -137,8 +135,7 @@ func TestEngine_OpenVolume_Stream(t *testing.T) {
 				var exitErr *composemodel.ContainerExitError
 				require.ErrorAs(t, readErr, &exitErr)
 				assert.Equal(t, int64(1), exitErr.StatusCode)
-				assert.ErrorContains(t, readErr, "export volume demo_pgdata: ")
-				assert.True(t, strings.HasSuffix(readErr.Error(), tt.wantSuffix), "the error must end in tar's stderr, bounded")
+				assert.EqualError(t, readErr, tt.wantErr)
 			} else {
 				assert.NoError(t, readErr)
 			}
@@ -161,7 +158,7 @@ func TestEngine_OpenVolume_ClosedEarly(t *testing.T) {
 			close(stopped)
 		}).Return(context.Canceled).Once()
 	e := &Engine{runner: runner}
-	rc, err := e.OpenVolume(context.Background(), composemodel.MountSource{Type: composemodel.MountSourceVolume, Source: "demo_pgdata"})
+	rc, err := e.OpenVolume(context.Background(), demoSource)
 	require.NoError(t, err)
 	_, err = rc.Read(make([]byte, 16))
 	require.NoError(t, err)

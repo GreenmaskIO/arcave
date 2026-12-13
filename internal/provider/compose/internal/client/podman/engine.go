@@ -15,11 +15,9 @@
 package podman
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
 	composemodel "github.com/greenmaskio/arcave/internal/provider/compose/internal/model"
 
@@ -31,9 +29,6 @@ import (
 // volumeExportMount is where a volume sits inside its export container; absent from
 // the image, so nothing of the image is copied into an empty volume.
 const volumeExportMount = "/arcave-data"
-
-// maxExportStderrBytes bounds how much of a failed export's stderr its error carries.
-const maxExportStderrBytes = 8 << 10
 
 // volumeExportCmd archives the mount's contents with numeric owners kept, which
 // Podman's archive API rewrites to the container's user.
@@ -69,20 +64,16 @@ func (e *Engine) OpenVolume(ctx context.Context, src composemodel.MountSource) (
 	pr, pw := io.Pipe()
 	var group errgroup.Group
 	group.Go(func() error {
-		// A log would hold the archive again, so tar's complaint is read off the attach.
-		stderr := &boundedBuffer{limit: maxExportStderrBytes}
+		// tar's complaint comes back in the exit error, off the attach.
 		err := e.runner.RunOneShot(ctx, composemodel.OneShotSpec{
-			Image:       docker.VolumeToolsImage,
-			Cmd:         volumeExportCmd,
-			Binds:       []string{src.Source + ":" + volumeExportMount + ":ro"},
-			SecurityOpt: docker.VolumeSecurityOpt,
-			DiscardLog:  true,
-			Stdout:      pw,
-			Stderr:      stderr,
+			Image:          docker.VolumeToolsImage,
+			ComposeProject: src.ComposeProject,
+			Cmd:            volumeExportCmd,
+			Binds:          []string{src.Source + ":" + volumeExportMount + ":ro"},
+			SecurityOpt:    docker.VolumeSecurityOpt,
+			Stdout:         pw,
 		})
-		if msg := strings.TrimSpace(stderr.String()); err != nil && msg != "" {
-			err = fmt.Errorf("export volume %s: %w (stderr: %s)", src.Source, err, msg)
-		} else if err != nil {
+		if err != nil {
 			err = fmt.Errorf("export volume %s: %w", src.Source, err)
 		}
 		//nolint:errcheck // a PipeWriter's Close does not fail; the error travels to the reader
@@ -112,18 +103,3 @@ func (v *volumeExport) Close() error {
 	v.group.Wait()
 	return nil
 }
-
-// boundedBuffer keeps the first limit bytes written to it and drops the rest, never failing a write.
-type boundedBuffer struct {
-	limit int
-	buf   bytes.Buffer
-}
-
-func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if room := b.limit - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (b *boundedBuffer) String() string { return b.buf.String() }

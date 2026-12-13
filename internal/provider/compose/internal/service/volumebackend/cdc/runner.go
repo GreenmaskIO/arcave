@@ -104,9 +104,9 @@ func newRepositories(containers ContainerRunner, transport Transport, options Op
 	}
 }
 
-// newRunner is a runner to objectID's repository, without clearing its locks; an objectID that is
-// no volume's is refused.
-func (r repositories) newRunner(objectID string) (runner, error) {
+// newRunner is a runner to objectID's repository for composeProject, empty for none, without
+// clearing its locks; an objectID that is no volume's is refused.
+func (r repositories) newRunner(objectID, composeProject string) (runner, error) {
 	if err := requireRepository(objectID); err != nil {
 		return runner{}, err
 	}
@@ -114,10 +114,11 @@ func (r repositories) newRunner(objectID string) (runner, error) {
 		return runner{}, errNoTransport
 	}
 	return runner{
-		containers: r.containers,
-		image:      r.options.Image,
-		objectID:   objectID,
-		transport:  r.transport,
+		containers:     r.containers,
+		image:          r.options.Image,
+		objectID:       objectID,
+		composeProject: composeProject,
+		transport:      r.transport,
 	}, nil
 }
 
@@ -126,7 +127,9 @@ type runner struct {
 	containers ContainerRunner
 	image      string
 	objectID   string
-	transport  Transport
+	// composeProject is the compose project its containers work for, empty for none.
+	composeProject string
+	transport      Transport
 }
 
 // run executes one command and returns its summary line, zero-valued when the
@@ -181,11 +184,12 @@ func (r runner) exec(ctx context.Context, cmd resticCmd, stdout io.Writer) error
 
 	log.Debug().Strs("args", cmd.args).Msg("running restic")
 	err := r.containers.RunOneShot(ctx, r.transport.newOneShotSpec(r.objectID, resticRun{
-		image:  r.image,
-		cmd:    cmd,
-		log:    log,
-		stdout: stdout,
-		stderr: stderr,
+		image:          r.image,
+		composeProject: r.composeProject,
+		cmd:            cmd,
+		log:            log,
+		stdout:         stdout,
+		stderr:         stderr,
 	}))
 	// Flushed whatever the outcome: the last line of a failing run is the one
 	// worth having.
