@@ -21,7 +21,10 @@ Your code is versioned. The state your environment accumulates is not — and th
 
 It works with any services on the infrastructure you already run, and needs no complex setup. [Docker Compose][compose] is the only provider today, others are in progress.
 
-Read [Meet arcave][meet-arcave]: what it is, why it exists and where it is going. Then see the [use cases][use-cases].
+> [!TIP]
+> Read [Meet arcave][meet-arcave]: what it is, why it exists and where it is going.
+
+See the [use cases][use-cases].
 
 ![arcave: savepoint, break, rollback](docs/assets/demo/base-cycle.gif)
 
