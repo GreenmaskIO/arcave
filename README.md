@@ -15,9 +15,9 @@
 
 ## What is arcave?
 
-Your code is versioned. The state your environment accumulates is not — and that is why a bad migration costs an afternoon.
+Git takes your code back to any commit. It does not take back what the code runs against: the databases, queues and storage of your environment, and the data in them.
 
-**arcave** gives a running environment what git gives your code: save the whole state — its data, its services and its configuration — come back to it, and branch off any saved point.
+**arcave** does that. It saves the whole state of a running environment — its data, its services and its configuration — puts it back in one command, and branches off any saved point.
 
 It works with any services on the infrastructure you already run, and needs no complex setup. [Docker Compose][compose] is the only provider today, others are in progress.
 
