@@ -32,15 +32,15 @@ import (
 // tarModeSticky is the sticky bit as tar spells it (c_ISVTX).
 const tarModeSticky = 0o1000
 
-// copyOneShotFiles writes files into the created container containerID, as one
-// archive extracted at its root, every entry owned by root.
-func copyOneShotFiles(ctx context.Context, api dockerAPI, containerID string, files []composemodel.OneShotFile) error {
+// copyFiles writes files into the created container, as one archive extracted
+// at its root, every entry owned by root.
+func (c *oneShotContainer) copyFiles(ctx context.Context, files []composemodel.OneShotFile) error {
 	archive, err := newOneShotArchive(files)
 	if err != nil {
 		return err
 	}
-	if _, err := api.CopyToContainer(ctx, containerID, client.CopyToContainerOptions{DestinationPath: "/", Content: archive}); err != nil {
-		return fmt.Errorf("copy files into container %s: %w", containerID, err)
+	if _, err := c.api.CopyToContainer(ctx, c.id, client.CopyToContainerOptions{DestinationPath: "/", Content: archive}); err != nil {
+		return fmt.Errorf("copy files into container %s: %w", c.id, err)
 	}
 	return nil
 }

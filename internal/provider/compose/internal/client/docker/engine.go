@@ -68,7 +68,6 @@ type dockerAPI interface {
 	ExecAttach(ctx context.Context, execID string, options client.ExecAttachOptions) (client.ExecAttachResult, error)
 	ExecInspect(ctx context.Context, execID string, options client.ExecInspectOptions) (client.ExecInspectResult, error)
 	ContainerWait(ctx context.Context, containerID string, options client.ContainerWaitOptions) client.ContainerWaitResult
-	ContainerLogs(ctx context.Context, containerID string, options client.ContainerLogsOptions) (client.ContainerLogsResult, error)
 	ContainerRemove(ctx context.Context, containerID string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error)
 	CopyFromContainer(ctx context.Context, containerID string, options client.CopyFromContainerOptions) (client.CopyFromContainerResult, error)
 	CopyToContainer(ctx context.Context, containerID string, options client.CopyToContainerOptions) (client.CopyToContainerResult, error)
@@ -177,12 +176,12 @@ func (e *Engine) OpenVolume(ctx context.Context, src composemodel.MountSource) (
 	// "/." asks for the directory's contents, so no member carries the mount's name.
 	copied, err := e.api.CopyFromContainer(ctx, holder.id, client.CopyFromContainerOptions{SourcePath: volumeHolderMount + "/."})
 	if err != nil {
-		removeVolumeHolder(ctx, e.api, holder)
+		removeVolumeHolder(ctx, holder)
 		return nil, fmt.Errorf("export volume %s: %w", src.Source, err)
 	}
 	return closeAfter{
 		ReadCloser: copied.Content,
-		after:      func() { removeVolumeHolder(ctx, e.api, holder) },
+		after:      func() { removeVolumeHolder(ctx, holder) },
 	}, nil
 }
 
