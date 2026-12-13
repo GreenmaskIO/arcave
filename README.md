@@ -42,7 +42,7 @@ Runnable scenarios are in [examples](examples/README.md).
 ## Features
 
 *   **[Whole-environment savepoints][what-a-savepoint-holds]**: volumes, container filesystems, images and the compose spec, all by default.
-*   **[Incremental volumes][backends]**: content-defined chunking on [restic](https://restic.net), so a savepoint and a rollback move only what changed.
+*   **[Incremental savepoints and rollbacks][backends]**: content-defined chunking on [restic](https://restic.net), so a savepoint and a rollback move only what changed.
 *   **[Deduplication][images-and-layers]**: images and container filesystems are deduplicated within a session.
 *   **[Safety snapshots][rollback]**: a rollback first saves the current state, so you can go back.
 *   **[Consistent capture][capture-modes]**: services are stopped or paused, so nothing is saved mid-write.
@@ -56,7 +56,7 @@ Runnable scenarios are in [examples](examples/README.md).
 
 ## How it works
 
-arcave reads the running environment from Docker. A savepoint stops or pauses the services, copies their volumes, container filesystems, images and the compose spec to the storage, and resumes them. A rollback saves the current state, then restores the environment from the savepoint, writing back only what differs on incremental volumes.
+arcave reads the running environment from Docker. A savepoint stops or pauses the services, copies their volumes, container filesystems, images and the compose spec to the storage, and resumes them. A rollback saves the current state, then restores the environment from the savepoint. With the `cdc` backend it writes back only the data that changed.
 
 More in [How arcave works][how-it-works].
 
