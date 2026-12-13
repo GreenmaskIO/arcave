@@ -19,9 +19,9 @@ Your code is versioned. The state your environment accumulates is not — and th
 
 **arcave** gives a running environment what git gives your code: save the whole state — its data, its services and its configuration — come back to it, and branch off any saved point.
 
-It works with any services — Postgres, MySQL, Kafka, Redis, MinIO, your own — on the infrastructure you already have: no ZFS, no copy-on-write filesystem, nothing to reconfigure. [Docker Compose][compose] is the only provider today; others are in progress.
+It works with any services on the infrastructure you already run, and needs no complex setup. [Docker Compose][compose] is the only provider today, others are in progress.
 
-See the [use cases][use-cases].
+Read [Meet arcave][meet-arcave]: what it is, why it exists and where it is going. Then see the [use cases][use-cases].
 
 ![arcave: savepoint, break, rollback](docs/assets/demo/base-cycle.gif)
 
@@ -69,6 +69,7 @@ The full list is in [Requirements][requirements].
 [![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSource)
 
 [docs]: https://www.greenmask.io/docs/arcave?utm_source=github&utm_medium=repo&utm_campaign=oss
+[meet-arcave]: https://www.greenmask.io/blog/meet-arcave?utm_source=github&utm_medium=repo&utm_campaign=oss
 [getting-started]: https://www.greenmask.io/docs/arcave/getting_started?utm_source=github&utm_medium=repo&utm_campaign=oss
 [use-cases]: https://www.greenmask.io/docs/arcave/use_cases/?utm_source=github&utm_medium=repo&utm_campaign=oss
 [discord]: https://discord.com/invite/rKBKvDECfd
