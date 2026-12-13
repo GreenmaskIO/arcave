@@ -19,7 +19,7 @@ Your code is versioned. The state your environment accumulates is not — and th
 
 **arcave** gives a running environment what git gives your code: save the whole state — its data, its services and its configuration — come back to it, and branch off any saved point.
 
-It works with any services — Postgres, MySQL, Kafka, Redis, MinIO, your own — on the infrastructure you already have: no ZFS, no copy-on-write filesystem, nothing to reconfigure. Today arcave works with Docker Compose.
+It works with any services — Postgres, MySQL, Kafka, Redis, MinIO, your own — on the infrastructure you already have: no ZFS, no copy-on-write filesystem, nothing to reconfigure. [Docker Compose][compose] is the only provider today; others are in progress.
 
 See the [use cases][use-cases].
 
@@ -62,7 +62,7 @@ More in [How arcave works][how-it-works].
 *   **Docker 25 or newer, or Podman**, with the daemon reachable by the user running arcave.
 *   **Linux or macOS.** There is no Windows build.
 
-arcave saves and restores [Docker Compose][compose] projects; other kinds of environment are in development. The full list is in [Requirements][requirements].
+The full list is in [Requirements][requirements].
 
 ## Powered by
 
