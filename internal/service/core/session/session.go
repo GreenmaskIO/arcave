@@ -416,13 +416,13 @@ func (s *Service) findRemovable(ctx context.Context, req model.RemoveSessionRequ
 func (s *Service) requireNotInUse(
 	ctx context.Context, id model.SessionID, req model.RemoveSessionRequest,
 ) (bool, error) {
-	pointer, found, readErr := sessionref.ReadCurrent(ctx, s.current)
-	if readErr != nil {
-		zerolog.Ctx(ctx).Warn().Err(readErr).Msg("reading the current session")
+	pointer, found, err := sessionref.ReadCurrent(ctx, s.current)
+	if err != nil {
+		zerolog.Ctx(ctx).Warn().Err(err).Msg("reading the current session")
 	}
 	pointed := found && pointer == id
 	current := pointed
-	if readErr == nil && !found {
+	if err == nil && !found {
 		var err error
 		if current, err = s.isDefault(ctx, id); err != nil {
 			return false, err

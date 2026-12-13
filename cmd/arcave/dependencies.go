@@ -124,10 +124,6 @@ func openComposeProjectScope(
 	ctx context.Context, cfg config.Config, projectPath, sessionRef string, createDefault bool,
 	composeProject model.DockerComposeProjectName, opened *utils.Closers,
 ) (composeProjectScope, error) {
-	// Gated before the scope: a default session it creates is not left for a name it refuses.
-	if err := storefactory.ValidateComposeProjectName(composeProject); err != nil {
-		return composeProjectScope{}, err
-	}
 	scope, err := openSessionScope(ctx, cfg, projectPath, sessionRef, createDefault, opened)
 	if err != nil {
 		return composeProjectScope{}, err
